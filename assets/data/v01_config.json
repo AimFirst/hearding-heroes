@@ -1,0 +1,347 @@
+{
+  "version": "0.1.0",
+  "simulation": {
+    "startingTreasuryGold": 250,
+    "baseSalesTaxCut": 0.25,
+    "xpCurveBase": 100,
+    "xpCurveExponent": 1.65,
+    "bagReturnThresholdGold": 60,
+    "hotCocoaRecoveryFee": 5,
+    "baseNapSecondsPerLevel": 10.0,
+    "rescueCartSpeedPxPerSec": 180.0,
+    "bountyFlagCost": 25,
+    "bountyBonusReward": 25
+  },
+  "world": {
+    "width": 1600.0,
+    "height": 1600.0,
+    "townCenter": { "x": 800.0, "y": 800.0 },
+    "townGridSize": 8,
+    "tileSize": 64.0,
+    "southGate": { "x": 800.0, "y": 1056.0 },
+    "eastGate": { "x": 1056.0, "y": 800.0 },
+    "cameraStart": { "x": 800.0, "y": 1000.0 },
+    "minZoom": 0.6,
+    "maxZoom": 1.8
+  },
+  "buildings": [
+    {
+      "id": "inn_cozy_tavern",
+      "name": "Inn & Cozy Tavern",
+      "footprintTiles": { "width": 3, "height": 3 },
+      "position": { "x": 672.0, "y": 672.0 },
+      "microUpgrade": {
+        "id": "cozy_beds",
+        "name": "Cozy Beds",
+        "description": "+0.5% HP/MP & knockout recovery speed per level",
+        "baseCost": 40,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "weapon_smithy",
+      "name": "Weapon & Armor Smithy",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 672.0, "y": 928.0 },
+      "microUpgrade": {
+        "id": "master_anvil",
+        "name": "Master Anvil",
+        "description": "+0.5% shop sales tax cut per level",
+        "baseCost": 50,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "apothecary",
+      "name": "Alchemy Apothecary",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 928.0, "y": 672.0 },
+      "microUpgrade": {
+        "id": "potent_distilling",
+        "name": "Potent Distilling",
+        "description": "+0.5% potion healing potency per level",
+        "baseCost": 45,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "warriors_hall",
+      "name": "Warrior's Hall",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 928.0, "y": 864.0 },
+      "guildClass": "squire",
+      "microUpgrade": {
+        "id": "shield_drills",
+        "name": "Shield Drills",
+        "description": "+0.5% warrior skill potency per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "mages_tower",
+      "name": "Mage's Tower",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 928.0, "y": 992.0 },
+      "guildClass": "apprentice",
+      "microUpgrade": {
+        "id": "mana_condenser",
+        "name": "Mana Condenser",
+        "description": "+0.5% spell damage per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    }
+  ],
+  "classes": {
+    "squire": {
+      "displayName": "Squire",
+      "aiRole": "frontlineVanguard",
+      "baseHp": 120,
+      "baseMp": 30,
+      "baseAtk": 12,
+      "baseDef": 5,
+      "moveSpeedPxPerSec": 85.0,
+      "attackRangePx": 48.0,
+      "attackIntervalSec": 1.2,
+      "potionHpThreshold": 0.40,
+      "fleeHpThreshold": 0.20,
+      "maxPotions": 2
+    },
+    "apprentice": {
+      "displayName": "Apprentice",
+      "aiRole": "backlineStriker",
+      "baseHp": 75,
+      "baseMp": 60,
+      "baseAtk": 15,
+      "baseDef": 2,
+      "moveSpeedPxPerSec": 80.0,
+      "attackRangePx": 192.0,
+      "kiteMinDistancePx": 72.0,
+      "attackIntervalSec": 1.4,
+      "potionHpThreshold": 0.50,
+      "fleeHpThreshold": 0.30,
+      "maxPotions": 2
+    }
+  },
+  "startingHeroes": [
+    {
+      "id": "hero_1",
+      "name": "Gerald the Bold",
+      "heroClass": "squire",
+      "level": 1,
+      "pocketGold": 35,
+      "trait": "overconfident"
+    },
+    {
+      "id": "hero_2",
+      "name": "Bramwell Coppercoin",
+      "heroClass": "squire",
+      "level": 1,
+      "pocketGold": 35,
+      "trait": "pennyPincher"
+    },
+    {
+      "id": "hero_3",
+      "name": "Pippa Sparkwhistle",
+      "heroClass": "apprentice",
+      "level": 1,
+      "pocketGold": 35,
+      "trait": "dramaQueen"
+    },
+    {
+      "id": "hero_4",
+      "name": "Toby Crumbcatcher",
+      "heroClass": "apprentice",
+      "level": 1,
+      "pocketGold": 35,
+      "trait": "foodie"
+    }
+  ],
+  "items": [
+    {
+      "id": "potion_minor_hp",
+      "name": "Minor Health Vial",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 1,
+      "price": 15,
+      "healAmount": 40
+    },
+    {
+      "id": "wpn_bronze_sword",
+      "name": "Bronze Sword",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "wpn_oak_staff",
+      "name": "Oak Staff",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "arm_bronze_buckler",
+      "name": "Bronze Buckler",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 25,
+      "defBonus": 2
+    },
+    {
+      "id": "arm_apprentice_robe",
+      "name": "Apprentice Robe",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 15,
+      "defBonus": 1,
+      "mpBonus": 10
+    },
+    {
+      "id": "wpn_reinf_blade",
+      "name": "Reinforced Blade",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 9
+    },
+    {
+      "id": "wpn_runed_wand",
+      "name": "Runed Wand",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 9
+    }
+  ],
+  "skills": [
+    {
+      "id": "aegis_aura",
+      "name": "Aegis Aura",
+      "buildingId": "warriors_hall",
+      "classReq": "squire",
+      "researchCost": 80,
+      "heroBuyCost": 50,
+      "minLevel": 2,
+      "cooldownSec": 12.0,
+      "durationSec": 5.0,
+      "damageReduction": 0.35
+    },
+    {
+      "id": "fireball",
+      "name": "Fireball",
+      "buildingId": "mages_tower",
+      "classReq": "apprentice",
+      "researchCost": 80,
+      "heroBuyCost": 50,
+      "minLevel": 2,
+      "cooldownSec": 8.0,
+      "durationSec": 0.0,
+      "atkMultiplier": 1.6,
+      "aoeRadiusPx": 48.0
+    },
+    {
+      "id": "frost_nova",
+      "name": "Frost Nova",
+      "buildingId": "mages_tower",
+      "classReq": "apprentice",
+      "researchCost": 160,
+      "heroBuyCost": 90,
+      "minLevel": 4,
+      "cooldownSec": 14.0,
+      "durationSec": 3.0,
+      "atkMultiplier": 1.1,
+      "aoeRadiusPx": 80.0,
+      "slowMultiplier": 0.6
+    }
+  ],
+  "monsters": {
+    "forest_slime": {
+      "name": "Forest Slime",
+      "level": 1,
+      "maxHp": 45,
+      "atk": 6,
+      "def": 1,
+      "moveSpeedPxPerSec": 40.0,
+      "attackIntervalSec": 1.2,
+      "xpReward": 18,
+      "goldDrop": 10
+    },
+    "thorn_goblin": {
+      "name": "Thorn Goblin",
+      "level": 3,
+      "maxHp": 65,
+      "atk": 10,
+      "def": 2,
+      "moveSpeedPxPerSec": 55.0,
+      "attackIntervalSec": 1.5,
+      "xpReward": 32,
+      "goldDrop": 18
+    },
+    "timber_wolf": {
+      "name": "Wild Timber Wolf",
+      "level": 5,
+      "maxHp": 110,
+      "atk": 16,
+      "def": 4,
+      "moveSpeedPxPerSec": 75.0,
+      "attackIntervalSec": 1.0,
+      "xpReward": 55,
+      "goldDrop": 28
+    }
+  },
+  "monsterCamps": [
+    {
+      "id": "camp_slimes_1",
+      "monsterId": "forest_slime",
+      "position": { "x": 650.0, "y": 1250.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 8.0
+    },
+    {
+      "id": "camp_goblins_1",
+      "monsterId": "thorn_goblin",
+      "position": { "x": 950.0, "y": 1250.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 12.0
+    },
+    {
+      "id": "camp_wolves_nw",
+      "monsterId": "timber_wolf",
+      "position": { "x": 300.0, "y": 300.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0
+    },
+    {
+      "id": "camp_wolves_se",
+      "monsterId": "timber_wolf",
+      "position": { "x": 1300.0, "y": 1300.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0
+    }
+  ]
+}

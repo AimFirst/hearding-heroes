@@ -1,0 +1,74 @@
+# Herding Heroes — Development Roadmap & Feature Tracker
+
+This file tracks implemented features against the **v0.1 Prototype Specification** and the full **Game Design Document (GDD)**.
+
+**Status Legend:**
+- `[x]` Built & Verified (accompanied by test or config reference)
+- `[~]` In Progress
+- `[ ]` Planned
+
+---
+
+## Milestone v0.1 — Core Autonomous Loop & Playable Vertical Slice (Active)
+
+### Architecture, Tooling & Multi-Platform Setup
+- [ ] Strict Dart static analysis (`analysis_options.yaml`) & SOLID layer boundaries (`domain`, `game`, `state`, `ui`)
+- [ ] Data-driven JSON configuration loader (`assets/data/v01_config.json`)
+- [ ] Framed `9:16` portrait viewport with desktop (`macOS` / `Windows` / `Linux`) letterbox & mobile (`iOS` / `Android`) support
+- [ ] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag/scroll-wheel zoom)
+- [ ] Automated Python background-removal & sprite-trimming script (`tools/asset_pipeline/clean_cutouts.py`)
+
+### Town & Closed-Loop Economy
+- [ ] Pre-placed 1-Star starter buildings (`Inn & Cozy Tavern`, `Weapon & Armor Smithy`, `Alchemy Apothecary`, `Warrior's Hall`, `Mage's Tower`) with procedural Canvas fallbacks
+- [ ] Hero pocket gold vs. Town Treasury gold closed-loop transactions (`25%` base sales tax cut)
+- [ ] Infinite building micro-upgrades (`Cozy Beds`, `Master Anvil`, `Potent Distilling`, `Shield Drills`, `Mana Condenser`) with `1.12x` exponential cost scaling
+- [ ] Guild Hall skill tome research (`Aegis Aura`, `Fireball`, `Frost Nova`)
+
+### Autonomous Heroes, Combat & Rescue Cart
+- [ ] Starting roster of 4 Level 1 heroes (2 `Squires` as Frontline Vanguards, 2 `Apprentices` as Backline Strikers)
+- [ ] Deterministic hero daily FSM (`RestAtInn` -> `ShopTown` -> `TrainGuild` -> `PatrolHunt` -> `ReturnTown` -> `KnockedOut`)
+- [ ] Level-gated shop purchasing (`Minor Health Vials`, Bronze & Reinforced weapons/armor)
+- [ ] Role-based combat AI (melee engagement vs. `72px` backline kiting + cooldown skill rotation)
+- [ ] Ring 1 Perimeter Wilds monster camps (`Forest Slime`, `Thorn Goblin`, `Wild Timber Wolf`) with timed respawns
+- [ ] Priority Bounty Flag placement (`25g` Treasury cost, `+25g` hero kill bonus)
+- [ ] Invulnerable Inn Rescue Cart dispatch, pickup, and level-scaled recovery nap (`Hero Level x 10s` modified by `Cozy Beds`) + `5g` Hot Cocoa fee (waived at `0g`)
+
+### Visual Effects, Shaders & Portrait UI
+- [ ] 3-layer modular paper-doll hero rendering (`Body`, `Headgear`, `Weapon`) with procedural walk bounce & attack slash tweens
+- [ ] Custom GLSL fragment shaders (`glow_aura.frag`, `ice_tint.frag`, `hit_flash.frag`) & particle bursts (Level-Up golden pillar, coin pops, floating damage numbers)
+- [ ] Cosmetic personality traits (`Penny-Pincher`, `Drama Queen`, `Overconfident`, `Foodie`) & floating speech-bubble barks
+- [ ] Top HUD Bar (Treasury Gold, Active/Resting Hero counts, `Pause` / `1x` / `2x` speed toggle)
+- [ ] Bottom Contextual Inspection Drawer (Building upgrades/research, Hero stats/gear/state, Monster Bounty Flag button)
+
+### Verification & Automated Tests
+- [ ] `test/domain/economy_test.dart` — 10-minute accelerated simulation run verifying gold flow, leveling & zero deadlocks
+- [ ] `test/domain/combat_test.dart` — Vanguard vs. Striker positioning, kiting & `Frost Nova` slow debuff
+- [ ] `test/domain/rescue_cart_test.dart` — Knockout de-aggro, cart retrieval, `Cozy Beds` nap scaling & `0g` fee waiver
+
+---
+
+## Milestone v0.2 — Town Charter Progression & Hero Housing (Planned)
+- [ ] Manual Town Charter promotion flow (`1-Star` -> `2-Star` -> `3-Star` -> `4-Star` -> `5-Star`) with Treasury Gold + Boss Shard costs
+- [ ] Expandable town grid boundaries (`8x8` -> `12x12` -> `16x16` -> `20x20` -> `24x24`) & Layout Rearrange Mode
+- [ ] `Cozy Bakery` & `Hero Residential Lots` (personal hero cottages + `4-Star` Two-Story Manor upgrades with `+15%`/`+30%` recovery speed bonuses)
+- [ ] Remaining starter archetypes (`Scout` & `Acolyte`) and their Guild Halls (`Scout's Lodge` & `Acolyte's Chapel`)
+- [ ] Perimeter Wilds Rings 2 & 3 monster archetypes (`Moss Golem`, `Mire Lurker Shaman`, `Deep Swamp Hydra`, `Briar Dreadknight`, `Glacial Wyrm`)
+- [ ] Offline catch-up engine (8-hour overnight housing tribute + 10-minute `Well-Rested` `+25%` XP/Gold bonus)
+
+---
+
+## Milestone v0.3 — Class Evolutions & Set-Piece Dungeons (Planned)
+- [ ] Level 10 Tier-2 Class Evolutions (`Paladin`, `Berserker`, `Sharpshooter`, `Treasure Hunter`, `Archmage`, `Spellblade`, `High Cleric`, `Battle Monk`)
+- [ ] Level 20 Tier-3 Capstone Evolutions & Grandmaster Wing building upgrades
+- [ ] Player-assigned Career Goal selection UI & hero-funded Promotion Crests
+- [ ] Explicitly triggered Set-Piece Dungeon expeditions (`Forest Boar Alpha`, `Mire Witch Matron`, `Wyrmfang Lieutenant`, `Abyssal Gatekeeper`) with `Boss Shard` payouts & inter-room Cleric revives
+- [ ] Tactile SFX & background music integration (`flame_audio`)
+
+---
+
+## Milestone v0.4 — Prestige, Pioneer Caravan & Radial Skill Tree (Planned)
+- [ ] `5-Star` Regional Apex Sovereign encounter & `Found a New Charter` infinite prestige loop (`Frontier Rank 1, 2, 3...`)
+- [ ] Deterministic rotating visual biome themes (`Sunlit Meadow` -> `Autumn Highlands` -> `Whispering Mire` -> `Frostpeak Pass` -> `Cinder Wastes`)
+- [ ] Pioneer Caravan hero carryover (`2` to `5` slots, retaining evolved class & learned Guild Hall skills, capped at `5 Pioneer Stars`)
+- [ ] `Crown Seals` meta-currency & 360-degree pan/zoom `CustomPainter` **Radial Royal Guild Skill Tree** (`36` first-pass nodes across 4 quadrants)
+- [ ] Post-5-Star `Abyssal Sanctum Warden` endgame raid for repeatable Crown Seal farming
