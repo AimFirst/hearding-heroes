@@ -1,3 +1,20 @@
+# Secrets, Environment & Signing Keys (NEVER commit to public repo)
+.env
+.env.*
+*.env
+dart_defines.json
+**/secrets/
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.mobileprovision
+**/key.properties
+**/GoogleService-Info.plist
+**/google-services.json
+
 # Miscellaneous
 *.class
 *.lock
@@ -6,6 +23,7 @@
 *.swp
 .buildlog/
 .history
+.DS_STORE
 
 # Flutter repo-specific
 /bin/cache/
@@ -113,6 +131,12 @@ coverage/
 
 # Symbols
 app.*.symbols
+
+# Python Asset Pipeline
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
 # Exceptions to above rules.
 !**/ios/**/default.mode1v3
