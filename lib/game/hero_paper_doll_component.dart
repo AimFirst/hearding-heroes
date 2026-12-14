@@ -50,9 +50,17 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       BlendMode.srcATop,
     );
   final Paint _auraRingPaint = Paint()
-    ..color = const Color(0xAA00E5FF)
+    ..color = const Color(0xBB00E5FF)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3.0;
+  final Paint _auraInnerPaint = Paint()
+    ..color = const Color(0x6680D8FF)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+  final Paint _auraDomePaint = Paint()
+    ..color = const Color(0x1E00E5FF)
+    ..style = PaintingStyle.fill;
+  final Paint _staffFlarePaint = Paint()..color = const Color(0xAA40C4FF);
   final Paint _levelUpRingPaint = Paint()
     ..color = const Color(0xFFFFD54F)
     ..style = PaintingStyle.stroke
@@ -76,7 +84,10 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     position.setValues(hero.position.x, hero.position.y);
     priority = 30 + (hero.position.y * 0.02).round();
 
-    if (hero.velocity.x.abs() > 2.0) {
+    if (hero.attackLungeRemaining > 0.0 &&
+        hero.attackDirection.x.abs() > 0.05) {
+      _facingLeft = hero.attackDirection.x < 0.0;
+    } else if (hero.velocity.x.abs() > 2.0) {
       _facingLeft = hero.velocity.x < 0.0;
     }
     if (hero.velocity.length > 4.0) {
@@ -138,15 +149,56 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     final double bounceY =
         isMoving ? math.sin(_walkPhase * 16.0) * 3.0 : 0.0;
 
+    // Attack lunge & cast hop offset.
+    double lungeX = 0.0;
+    double lungeY = 0.0;
+    double attackTilt = 0.0;
+    if (hero.attackLungeRemaining > 0.0 && !hero.isKnockedOut) {
+      final double lungeT =
+          (1.0 - hero.attackLungeRemaining / 0.18).clamp(0.0, 1.0);
+      final double pulse = math.sin(lungeT * math.pi);
+      if (hero.role == dom.HeroRole.squire) {
+        lungeX = hero.attackDirection.x * 10.0 * pulse;
+        lungeY = hero.attackDirection.y * 10.0 * pulse;
+        attackTilt = 0.16 * pulse;
+      } else {
+        lungeX = -hero.attackDirection.x * 4.0 * pulse;
+        lungeY = -hero.attackDirection.y * 4.0 * pulse - 4.0 * pulse;
+        attackTilt = -0.10 * pulse;
+      }
+    }
+
+    // Hit recoil shake & squash.
+    double shakeX = 0.0;
+    double scaleX = 1.0;
+    double scaleY = 1.0;
+    if (hero.hitRecoilRemaining > 0.0 && !hero.isKnockedOut) {
+      final double strength = (hero.hitRecoilRemaining / 0.14).clamp(0.0, 1.0);
+      shakeX = math.sin(_animTime * 65.0) * 3.2 * strength;
+      scaleX = 1.0 + 0.08 * strength;
+      scaleY = 1.0 - 0.08 * strength;
+    }
+
     canvas.save();
-    canvas.translate(center.dx, center.dy + bounceY);
+    canvas.translate(
+      center.dx + lungeX + shakeX,
+      center.dy + bounceY + lungeY,
+    );
 
     if (hero.isKnockedOut) {
       // Slapstick kneel / tilt pose.
       canvas.translate(0.0, 7.0);
       canvas.rotate(-0.42);
-    } else if (_facingLeft) {
-      canvas.scale(-1.0, 1.0);
+    } else {
+      if (_facingLeft) {
+        canvas.scale(-1.0, 1.0);
+      }
+      if (attackTilt != 0.0) {
+        canvas.rotate(attackTilt);
+      }
+      if (scaleX != 1.0 || scaleY != 1.0) {
+        canvas.scale(scaleX, scaleY);
+      }
     }
 
     final Paint activePaint =
@@ -247,16 +299,19 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
   }
 
   void _drawWeaponLayer(Canvas canvas, Paint paint) {
-    final double swingProgress = hero.attackSwingRemaining > 0.0
-        ? (1.0 - hero.attackSwingRemaining / 0.12).clamp(0.0, 1.0)
+    final bool isSwinging = hero.attackSwingRemaining > 0.0;
+    final double swingProgress = isSwinging
+        ? (1.0 - hero.attackSwingRemaining / 0.18).clamp(0.0, 1.0)
         : 0.0;
-    // +45 deg winding to -45 deg slash (-90 deg sweep over 120ms).
-    final double angleRad = hero.attackSwingRemaining > 0.0
-        ? (math.pi / 4.0) - (math.pi / 2.0) * swingProgress
+    // Squire sweeps +55° -> -75° (-130°); Apprentice raises staff forward.
+    final double angleRad = isSwinging
+        ? (hero.role == dom.HeroRole.squire
+            ? (0.96 - 2.27 * swingProgress)
+            : (0.15 - 0.55 * math.sin(swingProgress * math.pi)))
         : 0.15;
 
     canvas.save();
-    canvas.translate(11.0, 4.0);
+    canvas.translate(11.0, isSwinging && hero.role == dom.HeroRole.apprentice ? 0.0 : 4.0);
     canvas.rotate(angleRad);
 
     final String key = hero.role == dom.HeroRole.squire
@@ -290,6 +345,16 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       _fillPaint.color = const Color(0xFF8D6E63);
       canvas.drawRect(const Rect.fromLTWH(-2.0, -20.0, 4.0, 22.0), _fillPaint);
       canvas.drawRect(const Rect.fromLTWH(-2.0, -20.0, 4.0, 22.0), _outlinePaint);
+      if (isSwinging) {
+        final double glow = math.sin(swingProgress * math.pi);
+        _staffFlarePaint.color =
+            const Color(0xFF40C4FF).withValues(alpha: 0.75 * glow);
+        canvas.drawCircle(
+          const Offset(0.0, -22.0),
+          6.0 + 4.0 * glow,
+          _staffFlarePaint,
+        );
+      }
       _fillPaint.color = const Color(0xFF26C6DA);
       canvas.drawCircle(const Offset(0.0, -22.0), 4.5, _fillPaint);
       canvas.drawCircle(const Offset(0.0, -22.0), 4.5, _outlinePaint);
@@ -299,14 +364,27 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
   }
 
   void _renderAegisRing(Canvas canvas, Offset center) {
+    // Subtle translucent cyan barrier dome around the Squire.
+    canvas.drawCircle(
+      Offset(center.dx, center.dy - 14.0),
+      21.0,
+      _auraDomePaint,
+    );
     final double startAngle = _animTime * 4.0;
     for (int i = 0; i < 3; i++) {
       canvas.drawArc(
-        Rect.fromCenter(center: center, width: 38.0, height: 22.0),
+        Rect.fromCenter(center: center, width: 40.0, height: 22.0),
         startAngle + i * (math.pi * 2 / 3),
         1.2,
         false,
         _auraRingPaint,
+      );
+      canvas.drawArc(
+        Rect.fromCenter(center: center, width: 28.0, height: 15.0),
+        -startAngle * 1.4 + i * (math.pi * 2 / 3),
+        1.0,
+        false,
+        _auraInnerPaint,
       );
     }
   }

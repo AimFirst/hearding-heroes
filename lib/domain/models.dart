@@ -140,6 +140,11 @@ enum RescueCartState {
 enum SimulationEventType {
   damageNumber,
   critNumber,
+  squireSlash,
+  arcaneBolt,
+  monsterSlimeSlam,
+  monsterGoblinBash,
+  monsterWolfClaw,
   coinPop,
   levelUp,
   fireballCast,
@@ -589,6 +594,15 @@ class HeroEntity {
   /// Remaining weapon slash animation timer in seconds.
   double attackSwingRemaining = 0.0;
 
+  /// Remaining attack lunge tween timer in seconds.
+  double attackLungeRemaining = 0.0;
+
+  /// Remaining hit recoil shake timer in seconds.
+  double hitRecoilRemaining = 0.0;
+
+  /// Normalized direction of the most recent attack or cast.
+  Vector2 attackDirection = Vector2(1.0, 0.0);
+
   /// Remaining golden level-up outline pulse timer in seconds.
   double levelUpPulseRemaining = 0.0;
 
@@ -704,6 +718,7 @@ class HeroEntity {
     }
     _currentHp = math.max(0.0, _currentHp - amount);
     hitFlashRemaining = 0.08;
+    hitRecoilRemaining = 0.14;
     if (_currentHp <= 0.0) {
       _currentHp = 0.0;
       state = HeroState.knockedOut;
@@ -752,8 +767,14 @@ class HeroEntity {
     if (hitFlashRemaining > 0.0) {
       hitFlashRemaining = math.max(0.0, hitFlashRemaining - dt);
     }
+    if (hitRecoilRemaining > 0.0) {
+      hitRecoilRemaining = math.max(0.0, hitRecoilRemaining - dt);
+    }
     if (attackSwingRemaining > 0.0) {
       attackSwingRemaining = math.max(0.0, attackSwingRemaining - dt);
+    }
+    if (attackLungeRemaining > 0.0) {
+      attackLungeRemaining = math.max(0.0, attackLungeRemaining - dt);
     }
     if (levelUpPulseRemaining > 0.0) {
       levelUpPulseRemaining = math.max(0.0, levelUpPulseRemaining - dt);
@@ -915,6 +936,15 @@ class MonsterEntity {
   /// Remaining white hit-flash timer in seconds.
   double hitFlashRemaining = 0.0;
 
+  /// Remaining attack lunge tween timer in seconds.
+  double attackLungeRemaining = 0.0;
+
+  /// Remaining hit recoil shake timer in seconds.
+  double hitRecoilRemaining = 0.0;
+
+  /// Normalized facing/attack direction vector.
+  Vector2 attackDirection = Vector2(-1.0, 0.0);
+
   /// Whether the player placed a Priority Bounty Flag on this monster.
   bool hasBountyFlag = false;
 
@@ -953,6 +983,7 @@ class MonsterEntity {
     }
     _currentHp = math.max(0.0, _currentHp - amount);
     hitFlashRemaining = 0.08;
+    hitRecoilRemaining = 0.14;
     if (!isAlive) {
       targetHeroId = null;
     }
@@ -982,6 +1013,12 @@ class MonsterEntity {
     }
     if (hitFlashRemaining > 0.0) {
       hitFlashRemaining = math.max(0.0, hitFlashRemaining - dt);
+    }
+    if (hitRecoilRemaining > 0.0) {
+      hitRecoilRemaining = math.max(0.0, hitRecoilRemaining - dt);
+    }
+    if (attackLungeRemaining > 0.0) {
+      attackLungeRemaining = math.max(0.0, attackLungeRemaining - dt);
     }
   }
 }
@@ -1046,6 +1083,7 @@ class SimulationEvent {
   const SimulationEvent({
     required this.type,
     required this.position,
+    this.targetPosition,
     this.value = 0,
     this.text = '',
     this.entityId,
@@ -1057,6 +1095,9 @@ class SimulationEvent {
 
   /// World coordinates where the effect originates.
   final Vector2 position;
+
+  /// Optional destination or impact coordinates for targeted attacks/spells.
+  final Vector2? targetPosition;
 
   /// Numeric magnitude (e.g. damage, gold, level).
   final int value;

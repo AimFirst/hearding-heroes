@@ -1,0 +1,75 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:herding_heroes/domain/domain.dart';
+import 'package:herding_heroes/state/state.dart';
+import 'package:herding_heroes/ui/ui.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  testWidgets(
+      'Hero drawer keeps stable size and keeps clicked info open after expiry',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.state = HeroState.patrolHunt;
+    squire.aegisBuffRemaining = 2.0;
+    squire.learnSkill(SkillCatalog.aegisAura);
+    vm.selectHero(squire.id);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 420,
+              child: ContextualDrawer(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Verify status effect icon is visible & drawer card has a baseline height.
+    final Finder effectsText = find.text('Effects:');
+    expect(effectsText, findsOneWidget);
+    final double cardBottomWithBuff =
+        tester.getRect(find.byType(ContextualDrawer)).bottom;
+    final double effectsYWithBuff = tester.getTopLeft(effectsText).dy;
+
+    // Tap the Aegis Aura status effect icon (the 30x30 tile).
+    await tester.tap(find.text('2s'));
+    await tester.pump();
+
+    expect(find.text('Aegis Aura'), findsOneWidget);
+    expect(find.text('Active: 2.0s'), findsOneWidget);
+    // Card anchor & Effects row must not shift vertically when tooltip opens above!
+    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+
+    // Expire Aegis Aura -> info card stays visible with 'Expired' and card doesn't shrink.
+    squire.aegisBuffRemaining = 0.0;
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+
+    expect(find.text('None'), findsOneWidget);
+    expect(find.text('Aegis Aura'), findsOneWidget);
+    expect(find.text('Expired'), findsOneWidget);
+    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(
+      tester.getRect(find.byType(ContextualDrawer)).bottom,
+      equals(cardBottomWithBuff),
+    );
+
+    // Close the tooltip explicitly via X.
+    await tester.tap(find.text('X').first);
+    await tester.pump();
+    expect(find.text('Aegis Aura'), findsNothing);
+    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+  });
+}

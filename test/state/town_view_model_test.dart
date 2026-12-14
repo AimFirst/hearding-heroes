@@ -1,0 +1,100 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:herding_heroes/domain/domain.dart';
+import 'package:herding_heroes/state/state.dart';
+
+void main() {
+  test('HeroSnapshot exposes learned skills with live decreasing cooldown fractions',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.learnSkill(SkillCatalog.aegisAura);
+    squire.skillCooldowns[SkillCatalog.aegisAura.id] = 6.0;
+    vm.selectHero(squire.id);
+
+    final HeroSnapshot? snap1 = vm.selectedHero;
+    expect(snap1, isNotNull);
+    expect(snap1!.skills.length, equals(1));
+    expect(snap1.skills.first.id, equals('aegis_aura'));
+    expect(snap1.skills.first.isOnCooldown, isTrue);
+    expect(snap1.skills.first.cooldownTotalSec, closeTo(12.0, 1e-6));
+    expect(snap1.skills.first.cooldownRemainingSec, closeTo(6.0, 1e-6));
+    expect(snap1.skills.first.cooldownFraction, closeTo(0.5, 1e-6));
+    expect(snap1.skills.first.description, isNotEmpty);
+
+    // Tick 3 seconds forward (hero resting at Inn ticks skillCooldowns down).
+    for (int i = 0; i < 30; i++) {
+      engine.tick(0.1);
+    }
+
+    final HeroSnapshot snap2 = vm.selectedHero!;
+    expect(snap2.skills.first.cooldownRemainingSec, closeTo(3.0, 1e-6));
+    expect(snap2.skills.first.cooldownFraction, closeTo(0.25, 1e-6));
+
+    // Tick remaining 3+ seconds until ready.
+    for (int i = 0; i < 35; i++) {
+      engine.tick(0.1);
+    }
+    final HeroSnapshot snap3 = vm.selectedHero!;
+    expect(snap3.skills.first.isOnCooldown, isFalse);
+    expect(snap3.skills.first.cooldownFraction, equals(0.0));
+  });
+
+  test('HeroSnapshot reports active status effects across buff, knockout, transit, and nap',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    vm.selectHero(squire.id);
+
+    // Upgrade Cozy Beds and activate Aegis Aura.
+    expect(engine.upgradeBuilding('inn_cozy_tavern'), isTrue);
+    squire.aegisBuffRemaining = 4.0;
+
+    final HeroSnapshot activeSnap = vm.selectedHero!;
+    final List<String> activeIds = activeSnap.statusEffects
+        .map((HeroStatusEffectSnapshot e) => e.id)
+        .toList();
+    expect(activeIds, contains('aegis_aura'));
+    expect(activeIds, contains('cozy_beds'));
+    expect(activeIds, contains('inn_rest'));
+
+    final HeroStatusEffectSnapshot aegis = activeSnap.statusEffects
+        .firstWhere((HeroStatusEffectSnapshot e) => e.id == 'aegis_aura');
+    expect(aegis.isBuff, isTrue);
+    expect(aegis.remainingSec, closeTo(4.0, 1e-6));
+    expect(aegis.description, isNotEmpty);
+
+    // Knock hero out far from Inn -> knocked_out effect.
+    squire.position = Vector2(672.0, 900.0);
+    squire.applyDamage(9999);
+    final HeroSnapshot koSnap = vm.selectedHero!;
+    expect(
+      koSnap.statusEffects.any((HeroStatusEffectSnapshot e) => e.id == 'knocked_out'),
+      isTrue,
+    );
+
+    // Tick until Rescue Cart picks up hero -> rescue_transit effect.
+    bool sawTransit = false;
+    bool sawRecoveryNap = false;
+    for (int i = 0; i < 60; i++) {
+      engine.tick(0.1);
+      final List<String> ids = vm.selectedHero!.statusEffects
+          .map((HeroStatusEffectSnapshot e) => e.id)
+          .toList();
+      if (ids.contains('rescue_transit')) {
+        sawTransit = true;
+      }
+      if (ids.contains('recovery_nap')) {
+        sawRecoveryNap = true;
+        break;
+      }
+    }
+    expect(sawTransit, isTrue);
+    expect(sawRecoveryNap, isTrue);
+  });
+}

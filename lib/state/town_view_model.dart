@@ -60,6 +60,65 @@ class BuildingSnapshot {
   final List<SkillResearchSnapshot> skills;
 }
 
+/// Read-only snapshot of an active status effect impacting a hero.
+class HeroStatusEffectSnapshot {
+  /// Creates a hero status effect snapshot.
+  const HeroStatusEffectSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.isBuff,
+    this.remainingSec,
+    this.totalSec,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final bool isBuff;
+  final double? remainingSec;
+  final double? totalSec;
+
+  /// Remaining fraction in `[0.0, 1.0]`, or `null` for untimed effects.
+  double? get remainingFraction {
+    final double? rem = remainingSec;
+    final double? tot = totalSec;
+    if (rem == null || tot == null || tot <= 0.0) {
+      return null;
+    }
+    return (rem / tot).clamp(0.0, 1.0);
+  }
+}
+
+/// Read-only snapshot of a learned hero skill and its live cooldown.
+class HeroSkillSnapshot {
+  /// Creates a hero skill snapshot.
+  const HeroSkillSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.cooldownTotalSec,
+    required this.cooldownRemainingSec,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final double cooldownTotalSec;
+  final double cooldownRemainingSec;
+
+  /// Remaining cooldown fraction in `[0.0, 1.0]` (`0.0` = ready).
+  double get cooldownFraction {
+    if (cooldownTotalSec <= 0.0) {
+      return 0.0;
+    }
+    return (cooldownRemainingSec / cooldownTotalSec).clamp(0.0, 1.0);
+  }
+
+  /// Whether this skill is currently cooling down.
+  bool get isOnCooldown => cooldownRemainingSec > 0.05;
+}
+
 /// Read-only snapshot of an autonomous hero for the inspection drawer.
 class HeroSnapshot {
   /// Creates a hero snapshot.
@@ -83,6 +142,8 @@ class HeroSnapshot {
     required this.weaponName,
     required this.armorName,
     required this.learnedSkillNames,
+    required this.skills,
+    required this.statusEffects,
     required this.state,
     required this.statusText,
   });
@@ -106,6 +167,8 @@ class HeroSnapshot {
   final String weaponName;
   final String armorName;
   final List<String> learnedSkillNames;
+  final List<HeroSkillSnapshot> skills;
+  final List<HeroStatusEffectSnapshot> statusEffects;
   final HeroState state;
   final String statusText;
 }
@@ -159,6 +222,7 @@ class TownViewModel extends ChangeNotifier {
   int _cameraResetSeq = 0;
 
   static const double _notifyIntervalSec = 0.1; // ~10 Hz UI refresh rate
+  static const double _heroInspectIntervalSec = 0.05; // ~20 Hz smooth clock sweep
 
   /// Current Treasury gold balance.
   int get treasuryGold => _engine.treasuryGold;
@@ -246,6 +310,22 @@ class TownViewModel extends ChangeNotifier {
     if (hero == null) {
       return null;
     }
+    final HeroEntity resolvedHero = hero;
+    final List<HeroSkillSnapshot> skills = resolvedHero.learnedSkills
+        .map(
+          (SkillDefinition s) => HeroSkillSnapshot(
+            id: s.id,
+            name: s.name,
+            description: _describeSkill(s),
+            cooldownTotalSec: s.cooldownSec,
+            cooldownRemainingSec: resolvedHero.skillCooldowns[s.id] ?? 0.0,
+          ),
+        )
+        .toList(growable: false);
+
+    final List<HeroStatusEffectSnapshot> statusEffects =
+        _collectHeroStatusEffects(hero);
+
     return HeroSnapshot(
       id: hero.id,
       name: hero.name,
@@ -268,6 +348,8 @@ class TownViewModel extends ChangeNotifier {
       learnedSkillNames: hero.learnedSkills
           .map((SkillDefinition s) => s.name)
           .toList(growable: false),
+      skills: skills,
+      statusEffects: statusEffects,
       state: hero.state,
       statusText: hero.statusText,
     );
@@ -319,7 +401,10 @@ class TownViewModel extends ChangeNotifier {
       return;
     }
     _notifyAccumulator += rawDt;
-    if (_notifyAccumulator >= _notifyIntervalSec) {
+    final double interval = _selectionType == SelectionType.hero
+        ? _heroInspectIntervalSec
+        : _notifyIntervalSec;
+    if (_notifyAccumulator >= interval) {
       _notifyAccumulator = 0.0;
       notifyListeners();
     }
@@ -399,6 +484,121 @@ class TownViewModel extends ChangeNotifier {
   void requestCameraRecenter() {
     _cameraResetSeq += 1;
     notifyListeners();
+  }
+
+  List<HeroStatusEffectSnapshot> _collectHeroStatusEffects(HeroEntity hero) {
+    final List<HeroStatusEffectSnapshot> effects = <HeroStatusEffectSnapshot>[];
+    if (hero.hasAegisAura) {
+      final double warriorBonus =
+          _engine.buildings['warriors_hall']?.totalBonus ?? 0.0;
+      final double totalDur =
+          SkillCatalog.aegisAura.durationSec * (1.0 + warriorBonus);
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'aegis_aura',
+          name: 'Aegis Aura',
+          description:
+              'Reduces incoming combat damage by 35% while the cyan rune barrier holds.',
+          isBuff: true,
+          remainingSec: hero.aegisBuffRemaining,
+          totalSec: totalDur,
+        ),
+      );
+    }
+    if (hero.levelUpPulseRemaining > 0.0) {
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'level_up_glow',
+          name: 'Level Up Surge',
+          description:
+              'Recently leveled up! HP and MP were restored to full with boosted stats.',
+          isBuff: true,
+          remainingSec: hero.levelUpPulseRemaining,
+          totalSec: 1.2,
+        ),
+      );
+    }
+    if (hero.isCarriedByCart) {
+      effects.add(
+        const HeroStatusEffectSnapshot(
+          id: 'rescue_transit',
+          name: 'Rescue Cart Transit',
+          description:
+              'Safely stowed in the invulnerable Inn Rescue Cart en route back to town.',
+          isBuff: true,
+        ),
+      );
+    } else if (hero.isKnockedOut) {
+      effects.add(
+        const HeroStatusEffectSnapshot(
+          id: 'knocked_out',
+          name: 'Knocked Out',
+          description:
+              'Surrendered at 0 HP. Monsters ignore this hero until the Inn Rescue Cart arrives.',
+          isBuff: false,
+        ),
+      );
+    }
+    if (hero.recoveryNapRemaining > 0.0) {
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'recovery_nap',
+          name: 'Recovery Nap',
+          description:
+              'Resting in an Inn bed with hot cocoa, recovering from knockout.',
+          isBuff: false,
+          remainingSec: hero.recoveryNapRemaining,
+          totalSec: hero.recoveryNapTotal,
+        ),
+      );
+    } else if (hero.state == HeroState.restAtInn && !hero.isKnockedOut) {
+      effects.add(
+        const HeroStatusEffectSnapshot(
+          id: 'inn_rest',
+          name: 'Inn Recovery',
+          description:
+              'Relaxing at the Inn & Cozy Tavern while HP and MP regenerate.',
+          isBuff: true,
+        ),
+      );
+    }
+    if (hero.cozyBedsBonus > 0.0) {
+      final String pct = (hero.cozyBedsBonus * 100.0).toStringAsFixed(1);
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'cozy_beds',
+          name: 'Cozy Beds Blessing',
+          description:
+              'Inn upgrade grants +$pct% max HP/MP and faster knockout recovery.',
+          isBuff: true,
+        ),
+      );
+    }
+    return effects;
+  }
+
+  static String _describeSkill(SkillDefinition s) {
+    if (s.id == SkillCatalog.aegisAura.id) {
+      final int pct = (s.damageReduction * 100).round();
+      return 'Projects a rotating rune barrier reducing incoming damage by '
+          '$pct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.fireball.id) {
+      final int pct = (s.atkMultiplier * 100).round();
+      return 'Launches a blazing orb dealing $pct% ATK AoE damage in a '
+          '${s.aoeRadiusPx.toStringAsFixed(0)}px radius '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.frostNova.id) {
+      final int dmgPct = (s.atkMultiplier * 100).round();
+      final int slowPct = (s.slowMultiplier * 100).round();
+      return 'Erupts an icy burst dealing $dmgPct% ATK AoE damage in an '
+          '${s.aoeRadiusPx.toStringAsFixed(0)}px radius and slowing enemies '
+          'by $slowPct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    return 'Active class skill (${s.cooldownSec.toStringAsFixed(0)}s cooldown).';
   }
 
   static String _formatTrait(PersonalityTrait trait) {

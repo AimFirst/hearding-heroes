@@ -169,4 +169,149 @@ void main() {
       expect(squire.position.distanceTo(nwWolf.position), lessThan(80.0));
     }
   });
+
+  test('Every hero attack, skill, and monster attack emits distinct VFX events and lunge timers',
+      () {
+    final CombatSystem combat = CombatSystem();
+    final HeroEntity squire = HeroEntity.createSquire()
+      ..position = Vector2(100, 100);
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 4)
+      ..learnSkill(SkillCatalog.fireball)
+      ..position = Vector2(100, 220);
+
+    final MonsterEntity slime = MonsterEntity.createForestSlime()
+      ..position = Vector2(130, 100);
+    final MonsterEntity goblin = MonsterEntity.createThornGoblin()
+      ..position = Vector2(130, 100);
+    final MonsterEntity wolf = MonsterEntity.createTimberWolf()
+      ..position = Vector2(130, 100);
+
+    // 1. Squire basic attack emits squireSlash and sets lunge + recoil.
+    final List<SimulationEvent> events = <SimulationEvent>[];
+    final CombatAction squireAction =
+        CombatSystem.evaluateHeroAction(squire, <MonsterEntity>[slime], 0.1);
+    combat.executeHeroCombatAction(
+      hero: squire,
+      action: squireAction,
+      allMonsters: <MonsterEntity>[slime],
+      skillById: const <String, SkillDefinition>{},
+      worldWidth: 1600.0,
+      worldHeight: 1600.0,
+      dt: 0.1,
+      potionPotencyBonus: 0.0,
+      warriorSkillBonus: 0.0,
+      mageSpellBonus: 0.0,
+      events: events,
+      onMonsterDefeated: (_, __) {},
+    );
+    expect(squire.attackLungeRemaining, greaterThan(0.0));
+    expect(slime.hitRecoilRemaining, greaterThan(0.0));
+    expect(
+      events.any(
+        (SimulationEvent e) =>
+            e.type == SimulationEventType.squireSlash &&
+            e.targetPosition == slime.position,
+      ),
+      isTrue,
+    );
+
+    // 2. Apprentice basic attack (when skills are on cooldown) emits arcaneBolt.
+    events.clear();
+    apprentice.skillCooldowns[SkillCatalog.fireball.id] = 5.0;
+    final CombatAction boltAction = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[wolf],
+      0.1,
+    );
+    expect(boltAction.type, equals(CombatActionType.basicAttack));
+    combat.executeHeroCombatAction(
+      hero: apprentice,
+      action: boltAction,
+      allMonsters: <MonsterEntity>[wolf],
+      skillById: const <String, SkillDefinition>{
+        'fireball': SkillCatalog.fireball,
+      },
+      worldWidth: 1600.0,
+      worldHeight: 1600.0,
+      dt: 0.1,
+      potionPotencyBonus: 0.0,
+      warriorSkillBonus: 0.0,
+      mageSpellBonus: 0.0,
+      events: events,
+      onMonsterDefeated: (_, __) {},
+    );
+    expect(
+      events.any(
+        (SimulationEvent e) =>
+            e.type == SimulationEventType.arcaneBolt &&
+            e.targetPosition == wolf.position,
+      ),
+      isTrue,
+    );
+
+    // 3. Fireball emits fireballCast with both caster origin and target epicenter.
+    events.clear();
+    apprentice.skillCooldowns[SkillCatalog.fireball.id] = 0.0;
+    final CombatAction fbAction = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[wolf],
+      0.1,
+    );
+    combat.executeHeroCombatAction(
+      hero: apprentice,
+      action: fbAction,
+      allMonsters: <MonsterEntity>[wolf],
+      skillById: const <String, SkillDefinition>{
+        'fireball': SkillCatalog.fireball,
+      },
+      worldWidth: 1600.0,
+      worldHeight: 1600.0,
+      dt: 0.1,
+      potionPotencyBonus: 0.0,
+      warriorSkillBonus: 0.0,
+      mageSpellBonus: 0.0,
+      events: events,
+      onMonsterDefeated: (_, __) {},
+    );
+    expect(
+      events.any(
+        (SimulationEvent e) =>
+            e.type == SimulationEventType.fireballCast &&
+            e.position == apprentice.position &&
+            e.targetPosition == wolf.position,
+      ),
+      isTrue,
+    );
+
+    // 4. Each monster archetype emits its own attack animation event & lunge.
+    squire.state = HeroState.patrolHunt;
+    squire.currentHp = 999.0;
+    for (final (MonsterEntity monster, SimulationEventType expectedType) in <(
+      MonsterEntity,
+      SimulationEventType,
+    )>[
+      (slime, SimulationEventType.monsterSlimeSlam),
+      (goblin, SimulationEventType.monsterGoblinBash),
+      (wolf, SimulationEventType.monsterWolfClaw),
+    ]) {
+      events.clear();
+      monster.attackCooldown = 0.0;
+      monster.position = Vector2(125, 100);
+      combat.tickMonsters(
+        monsters: <MonsterEntity>[monster],
+        heroes: <HeroEntity>[squire],
+        dt: 0.1,
+        events: events,
+        onHeroKnockedOut: (_) {},
+      );
+      expect(monster.attackLungeRemaining, greaterThan(0.0));
+      expect(
+        events.any(
+          (SimulationEvent e) =>
+              e.type == expectedType && e.targetPosition == squire.position,
+        ),
+        isTrue,
+      );
+    }
+  });
 }

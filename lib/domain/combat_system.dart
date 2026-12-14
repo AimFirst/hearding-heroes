@@ -300,7 +300,22 @@ class CombatSystem {
         return;
       }
       hero.attackCooldown = hero.attackInterval;
-      hero.attackSwingRemaining = 0.12;
+      hero.attackSwingRemaining = 0.18;
+      hero.attackLungeRemaining = 0.18;
+      final Vector2 dir = (target.position - hero.position).normalized();
+      if (dir.length > 1e-6) {
+        hero.attackDirection = dir;
+      }
+      events.add(
+        SimulationEvent(
+          type: hero.role == HeroRole.squire
+              ? SimulationEventType.squireSlash
+              : SimulationEventType.arcaneBolt,
+          position: hero.position.clone(),
+          targetPosition: target.position.clone(),
+          entityId: hero.id,
+        ),
+      );
       _dealHeroDamage(
         attacker: hero,
         target: target,
@@ -360,6 +375,11 @@ class CombatSystem {
       if (target == null) {
         // Return calmly to camp anchor.
         if (monster.position.distanceTo(monster.homePosition) > 4.0) {
+          final Vector2 dir =
+              (monster.homePosition - monster.position).normalized();
+          if (dir.length > 1e-6) {
+            monster.attackDirection = dir;
+          }
           monster.position.moveToward(
             monster.homePosition,
             monster.effectiveMoveSpeed * dt,
@@ -370,12 +390,34 @@ class CombatSystem {
 
       final double distToHero = monster.position.distanceTo(target.position);
       if (distToHero > monsterAttackRange) {
+        final Vector2 dir = (target.position - monster.position).normalized();
+        if (dir.length > 1e-6) {
+          monster.attackDirection = dir;
+        }
         monster.position.moveToward(
           target.position,
           monster.effectiveMoveSpeed * dt,
         );
       } else if (monster.attackCooldown <= 0.0) {
         monster.attackCooldown = monster.attackInterval;
+        monster.attackLungeRemaining = 0.20;
+        final Vector2 dir = (target.position - monster.position).normalized();
+        if (dir.length > 1e-6) {
+          monster.attackDirection = dir;
+        }
+        final SimulationEventType attackEventType = switch (monster.archetypeId) {
+          'forest_slime' => SimulationEventType.monsterSlimeSlam,
+          'thorn_goblin' => SimulationEventType.monsterGoblinBash,
+          _ => SimulationEventType.monsterWolfClaw,
+        };
+        events.add(
+          SimulationEvent(
+            type: attackEventType,
+            position: monster.position.clone(),
+            targetPosition: target.position.clone(),
+            entityId: monster.id,
+          ),
+        );
         double dmg = math.max(1.0, monster.atk - target.effectiveDef * 0.6);
         if (target.hasAegisAura) {
           dmg *= 1.0 - SkillCatalog.aegisAura.damageReduction;
@@ -415,6 +457,7 @@ class CombatSystem {
 
     if (skill.id == SkillCatalog.aegisAura.id) {
       hero.aegisBuffRemaining = skill.durationSec * (1.0 + warriorSkillBonus);
+      hero.attackLungeRemaining = 0.20;
       events.add(
         SimulationEvent(
           type: SimulationEventType.aegisCast,
@@ -433,10 +476,14 @@ class CombatSystem {
     }
 
     hero.attackCooldown = hero.attackInterval * 0.7;
-    hero.attackSwingRemaining = 0.12;
+    hero.attackSwingRemaining = 0.22;
+    hero.attackLungeRemaining = 0.18;
+    final Vector2 castDir = (anchor.position - hero.position).normalized();
+    if (castDir.length > 1e-6) {
+      hero.attackDirection = castDir;
+    }
 
-    final Vector2 epicenter =
-        skill.id == SkillCatalog.frostNova.id ? anchor.position : anchor.position;
+    final Vector2 epicenter = anchor.position;
     final double spellDamage =
         hero.effectiveAtk * skill.atkMultiplier * (1.0 + mageSpellBonus);
 
@@ -445,7 +492,8 @@ class CombatSystem {
         type: skill.id == SkillCatalog.frostNova.id
             ? SimulationEventType.frostNovaCast
             : SimulationEventType.fireballCast,
-        position: epicenter.clone(),
+        position: hero.position.clone(),
+        targetPosition: epicenter.clone(),
         radius: skill.aoeRadiusPx,
         entityId: hero.id,
       ),
