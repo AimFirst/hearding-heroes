@@ -158,4 +158,35 @@ void main() {
     }
     expect(vm.selectedBuilding!.occupants, isEmpty);
   });
+
+  test('MonsterSnapshot exposes Chilled, Priority Bounty, and In Combat status effects',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    final MonsterEntity wolf = engine.monsters
+        .firstWhere((MonsterEntity m) => m.archetypeId == 'timber_wolf');
+
+    wolf.applySlow(0.6, 3.0);
+    wolf.hasBountyFlag = true;
+    wolf.targetHeroId = squire.id;
+    vm.selectMonster(wolf.id);
+
+    final MonsterSnapshot snap = vm.selectedMonster!;
+    final List<String> ids =
+        snap.statusEffects.map((StatusEffectSnapshot e) => e.id).toList();
+    expect(ids, containsAll(<String>['frost_slow', 'bounty_marked', 'engaged']));
+
+    final StatusEffectSnapshot slow =
+        snap.statusEffects.firstWhere((StatusEffectSnapshot e) => e.id == 'frost_slow');
+    expect(slow.name, equals('Chilled'));
+    expect(slow.remainingSec, closeTo(3.0, 1e-6));
+    expect(slow.description, contains('60%'));
+
+    final StatusEffectSnapshot engaged =
+        snap.statusEffects.firstWhere((StatusEffectSnapshot e) => e.id == 'engaged');
+    expect(engaged.description, contains(squire.name));
+  });
 }

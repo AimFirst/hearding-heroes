@@ -32,12 +32,10 @@ class ContextualDrawer extends StatelessWidget {
               onClose: vm.clearSelection,
             ),
           SelectionType.monster when vm.selectedMonster != null =>
-            _DrawerCard(
-              child: _MonsterSheet(
-                monster: vm.selectedMonster!,
-                onPlaceBounty: vm.placeBountyOnSelectedMonster,
-                onClose: vm.clearSelection,
-              ),
+            _MonsterSheet(
+              monster: vm.selectedMonster!,
+              onPlaceBounty: vm.placeBountyOnSelectedMonster,
+              onClose: vm.clearSelection,
             ),
           _ => null,
         };
@@ -1061,6 +1059,42 @@ class _StatusIconPainter extends CustomPainter {
         stroke.strokeWidth = 2.2;
         canvas.drawLine(c + const Offset(-6, 3), c + const Offset(0, -4), stroke);
         canvas.drawLine(c + const Offset(0, -4), c + const Offset(6, 3), stroke);
+      case 'frost_slow':
+        // Icy cyan 6-point snowflake.
+        stroke.color = const Color(0xFF80D8FF);
+        stroke.strokeWidth = 1.8;
+        for (int i = 0; i < 3; i++) {
+          final double a = (i / 3.0) * math.pi;
+          final Offset d = Offset(math.cos(a) * 7.5, math.sin(a) * 7.5);
+          canvas.drawLine(c - d, c + d, stroke);
+        }
+        fill.color = const Color(0xFFE1F5FE);
+        canvas.drawCircle(c, 2.2, fill);
+      case 'bounty_marked':
+        // Orange/gold waving bounty pennant flag.
+        fill.color = const Color(0xFF8D6E63);
+        canvas.drawRect(
+          Rect.fromLTWH(c.dx - 5, c.dy - 7, 1.8, 14),
+          fill,
+        );
+        final Path flag = Path()
+          ..moveTo(c.dx - 3.2, c.dy - 7)
+          ..lineTo(c.dx + 7, c.dy - 3.5)
+          ..lineTo(c.dx - 3.2, c.dy + 0.5)
+          ..close();
+        fill.color = const Color(0xFFFF9800);
+        stroke.color = const Color(0xFFFFE082);
+        stroke.strokeWidth = 1.1;
+        canvas.drawPath(flag, fill);
+        canvas.drawPath(flag, stroke);
+      case 'engaged':
+        // Crossed combat blades.
+        stroke.color = const Color(0xFFEF9A9A);
+        stroke.strokeWidth = 2.0;
+        canvas.drawLine(c + const Offset(-6, 6), c + const Offset(6, -6), stroke);
+        canvas.drawLine(c + const Offset(6, 6), c + const Offset(-6, -6), stroke);
+        fill.color = const Color(0xFFFFCA28);
+        canvas.drawCircle(c, 2.0, fill);
       default:
         fill.color = const Color(0xFF80DEEA);
         canvas.drawCircle(c, 5.0, fill);
@@ -1073,7 +1107,7 @@ class _StatusIconPainter extends CustomPainter {
   }
 }
 
-class _MonsterSheet extends StatelessWidget {
+class _MonsterSheet extends StatefulWidget {
   const _MonsterSheet({
     required this.monster,
     required this.onPlaceBounty,
@@ -1085,67 +1119,210 @@ class _MonsterSheet extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
+  State<_MonsterSheet> createState() => _MonsterSheetState();
+}
+
+class _MonsterSheetState extends State<_MonsterSheet> {
+  String? _selectedEffectId;
+  _DetailCardData? _cachedDetail;
+
+  @override
+  void didUpdateWidget(covariant _MonsterSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.monster.id != oldWidget.monster.id) {
+      _selectedEffectId = null;
+      _cachedDetail = null;
+      return;
+    }
+    _cachedDetail = _resolveSelectedDetail();
+  }
+
+  void _toggleEffect(String id) {
+    setState(() {
+      if (_selectedEffectId == id) {
+        _selectedEffectId = null;
+        _cachedDetail = null;
+      } else {
+        _selectedEffectId = id;
+        _cachedDetail = _resolveSelectedDetail();
+      }
+    });
+  }
+
+  void _clearInfo() {
+    setState(() {
+      _selectedEffectId = null;
+      _cachedDetail = null;
+    });
+  }
+
+  _DetailCardData? _resolveSelectedDetail() {
+    final String? id = _selectedEffectId;
+    if (id == null) {
+      return null;
+    }
+    for (final StatusEffectSnapshot eff in widget.monster.statusEffects) {
+      if (eff.id == id) {
+        final String badge = eff.remainingSec != null
+            ? 'Active: ${eff.remainingSec!.toStringAsFixed(1)}s'
+            : 'Active';
+        return _DetailCardData(
+          title: eff.name,
+          badgeText: badge,
+          badgeColor: eff.id == 'frost_slow'
+              ? const Color(0xFF4DD0E1)
+              : (eff.id == 'bounty_marked'
+                  ? const Color(0xFFFFB74D)
+                  : const Color(0xFFEF9A9A)),
+          description: eff.description,
+        );
+      }
+    }
+    if (_cachedDetail != null) {
+      return _DetailCardData(
+        title: _cachedDetail!.title,
+        badgeText: 'Expired',
+        badgeColor: const Color(0xFF9E9E9E),
+        description: _cachedDetail!.description,
+      );
+    }
+    return null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final MonsterSnapshot monster = widget.monster;
     final double hpFrac = monster.maxHp > 0
         ? (monster.currentHp / monster.maxHp).clamp(0.0, 1.0)
         : 0.0;
+    final _DetailCardData? detail = _resolveSelectedDetail();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _HeaderRow(
-          badgeLabel: 'M',
-          badgeColor: const Color(0xFFEF9A9A),
-          title: monster.name,
-          subtitle:
-              'Lv.${monster.level} • ATK ${monster.atk} • DEF ${monster.def}',
-          onClose: onClose,
-        ),
-        const SizedBox(height: 6),
-        _StatBar(
-          label: 'HP ${monster.currentHp}/${monster.maxHp}'
-              '${monster.isSlowed ? ' (Chilled)' : ''}',
-          fraction: hpFrac,
-          color: const Color(0xFFEF5350),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                'Reward: ${monster.xpReward} XP • ${monster.goldDrop}g',
-                style:
-                    const TextStyle(color: Color(0xFFD7CCC8), fontSize: 11.5),
-              ),
+        if (detail != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: _InlineInfoCard(
+              detail: detail,
+              onClose: _clearInfo,
             ),
-            if (monster.hasBountyFlag)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5D3A1A),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFFB74D)),
-                ),
-                child: Text(
-                  'Bounty Active (+${monster.bountyBonus}g)',
-                  style: const TextStyle(
-                    color: Color(0xFFFFCC80),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              )
-            else
-              _ActionButton(
-                label: 'Place Bounty Flag (${monster.bountyCost}g)',
-                enabled: monster.canAffordBounty,
-                activeColor: const Color(0xFFE68A2E),
-                activeTextColor: const Color(0xFF1F160D),
-                onTap: onPlaceBounty,
+          ),
+        _DrawerCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _HeaderRow(
+                badgeLabel: 'M',
+                badgeColor: const Color(0xFFEF9A9A),
+                title: monster.name,
+                subtitle:
+                    'Lv.${monster.level} • ATK ${monster.atk} • DEF ${monster.def}',
+                onClose: widget.onClose,
               ),
-          ],
+              const SizedBox(height: 6),
+              _StatBar(
+                label: 'HP ${monster.currentHp}/${monster.maxHp}'
+                    '${monster.isSlowed ? ' (Chilled)' : ''}',
+                fraction: hpFrac,
+                color: const Color(0xFFEF5350),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 32,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 46,
+                      child: Text(
+                        'Effects:',
+                        style: TextStyle(
+                          color: Color(0xFFBCAAA4),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: monster.statusEffects.isEmpty
+                          ? const Text(
+                              'None',
+                              style: TextStyle(
+                                color: Color(0xFF8D7D70),
+                                fontSize: 11,
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: <Widget>[
+                                  for (int i = 0;
+                                      i < monster.statusEffects.length;
+                                      i++) ...<Widget>[
+                                    if (i > 0) const SizedBox(width: 6),
+                                    _StatusEffectTile(
+                                      effect: monster.statusEffects[i],
+                                      selected: _selectedEffectId ==
+                                          monster.statusEffects[i].id,
+                                      onTap: () => _toggleEffect(
+                                        monster.statusEffects[i].id,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      'Reward: ${monster.xpReward} XP • ${monster.goldDrop}g',
+                      style: const TextStyle(
+                        color: Color(0xFFD7CCC8),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+                  if (monster.hasBountyFlag)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF5D3A1A),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFFB74D)),
+                      ),
+                      child: Text(
+                        'Bounty Active (+${monster.bountyBonus}g)',
+                        style: const TextStyle(
+                          color: Color(0xFFFFCC80),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  else
+                    _ActionButton(
+                      label: 'Place Bounty Flag (${monster.bountyCost}g)',
+                      enabled: monster.canAffordBounty,
+                      activeColor: const Color(0xFFE68A2E),
+                      activeTextColor: const Color(0xFF1F160D),
+                      onTap: widget.onPlaceBounty,
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

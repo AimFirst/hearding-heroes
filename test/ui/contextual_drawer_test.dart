@@ -130,4 +130,54 @@ void main() {
     expect(vm.selectedId, equals(squire.id));
     expect(find.text('Gerald the Bold'), findsOneWidget);
   });
+
+  testWidgets('Monster drawer shows clickable status effects and persists Expired tooltip',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final MonsterEntity wolf = engine.monsters
+        .firstWhere((MonsterEntity m) => m.archetypeId == 'timber_wolf');
+    wolf.applySlow(0.6, 2.0);
+    vm.selectMonster(wolf.id);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 420,
+              child: ContextualDrawer(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final Finder effectsLabel = find.text('Effects:');
+    expect(effectsLabel, findsOneWidget);
+    final double effectsY = tester.getTopLeft(effectsLabel).dy;
+
+    await tester.tap(find.text('2s'));
+    await tester.pump();
+
+    expect(find.text('Chilled'), findsOneWidget);
+    expect(find.text('Active: 2.0s'), findsOneWidget);
+    expect(tester.getTopLeft(effectsLabel).dy, equals(effectsY));
+
+    // Expire Frost Nova slow -> tooltip persists with 'Expired' and card stays anchored.
+    wolf.slowRemaining = 0.0;
+    wolf.slowMultiplier = 0.0;
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+
+    expect(find.text('None'), findsOneWidget);
+    expect(find.text('Chilled'), findsOneWidget);
+    expect(find.text('Expired'), findsOneWidget);
+    expect(tester.getTopLeft(effectsLabel).dy, equals(effectsY));
+  });
 }

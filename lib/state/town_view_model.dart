@@ -93,10 +93,10 @@ class BuildingSnapshot {
   final List<BuildingOccupantSnapshot> occupants;
 }
 
-/// Read-only snapshot of an active status effect impacting a hero.
-class HeroStatusEffectSnapshot {
-  /// Creates a hero status effect snapshot.
-  const HeroStatusEffectSnapshot({
+/// Read-only snapshot of an active status effect impacting a hero or monster.
+class StatusEffectSnapshot {
+  /// Creates a status effect snapshot.
+  const StatusEffectSnapshot({
     required this.id,
     required this.name,
     required this.description,
@@ -122,6 +122,9 @@ class HeroStatusEffectSnapshot {
     return (rem / tot).clamp(0.0, 1.0);
   }
 }
+
+/// Alias preserving backwards compatibility for hero status effect consumers.
+typedef HeroStatusEffectSnapshot = StatusEffectSnapshot;
 
 /// Read-only snapshot of a learned hero skill and its live cooldown.
 class HeroSkillSnapshot {
@@ -266,6 +269,7 @@ class MonsterSnapshot {
     required this.goldDrop,
     required this.hasBountyFlag,
     required this.isSlowed,
+    required this.statusEffects,
     required this.bountyCost,
     required this.bountyBonus,
     required this.canAffordBounty,
@@ -282,6 +286,7 @@ class MonsterSnapshot {
   final int goldDrop;
   final bool hasBountyFlag;
   final bool isSlowed;
+  final List<StatusEffectSnapshot> statusEffects;
   final int bountyCost;
   final int bountyBonus;
   final bool canAffordBounty;
@@ -470,6 +475,7 @@ class TownViewModel extends ChangeNotifier {
       return null;
     }
     final int cost = _engine.config.simulation.bountyFlagCost;
+    final int bountyBonus = _engine.config.simulation.bountyBonusReward;
     return MonsterSnapshot(
       id: monster.id,
       name: monster.name,
@@ -482,8 +488,9 @@ class TownViewModel extends ChangeNotifier {
       goldDrop: monster.goldDrop,
       hasBountyFlag: monster.hasBountyFlag,
       isSlowed: monster.isSlowed,
+      statusEffects: _collectMonsterStatusEffects(monster, bountyBonus),
       bountyCost: cost,
-      bountyBonus: _engine.config.simulation.bountyBonusReward,
+      bountyBonus: bountyBonus,
       canAffordBounty:
           !monster.hasBountyFlag && _engine.treasuryGold >= cost,
     );
@@ -500,9 +507,11 @@ class TownViewModel extends ChangeNotifier {
       return;
     }
     _notifyAccumulator += rawDt;
-    final double interval = _selectionType == SelectionType.hero
-        ? _heroInspectIntervalSec
-        : _notifyIntervalSec;
+    final double interval =
+        (_selectionType == SelectionType.hero ||
+                _selectionType == SelectionType.monster)
+            ? _heroInspectIntervalSec
+            : _notifyIntervalSec;
     if (_notifyAccumulator >= interval) {
       _notifyAccumulator = 0.0;
       notifyListeners();
@@ -583,6 +592,57 @@ class TownViewModel extends ChangeNotifier {
   void requestCameraRecenter() {
     _cameraResetSeq += 1;
     notifyListeners();
+  }
+
+  List<StatusEffectSnapshot> _collectMonsterStatusEffects(
+    MonsterEntity monster,
+    int bountyBonus,
+  ) {
+    final List<StatusEffectSnapshot> effects = <StatusEffectSnapshot>[];
+    if (monster.isSlowed) {
+      final int pct = (monster.slowMultiplier * 100.0).round();
+      effects.add(
+        StatusEffectSnapshot(
+          id: 'frost_slow',
+          name: 'Chilled',
+          description:
+              'Movement speed reduced by $pct% by Frost Nova.',
+          isBuff: false,
+          remainingSec: monster.slowRemaining,
+          totalSec: SkillCatalog.frostNova.durationSec,
+        ),
+      );
+    }
+    if (monster.hasBountyFlag) {
+      effects.add(
+        StatusEffectSnapshot(
+          id: 'bounty_marked',
+          name: 'Priority Bounty',
+          description:
+              'Targeted by a Sovereign Bounty Flag. Heroes prioritize this '
+              'monster for a +${bountyBonus}g kill bonus.',
+          isBuff: false,
+        ),
+      );
+    }
+    if (monster.targetHeroId != null) {
+      String targetName = 'a hero';
+      for (final HeroEntity h in _engine.heroes) {
+        if (h.id == monster.targetHeroId) {
+          targetName = h.name;
+          break;
+        }
+      }
+      effects.add(
+        StatusEffectSnapshot(
+          id: 'engaged',
+          name: 'In Combat',
+          description: 'Actively attacking $targetName.',
+          isBuff: false,
+        ),
+      );
+    }
+    return effects;
   }
 
   List<HeroStatusEffectSnapshot> _collectHeroStatusEffects(HeroEntity hero) {

@@ -220,6 +220,9 @@ class SimulationEngine {
         events: _pendingEvents,
       );
     }
+
+    // 5. Prevent outdoor heroes and monsters from stacking on top of each other.
+    _resolveEntitySeparation(dt);
   }
 
   /// Sets simulation speed (`0.0`, `1.0`, or `2.0`).
@@ -430,5 +433,121 @@ class SimulationEngine {
         ),
       );
     }
+  }
+
+  void _resolveEntitySeparation(double dt) {
+    const double heroHeroMinSep = 30.0;
+    const double monsterMonsterMinSep = 32.0;
+    const double heroMonsterMinSep = 32.0;
+    final double maxPush = 180.0 * dt;
+
+    final List<HeroEntity> outdoorHeroes = heroes
+        .where((HeroEntity h) => !h.isInsideBuilding && !h.isCarriedByCart)
+        .toList(growable: false);
+    final List<MonsterEntity> livingMonsters =
+        monsters.where((MonsterEntity m) => m.isAlive).toList(growable: false);
+
+    // Hero vs. Hero
+    for (int i = 0; i < outdoorHeroes.length; i++) {
+      for (int j = i + 1; j < outdoorHeroes.length; j++) {
+        final HeroEntity a = outdoorHeroes[i];
+        final HeroEntity b = outdoorHeroes[j];
+        if (a.isKnockedOut && b.isKnockedOut) {
+          continue;
+        }
+        final double shareA = a.isKnockedOut ? 0.0 : (b.isKnockedOut ? 1.0 : 0.5);
+        final double shareB = b.isKnockedOut ? 0.0 : (a.isKnockedOut ? 1.0 : 0.5);
+        _separatePair(
+          a.position,
+          b.position,
+          minDist: heroHeroMinSep,
+          maxPush: maxPush,
+          shareA: shareA,
+          shareB: shareB,
+          tieAngle: (i + 1) * 1.7 + j * 0.9,
+        );
+      }
+    }
+
+    // Monster vs. Monster
+    for (int i = 0; i < livingMonsters.length; i++) {
+      for (int j = i + 1; j < livingMonsters.length; j++) {
+        _separatePair(
+          livingMonsters[i].position,
+          livingMonsters[j].position,
+          minDist: monsterMonsterMinSep,
+          maxPush: maxPush,
+          shareA: 0.5,
+          shareB: 0.5,
+          tieAngle: (i + 2) * 1.3 + j * 1.1,
+        );
+      }
+    }
+
+    // Hero vs. Monster (keeps melee units cleanly face-to-face inside 46px range)
+    for (int i = 0; i < outdoorHeroes.length; i++) {
+      final HeroEntity h = outdoorHeroes[i];
+      for (int j = 0; j < livingMonsters.length; j++) {
+        final MonsterEntity m = livingMonsters[j];
+        final double shareH = h.isKnockedOut ? 0.0 : 0.5;
+        final double shareM = h.isKnockedOut ? 1.0 : 0.5;
+        _separatePair(
+          h.position,
+          m.position,
+          minDist: heroMonsterMinSep,
+          maxPush: maxPush,
+          shareA: shareH,
+          shareB: shareM,
+          tieAngle: (i + 1) * 2.1 + j * 0.7,
+        );
+      }
+    }
+  }
+
+  void _separatePair(
+    Vector2 posA,
+    Vector2 posB, {
+    required double minDist,
+    required double maxPush,
+    required double shareA,
+    required double shareB,
+    required double tieAngle,
+  }) {
+    final double dx = posB.x - posA.x;
+    final double dy = posB.y - posA.y;
+    final double dist = math.sqrt(dx * dx + dy * dy);
+    if (dist >= minDist) {
+      return;
+    }
+
+    final double nx;
+    final double ny;
+    if (dist <= 1e-3) {
+      nx = math.cos(tieAngle);
+      ny = math.sin(tieAngle);
+    } else {
+      nx = dx / dist;
+      ny = dy / dist;
+    }
+
+    final double overlap = minDist - dist;
+    final double totalPush = math.min(overlap, maxPush);
+    if (shareA > 0.0) {
+      _applyClampedOffset(posA, -nx * totalPush * shareA, -ny * totalPush * shareA);
+    }
+    if (shareB > 0.0) {
+      _applyClampedOffset(posB, nx * totalPush * shareB, ny * totalPush * shareB);
+    }
+  }
+
+  void _applyClampedOffset(Vector2 pos, double ox, double oy) {
+    final double nextX = (pos.x + ox).clamp(24.0, config.world.width - 24.0);
+    final double nextY = (pos.y + oy).clamp(24.0, config.world.height - 24.0);
+    final Vector2 candidate = Vector2(nextX, nextY);
+    if (config.world.isInsideTown(candidate) != config.world.isInsideTown(pos)) {
+      return;
+    }
+    pos.x = nextX;
+    pos.y = nextY;
   }
 }

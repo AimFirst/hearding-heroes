@@ -314,4 +314,46 @@ void main() {
       );
     }
   });
+
+  test('Outdoor heroes and monsters separate cleanly without stacking on top of each other',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final List<MonsterEntity> slimes = engine.monsters
+        .where((MonsterEntity m) => m.campId == 'camp_slimes_1')
+        .toList();
+    expect(slimes.length, equals(2));
+
+    // Stack 2 outdoor heroes and 2 slimes at the exact same coordinate.
+    final HeroEntity h1 = engine.heroes[0];
+    final HeroEntity h2 = engine.heroes[1];
+    h1
+      ..insideBuildingId = null
+      ..state = HeroState.patrolHunt
+      ..position = Vector2(650.0, 1250.0);
+    h2
+      ..insideBuildingId = null
+      ..state = HeroState.patrolHunt
+      ..position = Vector2(650.0, 1250.0);
+    for (final MonsterEntity s in slimes) {
+      s.position = Vector2(650.0, 1250.0);
+    }
+
+    for (int i = 0; i < 10; i++) {
+      engine.tick(0.1);
+    }
+
+    expect(h1.position.distanceTo(h2.position), greaterThanOrEqualTo(26.0));
+    expect(
+      slimes[0].position.distanceTo(slimes[1].position),
+      greaterThanOrEqualTo(26.0),
+    );
+    for (final HeroEntity h in <HeroEntity>[h1, h2]) {
+      expect(engine.config.world.isInsideTown(h.position), isFalse);
+      for (final MonsterEntity s in slimes) {
+        if (s.isAlive) {
+          expect(h.position.distanceTo(s.position), greaterThanOrEqualTo(26.0));
+        }
+      }
+    }
+  });
 }
