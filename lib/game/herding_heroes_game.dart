@@ -1,0 +1,118 @@
+import 'package:flame/events.dart';
+import 'package:flame/game.dart';
+
+import '../domain/domain.dart' as dom;
+import '../state/town_view_model.dart';
+import 'asset_registry.dart';
+import 'diorama_world.dart';
+
+/// Top-level Flame game managing the `1600 x 1600` unified world, camera rig,
+/// touch/mouse pan & zoom, simulation ticking, and entity selection.
+class HerdingHeroesGame extends FlameGame
+    with DragCallbacks, ScaleCallbacks, ScrollCallbacks, TapCallbacks {
+  /// Creates the Flame game bound to [engine] and [viewModel].
+  HerdingHeroesGame({
+    required this.engine,
+    required this.viewModel,
+  });
+
+  /// Pure-Dart domain simulation engine.
+  final dom.SimulationEngine engine;
+
+  /// Reactive UI state bridge.
+  final TownViewModel viewModel;
+
+  /// Preloaded sprites and compiled GLSL shaders.
+  final GameAssetRegistry assetRegistry = GameAssetRegistry();
+
+  static const double _initialZoom = 0.65;
+
+  double _scaleGestureStartZoom = _initialZoom;
+  int _lastResetSeq = 0;
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    await assetRegistry.loadAll();
+
+    world = DioramaWorld(
+      engine: engine,
+      viewModel: viewModel,
+      assets: assetRegistry,
+    );
+
+    final dom.WorldConfig w = engine.config.world;
+    camera.viewfinder.position = Vector2(w.cameraStart.x, w.cameraStart.y);
+    camera.viewfinder.zoom = _initialZoom.clamp(w.minZoom, w.maxZoom);
+    _lastResetSeq = viewModel.cameraResetSeq;
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    engine.stepWithTimeScale(dt);
+    viewModel.onSimulationTick(dt);
+
+    if (viewModel.cameraResetSeq != _lastResetSeq) {
+      _lastResetSeq = viewModel.cameraResetSeq;
+      final dom.WorldConfig w = engine.config.world;
+      camera.viewfinder.position = Vector2(w.cameraStart.x, w.cameraStart.y);
+      camera.viewfinder.zoom = _initialZoom.clamp(w.minZoom, w.maxZoom);
+    }
+  }
+
+  @override
+  void onTapUp(TapUpEvent event) {
+    super.onTapUp(event);
+    if (!event.handled) {
+      viewModel.clearSelection();
+    }
+  }
+
+  @override
+  void onDragUpdate(DragUpdateEvent event) {
+    super.onDragUpdate(event);
+    final dom.WorldConfig w = engine.config.world;
+    final double currentZoom = camera.viewfinder.zoom;
+    final Vector2 nextPos =
+        camera.viewfinder.position - (event.localDelta / currentZoom);
+    camera.viewfinder.position = _clampCameraPos(nextPos, w);
+  }
+
+  @override
+  void onScaleStart(ScaleStartEvent event) {
+    super.onScaleStart(event);
+    _scaleGestureStartZoom = camera.viewfinder.zoom;
+  }
+
+  @override
+  void onScaleUpdate(ScaleUpdateEvent event) {
+    final dom.WorldConfig w = engine.config.world;
+    // Pinch-to-zoom when multi-touch scale changes.
+    if (event.pointerCount >= 2 && (event.scale - 1.0).abs() > 0.001) {
+      camera.viewfinder.zoom =
+          (_scaleGestureStartZoom * event.scale).clamp(w.minZoom, w.maxZoom);
+      camera.viewfinder.position = _clampCameraPos(camera.viewfinder.position, w);
+    }
+  }
+
+  @override
+  void onScroll(ScrollEvent event) {
+    final dom.WorldConfig w = engine.config.world;
+    // Scroll up (negative dy) zooms in; scroll down (positive dy) zooms out.
+    final double zoomDelta = -event.scrollDelta.y * 0.0015;
+    if (zoomDelta.abs() < 1e-5) {
+      return;
+    }
+    camera.viewfinder.zoom =
+        (camera.viewfinder.zoom + zoomDelta).clamp(w.minZoom, w.maxZoom);
+    camera.viewfinder.position = _clampCameraPos(camera.viewfinder.position, w);
+  }
+
+  Vector2 _clampCameraPos(Vector2 pos, dom.WorldConfig w) {
+    return Vector2(
+      pos.x.clamp(80.0, w.width - 80.0),
+      pos.y.clamp(80.0, w.height - 80.0),
+    );
+  }
+}

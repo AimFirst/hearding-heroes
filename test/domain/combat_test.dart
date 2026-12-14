@@ -1,0 +1,172 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:herding_heroes/domain/combat_system.dart';
+import 'package:herding_heroes/domain/models.dart';
+import 'package:herding_heroes/domain/simulation_engine.dart';
+
+void main() {
+  test('Tactical Combat: Apprentice kites and casts Frost Nova', () {
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 4)
+      ..learnSkill(SkillCatalog.frostNova);
+    final MonsterEntity wolf = MonsterEntity.createTimberWolf();
+
+    // Apprentice positioned at 50px (inside 72px kite threshold).
+    apprentice.position = Vector2(0, 0);
+    wolf.position = Vector2(50, 0);
+
+    final CombatAction action =
+        CombatSystem.evaluateHeroAction(apprentice, <MonsterEntity>[wolf], 0.1);
+    expect(action.type, equals(CombatActionType.kiteBackward));
+
+    // Force distance to 120px and test Frost Nova trigger.
+    wolf.position = Vector2(120, 0);
+    final CombatAction castAction =
+        CombatSystem.evaluateHeroAction(apprentice, <MonsterEntity>[wolf], 0.1);
+    expect(castAction.type, equals(CombatActionType.castSkill));
+    expect(castAction.skillId, equals('frost_nova'));
+  });
+
+  test('Frost Nova applies 60% slow debuff for 3 seconds then expires', () {
+    final CombatSystem combat = CombatSystem();
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 4)
+      ..learnSkill(SkillCatalog.frostNova)
+      ..position = Vector2(0, 0);
+    final MonsterEntity wolf = MonsterEntity.createTimberWolf()
+      ..position = Vector2(120, 0);
+
+    final CombatAction castAction =
+        CombatSystem.evaluateHeroAction(apprentice, <MonsterEntity>[wolf], 0.1);
+    expect(castAction.type, equals(CombatActionType.castSkill));
+    expect(castAction.skillId, equals('frost_nova'));
+
+    final List<SimulationEvent> events = <SimulationEvent>[];
+    combat.executeHeroCombatAction(
+      hero: apprentice,
+      action: castAction,
+      allMonsters: <MonsterEntity>[wolf],
+      skillById: const <String, SkillDefinition>{
+        'frost_nova': SkillCatalog.frostNova,
+      },
+      worldWidth: 1600.0,
+      worldHeight: 1600.0,
+      dt: 0.1,
+      potionPotencyBonus: 0.0,
+      warriorSkillBonus: 0.0,
+      mageSpellBonus: 0.0,
+      events: events,
+      onMonsterDefeated: (_, __) {},
+    );
+
+    expect(wolf.isSlowed, isTrue);
+    expect(wolf.effectiveMoveSpeed, closeTo(75.0 * 0.4, 1e-6));
+
+    // Advance 3.1s to verify debuff expires cleanly.
+    wolf.tickTimers(3.1);
+    expect(wolf.isSlowed, isFalse);
+    expect(wolf.effectiveMoveSpeed, closeTo(75.0, 1e-6));
+  });
+
+  test('Squire Vanguard engages melee, casts Aegis Aura, drinks potion, and flees',
+      () {
+    final HeroEntity squire = HeroEntity.createSquire(level: 2)
+      ..learnSkill(SkillCatalog.aegisAura)
+      ..position = Vector2(0, 0);
+    final MonsterEntity goblin = MonsterEntity.createThornGoblin()
+      ..position = Vector2(36, 0);
+
+    // Full HP with Aegis Aura ready -> casts Aegis Aura immediately.
+    final CombatAction castAction =
+        CombatSystem.evaluateHeroAction(squire, <MonsterEntity>[goblin], 0.1);
+    expect(castAction.type, equals(CombatActionType.castSkill));
+    expect(castAction.skillId, equals('aegis_aura'));
+
+    // With Aegis Aura active, performs melee basic attack within 48px.
+    squire.aegisBuffRemaining = 5.0;
+    final CombatAction meleeAction =
+        CombatSystem.evaluateHeroAction(squire, <MonsterEntity>[goblin], 0.1);
+    expect(meleeAction.type, equals(CombatActionType.basicAttack));
+
+    // Below 40% HP with 1 potion -> drinks potion.
+    squire.potions = 1;
+    squire.currentHp = squire.maxHp * 0.35;
+    final CombatAction potionAction =
+        CombatSystem.evaluateHeroAction(squire, <MonsterEntity>[goblin], 0.1);
+    expect(potionAction.type, equals(CombatActionType.drinkPotion));
+
+    // Below 20% HP with 0 potions -> flees.
+    squire.potions = 0;
+    squire.currentHp = squire.maxHp * 0.15;
+    final CombatAction fleeAction =
+        CombatSystem.evaluateHeroAction(squire, <MonsterEntity>[goblin], 0.1);
+    expect(fleeAction.type, equals(CombatActionType.flee));
+  });
+
+  test('Apprentice casts Fireball at range and flees below 30% HP with 0 potions',
+      () {
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 2)
+      ..learnSkill(SkillCatalog.fireball)
+      ..position = Vector2(0, 0);
+    final MonsterEntity goblin = MonsterEntity.createThornGoblin()
+      ..position = Vector2(140, 0);
+
+    final CombatAction fireballAction = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[goblin],
+      0.1,
+    );
+    expect(fireballAction.type, equals(CombatActionType.castSkill));
+    expect(fireballAction.skillId, equals('fireball'));
+
+    // Below 30% HP with 0 potions -> flees.
+    apprentice.potions = 0;
+    apprentice.currentHp = apprentice.maxHp * 0.25;
+    final CombatAction fleeAction = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[goblin],
+      0.1,
+    );
+    expect(fleeAction.type, equals(CombatActionType.flee));
+  });
+
+  test('Hero exiting South Gate toward NW Timber Wolf routes around wall without oscillating',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+
+    // Clear inner Slime/Goblin camps so Squire targets NW Timber Wolf (300, 300).
+    engine.monsters.removeWhere(
+      (MonsterEntity m) => m.campId != 'camp_wolves_nw',
+    );
+    final MonsterEntity nwWolf = engine.monsters.first;
+
+    // Test from just inside South Gate, 0.1px outside South Gate, and 0.1px outside East Gate.
+    for (final Vector2 startPos in <Vector2>[
+      Vector2(800.0, 1045.0),
+      Vector2(800.0, 1056.1),
+      Vector2(1056.1, 800.0),
+    ]) {
+      squire.state = HeroState.patrolHunt;
+      squire.currentHp = squire.maxHp.toDouble();
+      squire.position = startPos.clone();
+
+      bool exitedTown = false;
+      for (int i = 0; i < 250; i++) {
+        engine.tick(0.1);
+        final bool inside = engine.config.world.isInsideTown(squire.position);
+        if (!inside) {
+          exitedTown = true;
+        } else if (exitedTown) {
+          fail(
+            'Hero from $startPos re-entered town wall at ${squire.position}',
+          );
+        }
+        if (squire.position.distanceTo(nwWolf.position) < 80.0) {
+          break;
+        }
+      }
+
+      expect(exitedTown, isTrue);
+      expect(squire.position.distanceTo(nwWolf.position), lessThan(80.0));
+    }
+  });
+}

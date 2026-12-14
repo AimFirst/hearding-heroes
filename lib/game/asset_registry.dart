@@ -1,0 +1,81 @@
+import 'dart:ui' as ui;
+
+import 'package:flame/flame.dart';
+import 'package:flutter/services.dart';
+
+/// Pre-caches sprite images and GLSL [ui.FragmentProgram] shaders once at boot
+/// so hot `update`/`render` loops perform zero disk I/O or shader compilation.
+class GameAssetRegistry {
+  /// Preloaded sprites keyed by relative path under `assets/sprites/`.
+  final Map<String, ui.Image> sprites = <String, ui.Image>{};
+
+  /// Rotating cyan shield rune shader (`assets/shaders/glow_aura.frag`).
+  ui.FragmentProgram? glowAuraProgram;
+
+  /// Frost Nova ice-tint shader (`assets/shaders/ice_tint.frag`).
+  ui.FragmentProgram? iceTintProgram;
+
+  /// Damage hit-flash shader (`assets/shaders/hit_flash.frag`).
+  ui.FragmentProgram? hitFlashProgram;
+
+  static const List<String> _spriteKeys = <String>[
+    'buildings/inn_cozy_tavern.png',
+    'buildings/weapon_smithy.png',
+    'buildings/apothecary.png',
+    'buildings/warriors_hall.png',
+    'buildings/mages_tower.png',
+    'buildings/rescue_cart.png',
+    'heroes/squire_body.png',
+    'heroes/squire_headgear.png',
+    'heroes/apprentice_body.png',
+    'heroes/apprentice_headgear.png',
+    'heroes/wpn_sword.png',
+    'heroes/wpn_staff.png',
+    'monsters/forest_slime.png',
+    'monsters/thorn_goblin.png',
+    'monsters/timber_wolf.png',
+  ];
+
+  /// Loads all available sprites and GLSL shaders without failing if optional
+  /// sprites are absent (falling back to procedural Canvas artwork).
+  Future<void> loadAll() async {
+    Set<String>? bundledAssets;
+    try {
+      final AssetManifest manifest =
+          await AssetManifest.loadFromAssetBundle(rootBundle);
+      bundledAssets = manifest.listAssets().toSet();
+    } catch (_) {
+      bundledAssets = null;
+    }
+
+    // Flame.images defaults to prefix 'assets/images/'; point to 'assets/sprites/'.
+    Flame.images.prefix = 'assets/sprites/';
+    for (final String key in _spriteKeys) {
+      final String fullPath = 'assets/sprites/$key';
+      if (bundledAssets != null && !bundledAssets.contains(fullPath)) {
+        continue;
+      }
+      try {
+        final ui.Image img = await Flame.images.load(key);
+        sprites[key] = img;
+      } catch (_) {
+        // Graceful fallback to procedural Canvas shapes when an image is absent.
+      }
+    }
+
+    glowAuraProgram = await _tryLoadShader('assets/shaders/glow_aura.frag');
+    iceTintProgram = await _tryLoadShader('assets/shaders/ice_tint.frag');
+    hitFlashProgram = await _tryLoadShader('assets/shaders/hit_flash.frag');
+  }
+
+  /// Returns a preloaded sprite for [key], or `null` to trigger Canvas fallback.
+  ui.Image? sprite(String key) => sprites[key];
+
+  Future<ui.FragmentProgram?> _tryLoadShader(String assetPath) async {
+    try {
+      return await ui.FragmentProgram.fromAsset(assetPath);
+    } catch (_) {
+      return null;
+    }
+  }
+}

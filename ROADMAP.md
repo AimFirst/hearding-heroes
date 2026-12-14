@@ -12,38 +12,38 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 ## Milestone v0.1 — Core Autonomous Loop & Playable Vertical Slice (Active)
 
 ### Architecture, Tooling & Multi-Platform Setup
-- [ ] Strict Dart static analysis (`analysis_options.yaml`) & SOLID layer boundaries (`domain`, `game`, `state`, `ui`)
-- [ ] Data-driven JSON configuration loader (`assets/data/v01_config.json`)
-- [ ] Framed `9:16` portrait viewport with desktop (`macOS` / `Windows` / `Linux`) letterbox & mobile (`iOS` / `Android`) support
-- [ ] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag/scroll-wheel zoom)
-- [ ] Automated Python background-removal & sprite-trimming script (`tools/asset_pipeline/clean_cutouts.py`)
+- [x] Strict Dart static analysis (`analysis_options.yaml`) & SOLID layer boundaries (`domain`, `game`, `state`, `ui`) — verified via `dart analyze --fatal-infos`
+- [x] Data-driven JSON configuration loader (`assets/data/v01_config.json`) — verified in `lib/domain/config.dart` & `test/domain/economy_test.dart`
+- [x] Framed `9:16` portrait viewport with desktop (`macOS` / `Windows` / `Linux`) letterbox & mobile (`iOS` / `Android`) support — `lib/ui/portrait_game_screen.dart` & `lib/main.dart`
+- [x] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag/scroll-wheel zoom) — `lib/game/herding_heroes_game.dart` (`world.cameraStart` / `minZoom` / `maxZoom`)
+- [x] Automated Python background-removal & sprite-trimming script (`tools/asset_pipeline/clean_cutouts.py`)
 
 ### Town & Closed-Loop Economy
-- [ ] Pre-placed 1-Star starter buildings (`Inn & Cozy Tavern`, `Weapon & Armor Smithy`, `Alchemy Apothecary`, `Warrior's Hall`, `Mage's Tower`) with procedural Canvas fallbacks
-- [ ] Hero pocket gold vs. Town Treasury gold closed-loop transactions (`25%` base sales tax cut)
-- [ ] Infinite building micro-upgrades (`Cozy Beds`, `Master Anvil`, `Potent Distilling`, `Shield Drills`, `Mana Condenser`) with `1.12x` exponential cost scaling
-- [ ] Guild Hall skill tome research (`Aegis Aura`, `Fireball`, `Frost Nova`)
+- [x] Pre-placed 1-Star starter buildings (`Inn & Cozy Tavern`, `Weapon & Armor Smithy`, `Alchemy Apothecary`, `Warrior's Hall`, `Mage's Tower`) with procedural Canvas fallbacks — `lib/game/building_component.dart` & `assets/data/v01_config.json` (`buildings`)
+- [x] Hero pocket gold vs. Town Treasury gold closed-loop transactions (`25%` base sales tax cut) — `lib/domain/economy_system.dart` & `test/domain/economy_test.dart`
+- [x] Infinite building micro-upgrades (`Cozy Beds`, `Master Anvil`, `Potent Distilling`, `Shield Drills`, `Mana Condenser`) with `1.12x` exponential cost scaling — `lib/domain/models.dart` & `test/domain/economy_test.dart`
+- [x] Guild Hall skill tome research (`Aegis Aura`, `Fireball`, `Frost Nova`) — `lib/domain/simulation_engine.dart` & `test/domain/economy_test.dart`
 
 ### Autonomous Heroes, Combat & Rescue Cart
-- [ ] Starting roster of 4 Level 1 heroes (2 `Squires` as Frontline Vanguards, 2 `Apprentices` as Backline Strikers)
-- [ ] Deterministic hero daily FSM (`RestAtInn` -> `ShopTown` -> `TrainGuild` -> `PatrolHunt` -> `ReturnTown` -> `KnockedOut`)
-- [ ] Level-gated shop purchasing (`Minor Health Vials`, Bronze & Reinforced weapons/armor)
-- [ ] Role-based combat AI (melee engagement vs. `72px` backline kiting + cooldown skill rotation)
-- [ ] Ring 1 Perimeter Wilds monster camps (`Forest Slime`, `Thorn Goblin`, `Wild Timber Wolf`) with timed respawns
-- [ ] Priority Bounty Flag placement (`25g` Treasury cost, `+25g` hero kill bonus)
-- [ ] Invulnerable Inn Rescue Cart dispatch, pickup, and level-scaled recovery nap (`Hero Level x 10s` modified by `Cozy Beds`) + `5g` Hot Cocoa fee (waived at `0g`)
+- [x] Starting roster of 4 Level 1 heroes (2 `Squires` as Frontline Vanguards, 2 `Apprentices` as Backline Strikers) — `assets/data/v01_config.json` (`startingHeroes`)
+- [x] Deterministic hero daily FSM (`RestAtInn` -> `ShopTown` -> `TrainGuild` -> `PatrolHunt` -> `ReturnTown` -> `KnockedOut`) — `lib/domain/hero_ai_state_machine.dart` & `test/domain/economy_test.dart`
+- [x] Level-gated shop purchasing (`Minor Health Vials`, Bronze & Reinforced weapons/armor) — `lib/domain/economy_system.dart` & `assets/data/v01_config.json` (`items`)
+- [x] Role-based combat AI (melee engagement vs. `72px` backline kiting + cooldown skill rotation) — `lib/domain/combat_system.dart` & `test/domain/combat_test.dart`
+- [x] Ring 1 Perimeter Wilds monster camps (`Forest Slime`, `Thorn Goblin`, `Wild Timber Wolf`) with timed respawns — `lib/domain/simulation_engine.dart` & `assets/data/v01_config.json` (`monsterCamps`)
+- [x] Priority Bounty Flag placement (`25g` Treasury cost, `+25g` hero kill bonus) — `lib/domain/simulation_engine.dart` & `test/domain/economy_test.dart`
+- [x] Invulnerable Inn Rescue Cart dispatch, pickup, and level-scaled recovery nap (`Hero Level x 10s` modified by `Cozy Beds`) + `5g` Hot Cocoa fee (waived at `0g`) — `lib/domain/rescue_cart_system.dart` & `test/domain/rescue_cart_test.dart`
 
 ### Visual Effects, Shaders & Portrait UI
-- [ ] 3-layer modular paper-doll hero rendering (`Body`, `Headgear`, `Weapon`) with procedural walk bounce & attack slash tweens
-- [ ] Custom GLSL fragment shaders (`glow_aura.frag`, `ice_tint.frag`, `hit_flash.frag`) & particle bursts (Level-Up golden pillar, coin pops, floating damage numbers)
-- [ ] Cosmetic personality traits (`Penny-Pincher`, `Drama Queen`, `Overconfident`, `Foodie`) & floating speech-bubble barks
-- [ ] Top HUD Bar (Treasury Gold, Active/Resting Hero counts, `Pause` / `1x` / `2x` speed toggle)
-- [ ] Bottom Contextual Inspection Drawer (Building upgrades/research, Hero stats/gear/state, Monster Bounty Flag button)
+- [x] 3-layer modular paper-doll hero rendering (`Body`, `Headgear`, `Weapon`) with procedural walk bounce & attack slash tweens — `lib/game/hero_paper_doll_component.dart`
+- [x] Custom GLSL fragment shaders (`glow_aura.frag`, `ice_tint.frag`, `hit_flash.frag`) & particle bursts (Level-Up golden pillar, coin pops, floating damage numbers) — `assets/shaders/*.frag` & `lib/game/vfx_factory.dart`
+- [x] Cosmetic personality traits (`Penny-Pincher`, `Drama Queen`, `Overconfident`, `Foodie`) & floating speech-bubble barks — `lib/domain/hero_ai_state_machine.dart` & `lib/game/floating_bark_component.dart`
+- [x] Top HUD Bar (Treasury Gold, Active/Resting Hero counts, `Pause` / `1x` / `2x` speed toggle) — `lib/ui/top_hud_bar.dart`
+- [x] Bottom Contextual Inspection Drawer (Building upgrades/research, Hero stats/gear/state, Monster Bounty Flag button) — `lib/ui/contextual_drawer.dart`
 
 ### Verification & Automated Tests
-- [ ] `test/domain/economy_test.dart` — 10-minute accelerated simulation run verifying gold flow, leveling & zero deadlocks
-- [ ] `test/domain/combat_test.dart` — Vanguard vs. Striker positioning, kiting & `Frost Nova` slow debuff
-- [ ] `test/domain/rescue_cart_test.dart` — Knockout de-aggro, cart retrieval, `Cozy Beds` nap scaling & `0g` fee waiver
+- [x] `test/domain/economy_test.dart` — 10-minute accelerated simulation run verifying gold flow, leveling & zero deadlocks
+- [x] `test/domain/combat_test.dart` — Vanguard vs. Striker positioning, kiting & `Frost Nova` slow debuff
+- [x] `test/domain/rescue_cart_test.dart` — Knockout de-aggro, cart retrieval, `Cozy Beds` nap scaling & `0g` fee waiver
 
 ---
 
