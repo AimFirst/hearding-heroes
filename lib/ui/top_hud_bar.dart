@@ -45,6 +45,10 @@ class TopHudBar extends StatelessWidget {
                   timeScale: vm.timeScale,
                   onSelect: vm.setTimeScale,
                 ),
+                const SizedBox(width: 6),
+                _HomeRecenterButton(
+                  onTap: vm.requestCameraRecenter,
+                ),
               ],
             ),
           ),
@@ -198,4 +202,64 @@ class _SpeedButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HomeRecenterButton extends StatelessWidget {
+  const _HomeRecenterButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 26,
+          height: 24,
+          decoration: BoxDecoration(
+            color: const Color(0xFF3A3027),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: const Color(0xFF6B5947)),
+          ),
+          child: const CustomPaint(
+            painter: _HomeIconPainter(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeIconPainter extends CustomPainter {
+  const _HomeIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width / 2, size.height / 2);
+    final Paint fill = Paint()
+      ..color = const Color(0xFFFFE082)
+      ..style = PaintingStyle.fill;
+    final Path roof = Path()
+      ..moveTo(c.dx - 7.0, c.dy)
+      ..lineTo(c.dx, c.dy - 6.5)
+      ..lineTo(c.dx + 7.0, c.dy)
+      ..close();
+    canvas.drawPath(roof, fill);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(c.dx - 4.8, c.dy - 0.5, c.dx + 4.8, c.dy + 6.0),
+        const Radius.circular(1.2),
+      ),
+      fill,
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(c.dx - 1.5, c.dy + 2.0, c.dx + 1.5, c.dy + 6.0),
+      Paint()..color = const Color(0xFF3A3027),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

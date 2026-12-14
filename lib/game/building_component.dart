@@ -7,9 +7,10 @@ import 'package:flutter/painting.dart';
 import '../domain/domain.dart' as dom;
 import 'asset_registry.dart';
 
-/// Renders a pre-placed town building with sprite-or-Canvas fallback and
-/// tap inspection support.
-class BuildingComponent extends PositionComponent with TapCallbacks {
+/// Renders a pre-placed town building with sprite-or-Canvas fallback,
+/// directional isometric shadow, and hover/tap inspection support.
+class BuildingComponent extends PositionComponent
+    with TapCallbacks, HoverCallbacks {
   /// Creates a building component backed by [buildingState].
   BuildingComponent({
     required this.buildingState,
@@ -27,7 +28,11 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
             buildingState.footprintHeightTiles * 64.0,
           ),
           anchor: Anchor.center,
-          priority: 20,
+          priority: 30 +
+              ((buildingState.position.y +
+                          buildingState.footprintHeightTiles * 64.0 * 0.18) *
+                      0.02)
+                  .round(),
         ) {
     _namePainter = TextPainter(
       text: TextSpan(
@@ -74,12 +79,18 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
   late final TextPainter _occupantPainter;
   int _cachedTier = -1;
   int _cachedOccupants = -1;
+  bool _isHovered = false;
 
-  final Paint _padPaint = Paint()..color = const Color(0x553B2F23);
+  final Paint _castShadowPaint = Paint()..color = const Color(0x361E1610);
+  final Paint _contactShadowPaint = Paint()..color = const Color(0x5A16100B);
   final Paint _selectionPaint = Paint()
     ..color = const Color(0xFFFFD54F)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 3.0;
+    ..strokeWidth = 2.6;
+  final Paint _hoverPaint = Paint()
+    ..color = const Color(0x99FFE082)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.8;
   final Paint _spritePaint = Paint()..filterQuality = FilterQuality.medium;
   final Paint _roofPaint = Paint();
   final Paint _wallPaint = Paint()..color = const Color(0xFFF3E5AB);
@@ -108,18 +119,49 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
   }
 
   @override
+  void onHoverEnter() {
+    _isHovered = true;
+  }
+
+  @override
+  void onHoverExit() {
+    _isHovered = false;
+  }
+
+  @override
   void render(Canvas canvas) {
     final Rect bounds = Rect.fromLTWH(0, 0, size.x, size.y);
-    final RRect pad = RRect.fromRectAndRadius(
-      bounds.deflate(4.0),
-      const Radius.circular(14.0),
-    );
-    canvas.drawRRect(pad, _padPaint);
+    final bool selected = isSelectedCallback(buildingState.id);
 
-    if (isSelectedCallback(buildingState.id)) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(bounds.deflate(1.0), const Radius.circular(16.0)),
-        _selectionPaint,
+    // Directional bottom-right cast shadow + tight contact shadow beneath base.
+    final double shadowW = buildingState.id == 'mages_tower'
+        ? size.x * 0.62
+        : size.x * 0.78;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.x / 2 + 12.0, size.y * 0.64),
+        width: shadowW,
+        height: size.y * 0.34,
+      ),
+      _castShadowPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.x / 2 + 2.0, size.y * 0.60),
+        width: shadowW * 0.90,
+        height: size.y * 0.25,
+      ),
+      _contactShadowPaint,
+    );
+
+    if (selected || _isHovered) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(size.x / 2, size.y * 0.60),
+          width: shadowW * 1.04,
+          height: size.y * 0.34,
+        ),
+        selected ? _selectionPaint : _hoverPaint,
       );
     }
 
@@ -131,8 +173,8 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
         sprite.width.toDouble(),
         sprite.height.toDouble(),
       );
-      final double maxW = size.x - 10.0;
-      final double maxH = size.y - 10.0;
+      final double maxW = size.x - 8.0;
+      final double maxH = size.y - 6.0;
       final double aspect = sprite.width / sprite.height;
       double drawW = maxW;
       double drawH = drawW / aspect;
@@ -141,7 +183,7 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
         drawW = drawH * aspect;
       }
       final Rect dst = Rect.fromCenter(
-        center: Offset(size.x / 2, size.y / 2 - 4.0),
+        center: Offset(size.x / 2, size.y / 2 - 10.0),
         width: drawW,
         height: drawH,
       );
@@ -150,45 +192,47 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
       _renderProceduralFallback(canvas, bounds);
     }
 
-    // Label pill below sprite.
-    final double pillW = _namePainter.width + 12.0;
-    final RRect labelPill = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size.x / 2, size.y - 8.0),
-        width: pillW,
-        height: 16.0,
-      ),
-      const Radius.circular(6.0),
-    );
-    canvas.drawRRect(labelPill, _badgeBgPaint);
-    _namePainter.paint(
-      canvas,
-      Offset(size.x / 2 - _namePainter.width / 2, size.y - 14.5),
-    );
+    // Show building name pill only on hover or selection so doorways stay clean.
+    if (_isHovered || selected) {
+      final double pillW = _namePainter.width + 12.0;
+      final RRect labelPill = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(size.x / 2, 2.0),
+          width: pillW,
+          height: 17.0,
+        ),
+        const Radius.circular(7.0),
+      );
+      canvas.drawRRect(labelPill, _badgeBgPaint);
+      _namePainter.paint(
+        canvas,
+        Offset(size.x / 2 - _namePainter.width / 2, -4.5),
+      );
+    }
 
     if (buildingState.upgradeLevel > 0) {
       final double tierW = _tierPainter.width + 10.0;
       final RRect tierPill = RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.x - tierW - 6.0, 4.0, tierW, 16.0),
+        Rect.fromLTWH(size.x - tierW - 8.0, 10.0, tierW, 16.0),
         const Radius.circular(6.0),
       );
       canvas.drawRRect(tierPill, _badgeBgPaint);
       _tierPainter.paint(
         canvas,
-        Offset(size.x - _tierPainter.width - 11.0, 6.0),
+        Offset(size.x - _tierPainter.width - 13.0, 12.0),
       );
     }
 
     if (_cachedOccupants > 0) {
       final double occW = _occupantPainter.width + 18.0;
       final RRect occPill = RRect.fromRectAndRadius(
-        Rect.fromLTWH(6.0, 4.0, occW, 16.0),
+        Rect.fromLTWH(8.0, 10.0, occW, 16.0),
         const Radius.circular(8.0),
       );
       canvas.drawRRect(occPill, _occupantBgPaint);
       canvas.drawRRect(occPill, _occupantBorderPaint);
-      canvas.drawCircle(const Offset(13.0, 12.0), 3.0, _occupantDotPaint);
-      _occupantPainter.paint(canvas, const Offset(19.0, 5.5));
+      canvas.drawCircle(const Offset(15.0, 18.0), 3.0, _occupantDotPaint);
+      _occupantPainter.paint(canvas, const Offset(21.0, 11.5));
     }
   }
 

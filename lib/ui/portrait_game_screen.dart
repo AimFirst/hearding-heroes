@@ -1,9 +1,7 @@
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
-import 'package:provider/provider.dart';
 
 import '../game/herding_heroes_game.dart';
-import '../state/town_view_model.dart';
 import 'contextual_drawer.dart';
 import 'top_hud_bar.dart';
 
@@ -34,15 +32,6 @@ class PortraitGameScreen extends StatelessWidget {
           left: 0,
           right: 0,
           child: TopHudBar(),
-        ),
-        Positioned(
-          right: 10,
-          top: 64,
-          child: SafeArea(
-            child: _RecenterButton(
-              onPressed: context.read<TownViewModel>().requestCameraRecenter,
-            ),
-          ),
         ),
         const Positioned(
           left: 0,
@@ -96,38 +85,6 @@ class PortraitGameScreen extends StatelessWidget {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _RecenterButton extends StatelessWidget {
-  const _RecenterButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xCC231C16),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF7D6242)),
-          ),
-          child: const Text(
-            'Gate',
-            style: TextStyle(
-              color: Color(0xFFFFE082),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
         ),
       ),
     );
