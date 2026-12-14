@@ -136,6 +136,35 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       _renderAegisRing(canvas, Offset(center.dx, size.y - 8.0));
     }
 
+    // Sanctuary Ward warm golden halo & Blessing of Haste golden sparks.
+    if (hero.hasSanctuaryWard) {
+      _levelUpRingPaint.color = const Color(0xBBFFD54F);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, center.dy + 2.0),
+          width: 34.0,
+          height: 40.0,
+        ),
+        _levelUpRingPaint,
+      );
+    }
+    if (hero.hasHasteBuff || hero.hasPastryBuff) {
+      _fillPaint.color = hero.hasPastryBuff
+          ? const Color(0xFFFFB74D)
+          : const Color(0xFFFFEE58);
+      for (int i = 0; i < 3; i++) {
+        final double a = _animTime * 6.0 + i * (math.pi * 2 / 3);
+        canvas.drawCircle(
+          Offset(
+            center.dx + math.cos(a) * 14.0,
+            center.dy + 8.0 + math.sin(a) * 5.0,
+          ),
+          2.0,
+          _fillPaint,
+        );
+      }
+    }
+
     // Level-Up golden outline pulse + dual golden halo for 1.2s.
     if (hero.levelUpPulseRemaining > 0.0) {
       final double pulse =
@@ -250,9 +279,12 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
   }
 
   void _drawBodyLayer(Canvas canvas, Paint paint) {
-    final String key = hero.role == dom.HeroRole.squire
-        ? 'heroes/squire_body.png'
-        : 'heroes/apprentice_body.png';
+    final String key = switch (hero.role) {
+      dom.HeroRole.squire => 'heroes/squire_body.png',
+      dom.HeroRole.apprentice => 'heroes/apprentice_body.png',
+      dom.HeroRole.scout => 'heroes/scout_body.png',
+      dom.HeroRole.acolyte => 'heroes/acolyte_body.png',
+    };
     final ui.Image? img = assets.sprite(key);
     if (img != null) {
       final Rect src = Rect.fromLTWH(
@@ -266,27 +298,114 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       return;
     }
 
+    if (hero.role == dom.HeroRole.acolyte) {
+      _drawAcolyteChibiFallback(canvas);
+      return;
+    }
+
     // Procedural fallback: chibi body + tunic.
-    _fillPaint.color = hero.role == dom.HeroRole.squire
-        ? const Color(0xFF2B6CB0)
-        : const Color(0xFF7B42BC);
+    _fillPaint.color = switch (hero.role) {
+      dom.HeroRole.squire => const Color(0xFF2B6CB0),
+      dom.HeroRole.apprentice => const Color(0xFF7B42BC),
+      dom.HeroRole.scout => const Color(0xFF2E7D32),
+      dom.HeroRole.acolyte => const Color(0xFFFFF8E1),
+    };
     final RRect tunic = RRect.fromRectAndRadius(
       const Rect.fromLTWH(-10.0, -2.0, 20.0, 20.0),
       const Radius.circular(6.0),
     );
     canvas.drawRRect(tunic, _fillPaint);
     canvas.drawRRect(tunic, _outlinePaint);
+    if (hero.role == dom.HeroRole.scout) {
+      _fillPaint.color = const Color(0xFF6D4C41);
+      canvas.drawRect(const Rect.fromLTWH(-10.0, 6.0, 20.0, 3.0), _fillPaint);
+    }
 
     _fillPaint.color = const Color(0xFFFFDBB8);
     canvas.drawCircle(const Offset(0.0, -11.0), 10.0, _fillPaint);
     canvas.drawCircle(const Offset(0.0, -11.0), 10.0, _outlinePaint);
   }
 
+  void _drawAcolyteChibiFallback(Canvas canvas) {
+    // Dark brown boots.
+    _fillPaint.color = const Color(0xFF6D4C41);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-7.5, 16.0, 5.5, 6.0),
+        const Radius.circular(2.0),
+      ),
+      _fillPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(2.0, 16.0, 5.5, 6.0),
+        const Radius.circular(2.0),
+      ),
+      _fillPaint,
+    );
+
+    // Cream-and-gold flared clerical robe matching sprite A-pose silhouette.
+    final Path robe = Path()
+      ..moveTo(-7.5, -2.0)
+      ..lineTo(7.5, -2.0)
+      ..lineTo(13.0, 6.5)
+      ..lineTo(10.0, 8.5)
+      ..lineTo(8.0, 6.0)
+      ..lineTo(10.5, 17.5)
+      ..lineTo(-10.5, 17.5)
+      ..lineTo(-8.0, 6.0)
+      ..lineTo(-10.0, 8.5)
+      ..lineTo(-13.0, 6.5)
+      ..close();
+    _fillPaint.color = const Color(0xFFFFF5DF);
+    canvas.drawPath(robe, _fillPaint);
+    canvas.drawPath(robe, _outlinePaint);
+
+    // Golden stole, robe hem trim & brown belt.
+    _fillPaint.color = const Color(0xFFE6A82E);
+    canvas.drawRect(const Rect.fromLTWH(-2.8, -1.5, 5.6, 18.0), _fillPaint);
+    canvas.drawRect(const Rect.fromLTWH(-9.5, 15.0, 19.0, 2.2), _fillPaint);
+    _fillPaint.color = const Color(0xFF795548);
+    canvas.drawRect(const Rect.fromLTWH(-7.8, 7.0, 15.6, 2.5), _fillPaint);
+    _fillPaint.color = const Color(0xFFFFD54F);
+    canvas.drawRect(const Rect.fromLTWH(-1.8, 6.8, 3.6, 3.0), _fillPaint);
+
+    // Warm sunlit skin head, expressive eyes & rosy blush.
+    _fillPaint.color = const Color(0xFFFFDCB9);
+    canvas.drawCircle(const Offset(0.0, -11.5), 10.2, _fillPaint);
+    canvas.drawCircle(const Offset(0.0, -11.5), 10.2, _outlinePaint);
+
+    // Warm chestnut hair framing face.
+    final Path hair = Path()
+      ..moveTo(-10.5, -10.5)
+      ..quadraticBezierTo(-11.0, -23.0, 0.0, -23.5)
+      ..quadraticBezierTo(11.0, -23.0, 10.5, -10.5)
+      ..lineTo(7.5, -13.5)
+      ..lineTo(3.5, -12.0)
+      ..lineTo(0.0, -14.5)
+      ..lineTo(-4.0, -12.0)
+      ..lineTo(-7.5, -13.5)
+      ..close();
+    _fillPaint.color = const Color(0xFF7B4E2D);
+    canvas.drawPath(hair, _fillPaint);
+    canvas.drawPath(hair, _outlinePaint);
+
+    // Eyes & blush.
+    _fillPaint.color = const Color(0xFF3E2723);
+    canvas.drawCircle(const Offset(-3.5, -10.5), 1.6, _fillPaint);
+    canvas.drawCircle(const Offset(3.5, -10.5), 1.6, _fillPaint);
+    _fillPaint.color = const Color(0x66FF8A65);
+    canvas.drawOval(const Rect.fromLTWH(-6.8, -8.5, 3.0, 1.8), _fillPaint);
+    canvas.drawOval(const Rect.fromLTWH(3.8, -8.5, 3.0, 1.8), _fillPaint);
+  }
+
   void _drawHeadgearLayer(Canvas canvas, Paint paint) {
-    final String key = hero.role == dom.HeroRole.squire
-        ? 'heroes/squire_headgear.png'
-        : 'heroes/apprentice_headgear.png';
-    final ui.Image? img = assets.sprite(key);
+    final String? key = switch (hero.role) {
+      dom.HeroRole.squire => 'heroes/squire_headgear.png',
+      dom.HeroRole.apprentice => 'heroes/apprentice_headgear.png',
+      dom.HeroRole.scout || dom.HeroRole.acolyte => null,
+    };
+    final ui.Image? img = key != null ? assets.sprite(key) : null;
     if (img != null) {
       final Rect src = Rect.fromLTWH(
         0,
@@ -301,29 +420,58 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       return;
     }
 
-    if (hero.role == dom.HeroRole.squire) {
-      // Procedural knight helm + blue plume.
-      _fillPaint.color = const Color(0xFFB0BEC5);
-      final RRect helm = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-10.0, -23.0, 20.0, 12.0),
-        const Radius.circular(5.0),
-      );
-      canvas.drawRRect(helm, _fillPaint);
-      canvas.drawRRect(helm, _outlinePaint);
-      _fillPaint.color = const Color(0xFF1E88E5);
-      canvas.drawOval(const Rect.fromLTWH(-4.0, -30.0, 9.0, 8.0), _fillPaint);
-    } else {
-      // Procedural wizard hat + gold star band.
-      final Path hat = Path()
-        ..moveTo(-14.0, -16.0)
-        ..lineTo(0.0, -34.0)
-        ..lineTo(14.0, -16.0)
-        ..close();
-      _fillPaint.color = const Color(0xFF5E35B1);
-      canvas.drawPath(hat, _fillPaint);
-      canvas.drawPath(hat, _outlinePaint);
-      _fillPaint.color = const Color(0xFFFFD54F);
-      canvas.drawRect(const Rect.fromLTWH(-10.0, -19.0, 20.0, 3.0), _fillPaint);
+    switch (hero.role) {
+      case dom.HeroRole.squire:
+        _fillPaint.color = const Color(0xFFB0BEC5);
+        final RRect helm = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-10.0, -23.0, 20.0, 12.0),
+          const Radius.circular(5.0),
+        );
+        canvas.drawRRect(helm, _fillPaint);
+        canvas.drawRRect(helm, _outlinePaint);
+        _fillPaint.color = const Color(0xFF1E88E5);
+        canvas.drawOval(const Rect.fromLTWH(-4.0, -30.0, 9.0, 8.0), _fillPaint);
+      case dom.HeroRole.apprentice:
+        final Path hat = Path()
+          ..moveTo(-14.0, -16.0)
+          ..lineTo(0.0, -34.0)
+          ..lineTo(14.0, -16.0)
+          ..close();
+        _fillPaint.color = const Color(0xFF5E35B1);
+        canvas.drawPath(hat, _fillPaint);
+        canvas.drawPath(hat, _outlinePaint);
+        _fillPaint.color = const Color(0xFFFFD54F);
+        canvas.drawRect(const Rect.fromLTWH(-10.0, -19.0, 20.0, 3.0), _fillPaint);
+      case dom.HeroRole.scout:
+        if (assets.sprite('heroes/scout_body.png') != null) {
+          // Keep Scout's crisp hair & emerald hood collar unobstructed.
+          return;
+        }
+        final Path hood = Path()
+          ..moveTo(-12.0, -14.0)
+          ..quadraticBezierTo(0.0, -28.0, 11.0, -15.0)
+          ..close();
+        _fillPaint.color = const Color(0xFF2E7D32);
+        canvas.drawPath(hood, _fillPaint);
+        canvas.drawPath(hood, _outlinePaint);
+        _fillPaint.color = const Color(0xFFFFB300);
+        canvas.drawOval(const Rect.fromLTWH(2.0, -27.0, 7.0, 4.0), _fillPaint);
+      case dom.HeroRole.acolyte:
+        if (assets.sprite('heroes/acolyte_body.png') != null) {
+          return;
+        }
+        // Subtle sunlit gold circlet & gem above Acolyte's forehead.
+        _fillPaint.color = const Color(0xFFFFCA28);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(-8.5, -17.5, 17.0, 2.8),
+            const Radius.circular(1.2),
+          ),
+          _fillPaint,
+        );
+        _fillPaint.color = const Color(0xFFFFF59D);
+        canvas.drawCircle(const Offset(0.0, -16.1), 2.1, _fillPaint);
+        canvas.drawCircle(const Offset(0.0, -16.1), 2.1, _outlinePaint);
     }
   }
 
@@ -332,8 +480,6 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     final double swingProgress = isSwinging
         ? (1.0 - hero.attackSwingRemaining / 0.18).clamp(0.0, 1.0)
         : 0.0;
-    // Squire sweeps +55° -> -75° (-130°); Apprentice raises staff forward;
-    // victorious raise while leveling up.
     final double angleRad = isSwinging
         ? (hero.role == dom.HeroRole.squire
             ? (0.96 - 2.27 * swingProgress)
@@ -341,13 +487,18 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
         : (hero.levelUpPulseRemaining > 0.0 ? -0.55 : 0.15);
 
     canvas.save();
-    canvas.translate(11.0, isSwinging && hero.role == dom.HeroRole.apprentice ? 0.0 : 4.0);
+    canvas.translate(
+      11.0,
+      isSwinging && hero.role != dom.HeroRole.squire ? 0.0 : 4.0,
+    );
     canvas.rotate(angleRad);
 
-    final String key = hero.role == dom.HeroRole.squire
-        ? 'heroes/wpn_sword.png'
-        : 'heroes/wpn_staff.png';
-    final ui.Image? img = assets.sprite(key);
+    final String? key = switch (hero.role) {
+      dom.HeroRole.squire => 'heroes/wpn_sword.png',
+      dom.HeroRole.apprentice => 'heroes/wpn_staff.png',
+      dom.HeroRole.scout || dom.HeroRole.acolyte => null,
+    };
+    final ui.Image? img = key != null ? assets.sprite(key) : null;
     if (img != null) {
       final Rect src = Rect.fromLTWH(
         0,
@@ -362,7 +513,6 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
         paint,
       );
     } else if (hero.role == dom.HeroRole.squire) {
-      // Procedural broadsword.
       _fillPaint.color = hero.equippedWeapon != null
           ? const Color(0xFFCFD8DC)
           : const Color(0xFFBCAAA4);
@@ -370,6 +520,33 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       canvas.drawRect(const Rect.fromLTWH(-2.5, -20.0, 5.0, 18.0), _outlinePaint);
       _fillPaint.color = const Color(0xFFFFCA28);
       canvas.drawRect(const Rect.fromLTWH(-6.0, -4.0, 12.0, 3.0), _fillPaint);
+    } else if (hero.role == dom.HeroRole.scout) {
+      // Curved wooden bow & taut bowstring.
+      _outlinePaint.color = const Color(0xFF8D6E63);
+      _outlinePaint.strokeWidth = 3.0;
+      canvas.drawArc(
+        const Rect.fromLTWH(-6.0, -18.0, 12.0, 26.0),
+        -math.pi / 2.2,
+        math.pi * 0.9,
+        false,
+        _outlinePaint,
+      );
+      _outlinePaint.color = const Color(0xFFFFF8E1);
+      _outlinePaint.strokeWidth = 1.2;
+      canvas.drawLine(
+        const Offset(-1.0, -16.0),
+        const Offset(-1.0, 6.0),
+        _outlinePaint,
+      );
+      _outlinePaint.color = const Color(0xFF2B1D12);
+      _outlinePaint.strokeWidth = 1.8;
+    } else if (hero.role == dom.HeroRole.acolyte) {
+      // Sunlit golden crosier staff.
+      _fillPaint.color = const Color(0xFF8D6E63);
+      canvas.drawRect(const Rect.fromLTWH(-2.0, -18.0, 4.0, 20.0), _fillPaint);
+      _fillPaint.color = const Color(0xFFFFCA28);
+      canvas.drawCircle(const Offset(0.0, -21.0), 5.0, _fillPaint);
+      canvas.drawCircle(const Offset(0.0, -21.0), 5.0, _outlinePaint);
     } else {
       // Procedural oak staff + cyan crystal orb.
       _fillPaint.color = const Color(0xFF8D6E63);

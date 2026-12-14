@@ -947,12 +947,49 @@ class VfxFactory {
         world.add(MeleeSlashComponent(origin: pos, target: target));
       case dom.SimulationEventType.arcaneBolt:
         world.add(ArcaneBoltComponent(origin: pos, target: target));
+      case dom.SimulationEventType.scoutArrow:
+      case dom.SimulationEventType.piercingVolleyCast:
+        world.add(ArcaneBoltComponent(origin: pos, target: target));
+      case dom.SimulationEventType.markedTargetCast:
+        world.add(CritBurstComponent(position: target));
+      case dom.SimulationEventType.evasiveRollCast:
+        world.add(AegisCastVfxComponent(position: pos));
+      case dom.SimulationEventType.acolyteSmite:
+        world.add(ArcaneBoltComponent(origin: pos, target: target));
+      case dom.SimulationEventType.sunbeamHealCast:
+      case dom.SimulationEventType.monsterMurkyMend:
+        world.add(HealSparkleComponent(position: target));
+        if (event.text.isNotEmpty) {
+          world.add(
+            FloatingNumberComponent(
+              position: target + Vector2(0, -24),
+              text: event.text,
+              color: const Color(0xFF69F0AE),
+              fontSize: 12.5,
+            ),
+          );
+        }
+      case dom.SimulationEventType.hasteBlessingCast:
+      case dom.SimulationEventType.sanctuaryWardCast:
+        world.add(AegisCastVfxComponent(position: target));
       case dom.SimulationEventType.monsterSlimeSlam:
         world.add(SlimeSlamVfxComponent(target: target));
       case dom.SimulationEventType.monsterGoblinBash:
+      case dom.SimulationEventType.monsterGroundSlam:
         world.add(GoblinBashVfxComponent(origin: pos, target: target));
       case dom.SimulationEventType.monsterWolfClaw:
+      case dom.SimulationEventType.monsterTripleSnap:
         world.add(WolfClawVfxComponent(origin: pos, target: target));
+      case dom.SimulationEventType.monsterThornyBulwark:
+        world.add(AegisCastVfxComponent(position: pos));
+      case dom.SimulationEventType.monsterFrostfireBreath:
+        world.add(
+          FrostNovaSpellComponent(
+            origin: pos,
+            epicenter: target,
+            maxRadius: event.radius > 0 ? event.radius : 96.0,
+          ),
+        );
       case dom.SimulationEventType.coinPop:
         world.add(CoinPopComponent(position: pos));
         world.add(
@@ -1003,25 +1040,52 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.bountyClaimed:
+      case dom.SimulationEventType.bossShardDrop:
+        world.add(CritBurstComponent(position: pos));
         world.add(
           FloatingNumberComponent(
             position: pos + Vector2(0, -34),
             text: event.text,
-            color: const Color(0xFFFFAB40),
+            color: event.type == dom.SimulationEventType.bossShardDrop
+                ? const Color(0xFFCE93D8)
+                : const Color(0xFFFFAB40),
             fontSize: 14.0,
+          ),
+        );
+      case dom.SimulationEventType.rentCollected:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -34),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 12.0,
+            duration: 0.95,
           ),
         );
       case dom.SimulationEventType.townPurchase:
       case dom.SimulationEventType.buildingUpgraded:
+      case dom.SimulationEventType.buildingConstructed:
+      case dom.SimulationEventType.buildingMoved:
+      case dom.SimulationEventType.charterPromoted:
+      case dom.SimulationEventType.houseBuilt:
+      case dom.SimulationEventType.houseUpgraded:
+      case dom.SimulationEventType.pastryConsumed:
+      case dom.SimulationEventType.offlineCatchUp:
       case dom.SimulationEventType.skillResearched:
       case dom.SimulationEventType.heroRecovered:
         world.add(
           FloatingNumberComponent(
             position: pos + Vector2(0, -36),
             text: event.text,
-            color: const Color(0xFF80D8FF),
-            fontSize: 11.5,
-            duration: 1.0,
+            color: event.type == dom.SimulationEventType.charterPromoted
+                ? const Color(0xFFFFEA70)
+                : const Color(0xFF80D8FF),
+            fontSize: event.type == dom.SimulationEventType.charterPromoted
+                ? 15.0
+                : 11.5,
+            duration: event.type == dom.SimulationEventType.charterPromoted
+                ? 1.6
+                : 1.0,
           ),
         );
       case dom.SimulationEventType.heroKnockedOut:

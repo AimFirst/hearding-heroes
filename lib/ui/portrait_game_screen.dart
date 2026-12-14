@@ -6,11 +6,11 @@ import 'contextual_drawer.dart';
 import 'top_hud_bar.dart';
 
 /// Root portrait (`9:16`) viewport framing the Flame diorama, Top HUD Bar,
-/// camera recenter control, and bottom Contextual Drawer.
+/// camera recenter control, offline lifecycle observer, and bottom Contextual Drawer.
 ///
 /// On desktop and wide landscape displays, centers a `9:16` framed viewport
 /// over a dark letterbox backdrop so playtesting mirrors mobile proportions.
-class PortraitGameScreen extends StatelessWidget {
+class PortraitGameScreen extends StatefulWidget {
   /// Creates the portrait game screen hosting [game].
   const PortraitGameScreen({
     required this.game,
@@ -21,11 +21,45 @@ class PortraitGameScreen extends StatelessWidget {
   final HerdingHeroesGame game;
 
   @override
+  State<PortraitGameScreen> createState() => _PortraitGameScreenState();
+}
+
+class _PortraitGameScreenState extends State<PortraitGameScreen>
+    with WidgetsBindingObserver {
+  DateTime? _pausedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _pausedAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
+      final Duration elapsed = DateTime.now().difference(_pausedAt!);
+      _pausedAt = null;
+      if (elapsed.inSeconds >= 30) {
+        widget.game.viewModel.applyOfflineAbsence(elapsed);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final Widget gameStack = Stack(
       children: <Widget>[
         Positioned.fill(
-          child: GameWidget<HerdingHeroesGame>(game: game),
+          child: GameWidget<HerdingHeroesGame>(game: widget.game),
         ),
         const Positioned(
           top: 0,

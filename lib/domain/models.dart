@@ -85,12 +85,15 @@ class Vector2 {
 enum HeroRole {
   squire,
   apprentice,
+  scout,
+  acolyte,
 }
 
 /// Combat tactical role derived from hero class.
 enum CombatAiRole {
   frontlineVanguard,
   backlineStriker,
+  backlineSupport,
 }
 
 /// Deterministic daily finite-state-machine states for autonomous heroes.
@@ -116,6 +119,7 @@ enum ItemType {
   consumable,
   weapon,
   armor,
+  pastry,
 }
 
 /// Action chosen by [CombatSystem] for a hero on a given tick.
@@ -125,8 +129,24 @@ enum CombatActionType {
   basicAttack,
   kiteBackward,
   castSkill,
+  castAllySkill,
+  followAlly,
   drinkPotion,
   flee,
+}
+
+/// Category of town building determining layout & hero behavior.
+enum BuildingKind {
+  service,
+  guild,
+  residentialLot,
+}
+
+/// Upgrade state of a hero residential lot.
+enum HousingTier {
+  emptyLot,
+  cottage,
+  manor,
 }
 
 /// Operating states for the invulnerable Inn Rescue Cart.
@@ -142,19 +162,41 @@ enum SimulationEventType {
   critNumber,
   squireSlash,
   arcaneBolt,
+  scoutArrow,
+  acolyteSmite,
   monsterSlimeSlam,
   monsterGoblinBash,
   monsterWolfClaw,
+  monsterGroundSlam,
+  monsterMurkyMend,
+  monsterTripleSnap,
+  monsterThornyBulwark,
+  monsterFrostfireBreath,
   coinPop,
   levelUp,
   fireballCast,
   frostNovaCast,
   aegisCast,
+  piercingVolleyCast,
+  markedTargetCast,
+  evasiveRollCast,
+  sunbeamHealCast,
+  hasteBlessingCast,
+  sanctuaryWardCast,
   potionDrink,
+  pastryConsumed,
   speechBark,
   bountyClaimed,
+  bossShardDrop,
   townPurchase,
   buildingUpgraded,
+  buildingConstructed,
+  buildingMoved,
+  charterPromoted,
+  houseBuilt,
+  houseUpgraded,
+  rentCollected,
+  offlineCatchUp,
   skillResearched,
   heroKnockedOut,
   heroRecovered,
@@ -171,11 +213,14 @@ class ItemDefinition {
     required this.classReq,
     required this.minLevel,
     required this.price,
+    this.minCharterStar = 1,
     this.healAmount = 0,
     this.atkBonus = 0,
     this.hpBonus = 0,
     this.defBonus = 0,
     this.mpBonus = 0,
+    this.hasteBonus = 0.0,
+    this.buffDurationSec = 0.0,
   });
 
   /// Unique item identifier.
@@ -184,7 +229,7 @@ class ItemDefinition {
   /// Human-readable item name.
   final String name;
 
-  /// Item category (consumable, weapon, or armor).
+  /// Item category (consumable, weapon, armor, or pastry).
   final ItemType type;
 
   /// Building ID that stocks this item.
@@ -195,6 +240,9 @@ class ItemDefinition {
 
   /// Minimum hero level required to buy and equip/use.
   final int minLevel;
+
+  /// Minimum Town Charter Star rank (`1..5`) required to stock this item.
+  final int minCharterStar;
 
   /// Shop purchase price in gold.
   final int price;
@@ -213,6 +261,12 @@ class ItemDefinition {
 
   /// Flat max-MP bonus when equipped.
   final int mpBonus;
+
+  /// Fractional movement & attack haste granted by pastries.
+  final double hasteBonus;
+
+  /// Duration in seconds for temporary item buffs (e.g. pastries).
+  final double buffDurationSec;
 
   /// Comparative power score used when choosing gear upgrades.
   int get powerScore => atkBonus * 3 + hpBonus ~/ 5 + defBonus * 4 + mpBonus ~/ 4;
@@ -235,6 +289,10 @@ class SkillDefinition {
     this.atkMultiplier = 0.0,
     this.aoeRadiusPx = 0.0,
     this.slowMultiplier = 0.0,
+    this.healAmount = 0,
+    this.hasteBonus = 0.0,
+    this.damageAmp = 0.0,
+    this.targetsAlly = false,
   });
 
   /// Unique skill identifier.
@@ -275,6 +333,18 @@ class SkillDefinition {
 
   /// Fractional movement speed slow applied to targets (e.g., 0.60).
   final double slowMultiplier;
+
+  /// Base HP restored when casting ally heal skills.
+  final int healAmount;
+
+  /// Fractional attack/move speed haste granted to an ally.
+  final double hasteBonus;
+
+  /// Fractional damage amplification applied to a marked monster.
+  final double damageAmp;
+
+  /// Whether this skill targets an injured or active ally instead of a monster.
+  final bool targetsAlly;
 }
 
 /// Built-in v0.1 skill catalog constants for tests and defaults.
@@ -326,11 +396,113 @@ class SkillCatalog {
     slowMultiplier: 0.6,
   );
 
+  /// Scout's Lodge Piercing Volley skill.
+  static const SkillDefinition piercingVolley = SkillDefinition(
+    id: 'piercing_volley',
+    name: 'Piercing Volley',
+    buildingId: 'scouts_lodge',
+    classReq: HeroRole.scout,
+    researchCost: 85,
+    heroBuyCost: 55,
+    minLevel: 2,
+    cooldownSec: 7.5,
+    durationSec: 0.0,
+    atkMultiplier: 1.55,
+    aoeRadiusPx: 52.0,
+  );
+
+  /// Scout's Lodge Evasive Roll skill.
+  static const SkillDefinition evasiveRoll = SkillDefinition(
+    id: 'evasive_roll',
+    name: 'Evasive Roll',
+    buildingId: 'scouts_lodge',
+    classReq: HeroRole.scout,
+    researchCost: 110,
+    heroBuyCost: 70,
+    minLevel: 3,
+    cooldownSec: 10.0,
+    durationSec: 2.5,
+    hasteBonus: 0.30,
+  );
+
+  /// Scout's Lodge Marked Target skill.
+  static const SkillDefinition markedTarget = SkillDefinition(
+    id: 'marked_target',
+    name: 'Marked Target',
+    buildingId: 'scouts_lodge',
+    classReq: HeroRole.scout,
+    researchCost: 150,
+    heroBuyCost: 90,
+    minLevel: 4,
+    cooldownSec: 12.0,
+    durationSec: 6.0,
+    atkMultiplier: 1.15,
+    damageAmp: 0.25,
+  );
+
+  /// Acolyte's Chapel Sunbeam Heal skill.
+  static const SkillDefinition sunbeamHeal = SkillDefinition(
+    id: 'sunbeam_heal',
+    name: 'Sunbeam Heal',
+    buildingId: 'acolytes_chapel',
+    classReq: HeroRole.acolyte,
+    researchCost: 75,
+    heroBuyCost: 45,
+    minLevel: 1,
+    cooldownSec: 6.0,
+    durationSec: 0.0,
+    healAmount: 55,
+    targetsAlly: true,
+  );
+
+  /// Acolyte's Chapel Blessing of Haste skill.
+  static const SkillDefinition blessingOfHaste = SkillDefinition(
+    id: 'blessing_of_haste',
+    name: 'Blessing of Haste',
+    buildingId: 'acolytes_chapel',
+    classReq: HeroRole.acolyte,
+    researchCost: 115,
+    heroBuyCost: 70,
+    minLevel: 2,
+    cooldownSec: 11.0,
+    durationSec: 6.0,
+    hasteBonus: 0.25,
+    targetsAlly: true,
+  );
+
+  /// Acolyte's Chapel Sanctuary Ward skill.
+  static const SkillDefinition sanctuaryWard = SkillDefinition(
+    id: 'sanctuary_ward',
+    name: 'Sanctuary Ward',
+    buildingId: 'acolytes_chapel',
+    classReq: HeroRole.acolyte,
+    researchCost: 155,
+    heroBuyCost: 95,
+    minLevel: 4,
+    cooldownSec: 14.0,
+    durationSec: 5.0,
+    damageReduction: 0.30,
+    targetsAlly: true,
+  );
+
   /// All v0.1 skills in catalog order.
   static const List<SkillDefinition> all = <SkillDefinition>[
     aegisAura,
     fireball,
     frostNova,
+  ];
+
+  /// Full v0.2 skill catalog including Scout and Acolyte tomes.
+  static const List<SkillDefinition> allV02 = <SkillDefinition>[
+    aegisAura,
+    fireball,
+    frostNova,
+    piercingVolley,
+    evasiveRoll,
+    markedTarget,
+    sunbeamHeal,
+    blessingOfHaste,
+    sanctuaryWard,
   ];
 }
 
@@ -349,6 +521,12 @@ class BuildingState {
     required this.upgradeBaseCost,
     required this.upgradeCostMultiplier,
     required this.upgradeBonusPerLevel,
+    this.kind = BuildingKind.service,
+    this.housingTier = HousingTier.emptyLot,
+    this.ownerHeroId,
+    this.rentTimerSec = 60.0,
+    this.basePassiveGoldPerMin = 0,
+    this.passiveIncomeTimerSec = 10.0,
     this.guildClass,
     this.upgradeLevel = 0,
   });
@@ -357,7 +535,7 @@ class BuildingState {
   final String id;
 
   /// Human-readable building name.
-  final String name;
+  String name;
 
   /// Footprint width in 64px tiles.
   final int footprintWidthTiles;
@@ -367,6 +545,24 @@ class BuildingState {
 
   /// Center position in logical world units.
   final Vector2 position;
+
+  /// Functional building category.
+  final BuildingKind kind;
+
+  /// Current housing upgrade tier if [kind] is [BuildingKind.residentialLot].
+  HousingTier housingTier;
+
+  /// Homeowner hero ID for built cottages/manors.
+  String? ownerHeroId;
+
+  /// Countdown timer until the next periodic housing rent tribute.
+  double rentTimerSec;
+
+  /// Base passive Treasury gold generated per minute before upgrade scaling.
+  final int basePassiveGoldPerMin;
+
+  /// Countdown timer until the next 10-second passive income payout.
+  double passiveIncomeTimerSec;
 
   /// Optional guild class served by this building.
   final HeroRole? guildClass;
@@ -391,6 +587,42 @@ class BuildingState {
 
   /// Current micro-upgrade tier.
   int upgradeLevel;
+
+  /// Knockout recovery speed bonus granted to the resident homeowner.
+  double get housingRecoveryBonus => switch (housingTier) {
+        HousingTier.emptyLot => 0.0,
+        HousingTier.cottage => 0.15,
+        HousingTier.manor => 0.30,
+      };
+
+  /// Periodic Treasury rent tribute yielded per 60s cycle.
+  int get rentPerCycle => switch (housingTier) {
+        HousingTier.emptyLot => 0,
+        HousingTier.cottage => 12,
+        HousingTier.manor => 24,
+      };
+
+  /// Effective passive Treasury gold generated per minute based on building
+  /// type, residential housing tier, and upgrade level (`+25%` per tier).
+  double get effectivePassiveGoldPerMin => _passiveRateForLevel(upgradeLevel);
+
+  /// Expected passive gold per minute after purchasing one more upgrade.
+  double get nextPassiveGoldPerMin => _passiveRateForLevel(upgradeLevel + 1);
+
+  double _passiveRateForLevel(int level) {
+    final double upgradeScale = 1.0 + level * 0.25;
+    if (kind == BuildingKind.residentialLot) {
+      final int houseBase = switch (housingTier) {
+        HousingTier.emptyLot => 0,
+        HousingTier.cottage =>
+          basePassiveGoldPerMin > 0 ? basePassiveGoldPerMin : 72,
+        HousingTier.manor =>
+          (basePassiveGoldPerMin > 0 ? basePassiveGoldPerMin : 72) * 2,
+      };
+      return houseBase * upgradeScale;
+    }
+    return basePassiveGoldPerMin * upgradeScale;
+  }
 
   /// Gold cost to purchase the next upgrade tier.
   int get nextUpgradeCost {
@@ -437,6 +669,8 @@ class HeroEntity {
     this.equippedArmor,
     this.state = HeroState.restAtInn,
     this.insideBuildingId,
+    this.homeBuildingId,
+    this.housingRecoveryBonus = 0.0,
     this.buildingVisitRemaining = 0.0,
     this.cozyBedsBonus = 0.0,
     this.barkCooldown = 4.0,
@@ -503,6 +737,70 @@ class HeroEntity {
       attackRange: 192.0,
       kiteMinDistance: 72.0,
       attackInterval: 1.4,
+      potionHpThreshold: 0.50,
+      fleeHpThreshold: 0.30,
+      maxPotions: 2,
+      pocketGold: pocketGold,
+      position: position ?? Vector2(672.0, 672.0),
+    );
+  }
+
+  /// Convenience factory for a Level-[level] Scout used by tests & defaults.
+  factory HeroEntity.createScout({
+    String id = 'test_scout',
+    String name = 'Rowan Swiftarrow',
+    int level = 1,
+    int pocketGold = 35,
+    PersonalityTrait trait = PersonalityTrait.pennyPincher,
+    Vector2? position,
+  }) {
+    return HeroEntity(
+      id: id,
+      name: name,
+      role: HeroRole.scout,
+      aiRole: CombatAiRole.backlineStriker,
+      trait: trait,
+      level: level,
+      baseHp: 90,
+      baseMp: 40,
+      baseAtk: 14,
+      baseDef: 3,
+      moveSpeed: 102.0,
+      attackRange: 176.0,
+      kiteMinDistance: 72.0,
+      attackInterval: 1.05,
+      potionHpThreshold: 0.45,
+      fleeHpThreshold: 0.25,
+      maxPotions: 2,
+      pocketGold: pocketGold,
+      position: position ?? Vector2(672.0, 672.0),
+    );
+  }
+
+  /// Convenience factory for a Level-[level] Acolyte used by tests & defaults.
+  factory HeroEntity.createAcolyte({
+    String id = 'test_acolyte',
+    String name = 'Clara Sunveil',
+    int level = 1,
+    int pocketGold = 35,
+    PersonalityTrait trait = PersonalityTrait.foodie,
+    Vector2? position,
+  }) {
+    return HeroEntity(
+      id: id,
+      name: name,
+      role: HeroRole.acolyte,
+      aiRole: CombatAiRole.backlineSupport,
+      trait: trait,
+      level: level,
+      baseHp: 85,
+      baseMp: 75,
+      baseAtk: 10,
+      baseDef: 3,
+      moveSpeed: 84.0,
+      attackRange: 156.0,
+      kiteMinDistance: 64.0,
+      attackInterval: 1.35,
       potionHpThreshold: 0.50,
       fleeHpThreshold: 0.30,
       maxPotions: 2,
@@ -590,6 +888,30 @@ class HeroEntity {
   /// Remaining Aegis Aura buff duration in seconds.
   double aegisBuffRemaining = 0.0;
 
+  /// Remaining Sanctuary Ward incoming damage reduction duration in seconds.
+  double sanctuaryBuffRemaining = 0.0;
+
+  /// Remaining Blessing of Haste duration in seconds.
+  double hasteBuffRemaining = 0.0;
+
+  /// Active haste multiplier from Blessing of Haste.
+  double hasteMultiplier = 0.0;
+
+  /// Remaining Cozy Bakery pastry buff duration in seconds.
+  double pastryBuffRemaining = 0.0;
+
+  /// Active speed/attack haste bonus from bakery pastries.
+  double pastryHasteBonus = 0.0;
+
+  /// Remaining Evasive Roll dodge/sprint burst duration in seconds.
+  double evasiveBuffRemaining = 0.0;
+
+  /// Remaining Frostfire slow debuff duration in seconds.
+  double slowRemaining = 0.0;
+
+  /// Active fractional slow applied to movement speed.
+  double slowMultiplier = 0.0;
+
   /// Remaining hit-flash VFX timer in seconds.
   double hitFlashRemaining = 0.0;
 
@@ -622,6 +944,12 @@ class HeroEntity {
 
   /// Building ID the hero is currently inside (`null` when outdoors).
   String? insideBuildingId;
+
+  /// Residential Cottage or Manor building ID owned by this hero, if any.
+  String? homeBuildingId;
+
+  /// Recovery speed multiplier bonus granted by this hero's Cottage/Manor.
+  double housingRecoveryBonus;
 
   /// Remaining time in seconds before the hero finishes using a building.
   double buildingVisitRemaining;
@@ -662,27 +990,72 @@ class HeroEntity {
 
   /// Effective maximum HP including level growth, armor, and Cozy Beds bonus.
   int get maxHp {
-    final int perLevel = role == HeroRole.squire ? 14 : 9;
+    final int perLevel = switch (role) {
+      HeroRole.squire => 14,
+      HeroRole.scout => 11,
+      HeroRole.acolyte => 10,
+      HeroRole.apprentice => 9,
+    };
     final int raw = baseHp + (level - 1) * perLevel + (equippedArmor?.hpBonus ?? 0);
     return math.max(1, (raw * (1.0 + cozyBedsBonus)).round());
   }
 
   /// Effective maximum MP including level growth, armor, and Cozy Beds bonus.
   int get maxMp {
-    final int perLevel = role == HeroRole.squire ? 3 : 6;
+    final int perLevel = switch (role) {
+      HeroRole.squire => 3,
+      HeroRole.scout => 4,
+      HeroRole.acolyte => 6,
+      HeroRole.apprentice => 6,
+    };
     final int raw = baseMp + (level - 1) * perLevel + (equippedArmor?.mpBonus ?? 0);
     return math.max(1, (raw * (1.0 + cozyBedsBonus)).round());
   }
 
   /// Effective attack power including level growth and equipped weapon.
   int get effectiveAtk {
-    final int perLevel = role == HeroRole.squire ? 2 : 3;
+    final int perLevel = switch (role) {
+      HeroRole.squire => 2,
+      HeroRole.acolyte => 2,
+      HeroRole.scout => 3,
+      HeroRole.apprentice => 3,
+    };
     return baseAtk + (level - 1) * perLevel + (equippedWeapon?.atkBonus ?? 0);
   }
 
   /// Effective defense including level growth and equipped armor.
   int get effectiveDef {
     return baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
+  }
+
+  /// Effective movement speed accounting for haste, pastry, evasive roll & slow.
+  double get effectiveMoveSpeed {
+    double mult = 1.0;
+    if (hasteBuffRemaining > 0.0) {
+      mult += hasteMultiplier;
+    }
+    if (pastryBuffRemaining > 0.0) {
+      mult += pastryHasteBonus;
+    }
+    if (evasiveBuffRemaining > 0.0) {
+      mult += 0.25;
+    }
+    if (slowRemaining > 0.0) {
+      mult *= (1.0 - slowMultiplier).clamp(0.2, 1.0);
+    }
+    return moveSpeed * mult.clamp(0.25, 2.2);
+  }
+
+  /// Effective attack cooldown interval accounting for haste & pastry buffs.
+  double get effectiveAttackInterval {
+    double speedMult = 1.0;
+    if (hasteBuffRemaining > 0.0) {
+      speedMult += hasteMultiplier;
+    }
+    if (pastryBuffRemaining > 0.0) {
+      speedMult += pastryHasteBonus;
+    }
+    return (attackInterval / speedMult).clamp(0.35, 5.0);
   }
 
   /// HP ratio in `[0.0, 1.0]`.
@@ -696,6 +1069,27 @@ class HeroEntity {
 
   /// Whether Aegis Aura buff is currently active.
   bool get hasAegisAura => aegisBuffRemaining > 0.0;
+
+  /// Whether Sanctuary Ward buff is currently active.
+  bool get hasSanctuaryWard => sanctuaryBuffRemaining > 0.0;
+
+  /// Whether Blessing of Haste is currently active.
+  bool get hasHasteBuff => hasteBuffRemaining > 0.0;
+
+  /// Whether Cozy Bakery pastry buff is currently active.
+  bool get hasPastryBuff => pastryBuffRemaining > 0.0;
+
+  /// Whether Evasive Roll dodge buff is currently active.
+  bool get hasEvasiveBuff => evasiveBuffRemaining > 0.0;
+
+  /// Whether Frostfire slow debuff is currently active.
+  bool get isSlowed => slowRemaining > 0.0;
+
+  /// Applies a temporary movement slow to this hero.
+  void applySlow(double multiplier, double durationSec) {
+    slowMultiplier = multiplier.clamp(0.0, 0.8);
+    slowRemaining = math.max(slowRemaining, durationSec);
+  }
 
   /// XP required to advance from [level] to `level + 1`.
   int get xpToNextLevel {
@@ -738,6 +1132,12 @@ class HeroEntity {
       targetMonsterId = null;
       velocity = Vector2.zero();
       aegisBuffRemaining = 0.0;
+      sanctuaryBuffRemaining = 0.0;
+      hasteBuffRemaining = 0.0;
+      hasteMultiplier = 0.0;
+      evasiveBuffRemaining = 0.0;
+      slowRemaining = 0.0;
+      slowMultiplier = 0.0;
       statusText = 'Knocked out — awaiting Rescue Cart';
     }
   }
@@ -777,6 +1177,30 @@ class HeroEntity {
     if (aegisBuffRemaining > 0.0) {
       aegisBuffRemaining = math.max(0.0, aegisBuffRemaining - dt);
     }
+    if (sanctuaryBuffRemaining > 0.0) {
+      sanctuaryBuffRemaining = math.max(0.0, sanctuaryBuffRemaining - dt);
+    }
+    if (hasteBuffRemaining > 0.0) {
+      hasteBuffRemaining = math.max(0.0, hasteBuffRemaining - dt);
+      if (hasteBuffRemaining <= 0.0) {
+        hasteMultiplier = 0.0;
+      }
+    }
+    if (pastryBuffRemaining > 0.0) {
+      pastryBuffRemaining = math.max(0.0, pastryBuffRemaining - dt);
+      if (pastryBuffRemaining <= 0.0) {
+        pastryHasteBonus = 0.0;
+      }
+    }
+    if (evasiveBuffRemaining > 0.0) {
+      evasiveBuffRemaining = math.max(0.0, evasiveBuffRemaining - dt);
+    }
+    if (slowRemaining > 0.0) {
+      slowRemaining = math.max(0.0, slowRemaining - dt);
+      if (slowRemaining <= 0.0) {
+        slowMultiplier = 0.0;
+      }
+    }
     if (hitFlashRemaining > 0.0) {
       hitFlashRemaining = math.max(0.0, hitFlashRemaining - dt);
     }
@@ -807,7 +1231,7 @@ class HeroEntity {
   }
 }
 
-/// Runtime simulation state for an active Ring 1 monster.
+/// Runtime simulation state for an active Perimeter Wilds monster.
 class MonsterEntity {
   /// Creates a monster entity.
   MonsterEntity({
@@ -825,9 +1249,17 @@ class MonsterEntity {
     required this.goldDrop,
     required Vector2 position,
     Vector2? homePosition,
+    this.ring = 1,
+    this.visualScale = 1.0,
+    this.isElite = false,
+    this.signatureSkillId,
+    this.signatureCooldownSec = 8.0,
+    this.bossShardDropChance = 0.0,
+    this.bossShardDropCount = 1,
   })  : position = position.clone(),
         homePosition = (homePosition ?? position).clone(),
-        _currentHp = maxHp.toDouble();
+        _currentHp = maxHp.toDouble(),
+        signatureCooldown = signatureCooldownSec * 0.4;
 
   /// Convenience factory for a Forest Slime.
   factory MonsterEntity.createForestSlime({
@@ -898,6 +1330,149 @@ class MonsterEntity {
     );
   }
 
+  /// Convenience factory for a Ring 2 Moss Golem.
+  factory MonsterEntity.createMossGolem({
+    String id = 'moss_golem_1',
+    String campId = 'camp_golem_1',
+    Vector2? position,
+  }) {
+    return MonsterEntity(
+      id: id,
+      archetypeId: 'moss_golem',
+      campId: campId,
+      name: 'Moss Golem',
+      level: 8,
+      maxHp: 260,
+      atk: 24,
+      def: 12,
+      moveSpeed: 38.0,
+      attackInterval: 1.7,
+      xpReward: 110,
+      goldDrop: 52,
+      ring: 2,
+      visualScale: 1.15,
+      signatureSkillId: 'ground_slam',
+      signatureCooldownSec: 8.5,
+      bossShardDropChance: 0.08,
+      position: position ?? Vector2(200.0, 200.0),
+    );
+  }
+
+  /// Convenience factory for a Ring 2 Mire Lurker Shaman.
+  factory MonsterEntity.createMireLurkerShaman({
+    String id = 'mire_shaman_1',
+    String campId = 'camp_shaman_1',
+    Vector2? position,
+  }) {
+    return MonsterEntity(
+      id: id,
+      archetypeId: 'mire_lurker_shaman',
+      campId: campId,
+      name: 'Mire Lurker Shaman',
+      level: 10,
+      maxHp: 190,
+      atk: 28,
+      def: 6,
+      moveSpeed: 54.0,
+      attackInterval: 1.5,
+      xpReward: 135,
+      goldDrop: 65,
+      ring: 2,
+      signatureSkillId: 'murky_mend',
+      signatureCooldownSec: 7.5,
+      bossShardDropChance: 0.10,
+      position: position ?? Vector2(200.0, 200.0),
+    );
+  }
+
+  /// Convenience factory for a Ring 2 Elite Deep Swamp Hydra (1.35x scale).
+  factory MonsterEntity.createDeepSwampHydra({
+    String id = 'deep_swamp_hydra_1',
+    String campId = 'camp_hydra_1',
+    Vector2? position,
+  }) {
+    return MonsterEntity(
+      id: id,
+      archetypeId: 'deep_swamp_hydra',
+      campId: campId,
+      name: 'Deep Swamp Hydra',
+      level: 14,
+      maxHp: 680,
+      atk: 42,
+      def: 15,
+      moveSpeed: 50.0,
+      attackInterval: 1.4,
+      xpReward: 290,
+      goldDrop: 140,
+      ring: 2,
+      visualScale: 1.35,
+      isElite: true,
+      signatureSkillId: 'triple_snap',
+      signatureCooldownSec: 7.0,
+      bossShardDropChance: 0.45,
+      bossShardDropCount: 1,
+      position: position ?? Vector2(200.0, 200.0),
+    );
+  }
+
+  /// Convenience factory for a Ring 3 Briar Dreadknight.
+  factory MonsterEntity.createBriarDreadknight({
+    String id = 'briar_dreadknight_1',
+    String campId = 'camp_dreadknight_1',
+    Vector2? position,
+  }) {
+    return MonsterEntity(
+      id: id,
+      archetypeId: 'briar_dreadknight',
+      campId: campId,
+      name: 'Briar Dreadknight',
+      level: 18,
+      maxHp: 950,
+      atk: 58,
+      def: 26,
+      moveSpeed: 62.0,
+      attackInterval: 1.3,
+      xpReward: 420,
+      goldDrop: 210,
+      ring: 3,
+      visualScale: 1.2,
+      signatureSkillId: 'thorny_bulwark',
+      signatureCooldownSec: 9.0,
+      bossShardDropChance: 0.25,
+      position: position ?? Vector2(200.0, 200.0),
+    );
+  }
+
+  /// Convenience factory for a Ring 3 Elite Glacial Wyrm (1.4x scale).
+  factory MonsterEntity.createGlacialWyrm({
+    String id = 'glacial_wyrm_1',
+    String campId = 'camp_wyrm_1',
+    Vector2? position,
+  }) {
+    return MonsterEntity(
+      id: id,
+      archetypeId: 'glacial_wyrm',
+      campId: campId,
+      name: 'Glacial Wyrm',
+      level: 22,
+      maxHp: 1850,
+      atk: 82,
+      def: 30,
+      moveSpeed: 66.0,
+      attackInterval: 1.5,
+      xpReward: 780,
+      goldDrop: 380,
+      ring: 3,
+      visualScale: 1.4,
+      isElite: true,
+      signatureSkillId: 'frostfire_breath',
+      signatureCooldownSec: 8.0,
+      bossShardDropChance: 1.0,
+      bossShardDropCount: 2,
+      position: position ?? Vector2(200.0, 200.0),
+    );
+  }
+
   /// Unique monster instance ID.
   final String id;
 
@@ -934,6 +1509,27 @@ class MonsterEntity {
   /// Base pocket gold dropped to the slaying hero.
   final int goldDrop;
 
+  /// Perimeter Wilds ring index (`1..3`).
+  final int ring;
+
+  /// Visual render scale (`1.35`–`1.4` for Elites).
+  final double visualScale;
+
+  /// Whether this monster is an Elite specimen.
+  final bool isElite;
+
+  /// Optional signature skill identifier triggered in combat.
+  final String? signatureSkillId;
+
+  /// Base cooldown in seconds for the signature skill.
+  final double signatureCooldownSec;
+
+  /// Probability (`0.0..1.0`) of dropping Boss Shards on defeat.
+  final double bossShardDropChance;
+
+  /// Number of Boss Shards awarded when the drop rolls true.
+  final int bossShardDropCount;
+
   /// Current world position.
   Vector2 position;
 
@@ -943,11 +1539,26 @@ class MonsterEntity {
   /// Remaining attack cooldown in seconds.
   double attackCooldown = 0.0;
 
+  /// Remaining signature skill cooldown in seconds.
+  double signatureCooldown;
+
   /// Remaining Frost Nova slow duration in seconds.
   double slowRemaining = 0.0;
 
   /// Fractional movement speed slow (`0.6` = 60% slower).
   double slowMultiplier = 0.0;
+
+  /// Remaining Scout Marked Target debuff duration in seconds.
+  double markedRemaining = 0.0;
+
+  /// Extra damage multiplier applied while marked.
+  double markedDamageAmp = 0.0;
+
+  /// Remaining Briar Dreadknight Thorny Bulwark duration in seconds.
+  double thornsRemaining = 0.0;
+
+  /// Fraction of incoming damage reflected while Thorny Bulwark is active.
+  double thornsReflectRatio = 0.0;
 
   /// Remaining white hit-flash timer in seconds.
   double hitFlashRemaining = 0.0;
@@ -983,6 +1594,12 @@ class MonsterEntity {
   /// Whether Frost Nova ice slow is currently active.
   bool get isSlowed => slowRemaining > 0.0;
 
+  /// Whether Scout Marked Target damage amplification is active.
+  bool get isMarked => markedRemaining > 0.0;
+
+  /// Whether Briar Dreadknight Thorny Bulwark reflection is active.
+  bool get hasThorns => thornsRemaining > 0.0;
+
   /// Effective movement speed accounting for Frost Nova slow.
   double get effectiveMoveSpeed {
     if (!isSlowed) {
@@ -990,6 +1607,14 @@ class MonsterEntity {
     }
     final double factor = (1.0 - slowMultiplier).clamp(0.1, 1.0);
     return moveSpeed * factor;
+  }
+
+  /// Restores [amount] HP up to [maxHp].
+  void heal(double amount) {
+    if (!isAlive || amount <= 0.0) {
+      return;
+    }
+    _currentHp = math.min(maxHp.toDouble(), _currentHp + amount);
   }
 
   /// Applies [amount] damage and triggers an 80ms hit flash.
@@ -1011,6 +1636,18 @@ class MonsterEntity {
     slowRemaining = math.max(slowRemaining, durationSec);
   }
 
+  /// Applies Scout Marked Target vulnerability.
+  void applyMarked(double damageAmp, double durationSec) {
+    markedDamageAmp = math.max(markedDamageAmp, damageAmp.clamp(0.0, 1.0));
+    markedRemaining = math.max(markedRemaining, durationSec);
+  }
+
+  /// Activates Thorny Bulwark damage reflection shield.
+  void applyThorns(double reflectRatio, double durationSec) {
+    thornsReflectRatio = math.max(thornsReflectRatio, reflectRatio.clamp(0.0, 0.75));
+    thornsRemaining = math.max(thornsRemaining, durationSec);
+  }
+
   /// Clears aggro lock immediately (e.g., when target hero is knocked out).
   void clearAggro() {
     targetHeroId = null;
@@ -1021,10 +1658,25 @@ class MonsterEntity {
     if (attackCooldown > 0.0) {
       attackCooldown = math.max(0.0, attackCooldown - dt);
     }
+    if (signatureCooldown > 0.0) {
+      signatureCooldown = math.max(0.0, signatureCooldown - dt);
+    }
     if (slowRemaining > 0.0) {
       slowRemaining = math.max(0.0, slowRemaining - dt);
       if (slowRemaining <= 0.0) {
         slowMultiplier = 0.0;
+      }
+    }
+    if (markedRemaining > 0.0) {
+      markedRemaining = math.max(0.0, markedRemaining - dt);
+      if (markedRemaining <= 0.0) {
+        markedDamageAmp = 0.0;
+      }
+    }
+    if (thornsRemaining > 0.0) {
+      thornsRemaining = math.max(0.0, thornsRemaining - dt);
+      if (thornsRemaining <= 0.0) {
+        thornsReflectRatio = 0.0;
       }
     }
     if (hitFlashRemaining > 0.0) {
@@ -1048,6 +1700,9 @@ class MonsterCamp {
     required Vector2 position,
     required this.spawnCount,
     required this.respawnDelaySec,
+    this.ring = 1,
+    this.requiredCharterStar = 1,
+    this.isUnlocked = true,
   }) : position = position.clone();
 
   /// Unique camp identifier.
@@ -1064,6 +1719,15 @@ class MonsterCamp {
 
   /// Seconds to wait after the camp is cleared before respawning.
   final double respawnDelaySec;
+
+  /// Perimeter Wilds ring index (`1..3`).
+  final int ring;
+
+  /// Minimum Town Charter Star rank required to unlock this camp.
+  final int requiredCharterStar;
+
+  /// Whether this camp is currently unlocked and spawning.
+  bool isUnlocked;
 
   /// Current countdown timer until the next respawn.
   double respawnTimer = 0.0;

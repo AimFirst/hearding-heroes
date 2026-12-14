@@ -92,14 +92,34 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     }
 
     // Ground shadow.
+    final double vScale = monster.visualScale;
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(center.dx, size.y - 5.0),
-        width: 26.0,
-        height: 8.0,
+        width: 26.0 * vScale,
+        height: 8.0 * vScale,
       ),
       _shadowPaint,
     );
+
+    if (monster.hasThorns) {
+      _frostTickPaint.color = const Color(0xFF66BB6A);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, size.y - 6.0),
+          width: 34.0 * vScale,
+          height: 14.0 * vScale,
+        ),
+        _frostTickPaint,
+      );
+      _frostTickPaint.color = const Color(0xCC80D8FF);
+    }
+
+    if (monster.isMarked) {
+      _selectionPaint.color = const Color(0xFFE53935);
+      canvas.drawCircle(center, 18.0 * vScale, _selectionPaint);
+      _selectionPaint.color = const Color(0xFFFF8A65);
+    }
 
     if (monster.isSlowed) {
       for (int i = 0; i < 4; i++) {
@@ -151,7 +171,7 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     if (monster.attackDirection.x > 0.1) {
       canvas.scale(-1.0, 1.0);
     }
-    canvas.scale(scaleX, scaleY);
+    canvas.scale(scaleX * vScale, scaleY * vScale);
 
     final ui.Image? sprite =
         assets.sprite('monsters/${monster.archetypeId}.png');
@@ -175,6 +195,20 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     }
 
     canvas.restore();
+
+    if (monster.isElite) {
+      // Gold Elite crest diamond overhead.
+      final Path crown = Path()
+        ..moveTo(center.dx - 7.0, -4.0)
+        ..lineTo(center.dx - 4.0, -11.0)
+        ..lineTo(center.dx, -6.0)
+        ..lineTo(center.dx + 4.0, -11.0)
+        ..lineTo(center.dx + 7.0, -4.0)
+        ..close();
+      _fillPaint.color = const Color(0xFFFFCA28);
+      canvas.drawPath(crown, _fillPaint);
+      canvas.drawPath(crown, _outlinePaint);
+    }
 
     // HP bar.
     const double barW = 30.0;
@@ -217,18 +251,92 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
   }
 
   void _renderProceduralFallback(Canvas canvas, Offset center) {
-    final Color baseColor = monster.hitFlashRemaining > 0.0
-        ? const Color(0xFFFFFFFF)
-        : (monster.isSlowed
+    if (monster.hitFlashRemaining > 0.0) {
+      _fillPaint.color = const Color(0xFFFFFFFF);
+      canvas.drawCircle(center, 15.0, _fillPaint);
+      canvas.drawCircle(center, 15.0, _outlinePaint);
+      return;
+    }
+
+    switch (monster.archetypeId) {
+      case 'moss_golem':
+        _fillPaint.color = const Color(0xFF78909C);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 30.0, height: 28.0),
+            const Radius.circular(8.0),
+          ),
+          _fillPaint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 30.0, height: 28.0),
+            const Radius.circular(8.0),
+          ),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFF66BB6A);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, -10.0), width: 22, height: 8),
+          _fillPaint,
+        );
+      case 'mire_lurker_shaman':
+        _fillPaint.color = const Color(0xFF26A69A);
+        canvas.drawCircle(center, 14.0, _fillPaint);
+        canvas.drawCircle(center, 14.0, _outlinePaint);
+        _fillPaint.color = const Color(0xFFFFD54F);
+        canvas.drawCircle(center + const Offset(-10, -10), 4.0, _fillPaint);
+      case 'deep_swamp_hydra':
+        _fillPaint.color = const Color(0xFF1B5E20);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 6), width: 30, height: 18),
+          _fillPaint,
+        );
+        for (final double hx in <double>[-10.0, 0.0, 10.0]) {
+          canvas.drawCircle(center + Offset(hx, -8.0), 6.5, _fillPaint);
+          canvas.drawCircle(center + Offset(hx, -8.0), 6.5, _outlinePaint);
+        }
+      case 'briar_dreadknight':
+        _fillPaint.color = const Color(0xFF4A148C);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 24, height: 28),
+            const Radius.circular(6.0),
+          ),
+          _fillPaint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 24, height: 28),
+            const Radius.circular(6.0),
+          ),
+          _outlinePaint,
+        );
+      case 'glacial_wyrm':
+        _fillPaint.color = const Color(0xFF29B6F6);
+        canvas.drawOval(
+          Rect.fromCenter(center: center, width: 34, height: 24),
+          _fillPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: center, width: 34, height: 24),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFFE1F5FE);
+        canvas.drawCircle(center + const Offset(-10, -10), 4.5, _fillPaint);
+        canvas.drawCircle(center + const Offset(10, -10), 4.5, _fillPaint);
+      default:
+        final Color baseColor = monster.isSlowed
             ? const Color(0xFF4FC3F7)
             : switch (monster.archetypeId) {
                 'forest_slime' => const Color(0xFF4CAF50),
                 'thorn_goblin' => const Color(0xFF7CB342),
                 _ => const Color(0xFF90A4AE),
-              });
-    _fillPaint.color = baseColor;
-    canvas.drawCircle(center, 14.0, _fillPaint);
-    canvas.drawCircle(center, 14.0, _outlinePaint);
+              };
+        _fillPaint.color = baseColor;
+        canvas.drawCircle(center, 14.0, _fillPaint);
+        canvas.drawCircle(center, 14.0, _outlinePaint);
+    }
   }
 
   @override

@@ -18,16 +18,20 @@ class RescueCartSystem {
   /// Economy helper used for Hot Cocoa recovery fee processing.
   final EconomySystem economy;
 
-  /// Computes knockout recovery nap duration in seconds using Cozy Beds scaling:
-  /// `(HeroLevel * baseNapSecondsPerLevel) / (1.0 + CozyBedsLevel * bonusPerLevel)`.
+  /// Computes knockout recovery nap duration in seconds using Cozy Beds and
+  /// residential housing scaling:
+  /// `min(300, HeroLevel * baseNapSecondsPerLevel) / (1.0 + CozyBeds + Housing)`.
   double computeNapDurationSeconds({
     required int heroLevel,
     required BuildingState? innBuilding,
+    double housingBonus = 0.0,
   }) {
     final int safeLevel = math.max(1, heroLevel);
+    final double baseSec =
+        math.min(300.0, safeLevel * rules.baseNapSecondsPerLevel);
     final double cozyBedsBonus = innBuilding?.totalBonus ?? 0.0;
-    final double divisor = 1.0 + cozyBedsBonus;
-    return (safeLevel * rules.baseNapSecondsPerLevel) / divisor;
+    final double divisor = 1.0 + cozyBedsBonus + housingBonus;
+    return baseSec / divisor;
   }
 
   /// Enqueues [heroId] for rescue if not already queued or carried.
@@ -38,7 +42,7 @@ class RescueCartSystem {
     cart.queue.add(heroId);
   }
 
-  /// Advances the Rescue Cart movement, pickups, and Inn drop-offs.
+  /// Advances the Rescue Cart movement, pickups, and Inn / Cottage drop-offs.
   void tick({
     required RescueCartEntity cart,
     required List<HeroEntity> heroes,
@@ -47,6 +51,7 @@ class RescueCartSystem {
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
+    Map<String, BuildingState>? buildings,
   }) {
     // Ensure any knocked-out hero not yet tracked gets queued.
     for (final HeroEntity hero in heroes) {
@@ -84,18 +89,24 @@ class RescueCartSystem {
     }
 
     if (cart.state == RescueCartState.returningToInn) {
-      final bool arrivedAtInn = cart.position.moveToward(
-        innBuilding.position,
+      final BuildingState dropOff = _resolveDropOffBuilding(
+        hero: targetHero,
+        innBuilding: innBuilding,
+        buildings: buildings,
+      );
+      final bool arrivedAtDest = cart.position.moveToward(
+        dropOff.position,
         cart.speed * dt,
       );
       if (targetHero != null && targetHero.isCarriedByCart) {
         targetHero.position = cart.position.clone();
       }
-      if (arrivedAtInn) {
+      if (arrivedAtDest) {
         if (targetHero != null) {
-          _dropOffAtInn(
+          _dropOffAtLodging(
             hero: targetHero,
             innBuilding: innBuilding,
+            lodging: dropOff,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
             events: events,
@@ -107,26 +118,46 @@ class RescueCartSystem {
     }
   }
 
-  void _dropOffAtInn({
+  BuildingState _resolveDropOffBuilding({
+    required HeroEntity? hero,
+    required BuildingState innBuilding,
+    required Map<String, BuildingState>? buildings,
+  }) {
+    if (hero != null &&
+        hero.homeBuildingId != null &&
+        buildings != null) {
+      final BuildingState? home = buildings[hero.homeBuildingId];
+      if (home != null && home.housingTier != HousingTier.emptyLot) {
+        return home;
+      }
+    }
+    return innBuilding;
+  }
+
+  void _dropOffAtLodging({
     required HeroEntity hero,
     required BuildingState innBuilding,
+    required BuildingState lodging,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
   }) {
     hero.isCarriedByCart = false;
-    hero.position = innBuilding.position.clone();
+    hero.position = lodging.position.clone();
     hero.velocity = Vector2.zero();
     hero.state = HeroState.restAtInn;
-    hero.insideBuildingId = innBuilding.id;
+    hero.insideBuildingId = lodging.id;
     hero.buildingVisitRemaining = 0.0;
     hero.targetMonsterId = null;
     hero.targetCampId = null;
     hero.cozyBedsBonus = innBuilding.totalBonus;
+    final double houseBonus = lodging.housingRecoveryBonus;
+    hero.housingRecoveryBonus = math.max(hero.housingRecoveryBonus, houseBonus);
 
     final double napSec = computeNapDurationSeconds(
       heroLevel: hero.level,
       innBuilding: innBuilding,
+      housingBonus: hero.housingRecoveryBonus,
     );
     hero.recoveryNapTotal = napSec;
     hero.recoveryNapRemaining = napSec;
@@ -140,13 +171,13 @@ class RescueCartSystem {
     );
     hero.needsHotCocoaFee = false;
     hero.statusText = fee > 0
-        ? 'Recovering with Hot Cocoa (-${fee}g)'
-        : 'Recovering on the house (0g)';
+        ? 'Recovering at ${lodging.name} (-${fee}g)'
+        : 'Recovering at ${lodging.name} (0g)';
 
     events.add(
       SimulationEvent(
         type: SimulationEventType.heroRecovered,
-        position: innBuilding.position.clone(),
+        position: lodging.position.clone(),
         value: fee,
         text: fee > 0 ? 'Cocoa -${fee}g' : 'Fee Waived!',
         entityId: hero.id,

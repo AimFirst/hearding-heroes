@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
+import '../domain/domain.dart';
 import '../state/town_view_model.dart';
 
-/// Fixed top HUD bar displaying Treasury gold, active/resting hero counts,
-/// and simulation speed controls (`Pause`, `1x`, `2x`).
+/// Fixed top HUD bar displaying Town Charter rank, Treasury gold, Boss Shards,
+/// active/resting hero counts, speed controls (`II`, `1x`, `2x`), and quick
+/// Build / Rearrange / Offline catch-up controls.
 class TopHudBar extends StatelessWidget {
   /// Creates the top HUD bar.
   const TopHudBar({super.key});
@@ -13,47 +15,362 @@ class TopHudBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<TownViewModel>(
       builder: (BuildContext context, TownViewModel vm, Widget? child) {
+        final OfflineCatchUpReport? report = vm.pendingOfflineReport;
         return SafeArea(
           bottom: false,
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xEE211B16),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF7D6242), width: 1.5),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 3),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Container(
+                margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xEE211B16),
+                  borderRadius: BorderRadius.circular(14),
+                  border:
+                      Border.all(color: const Color(0xFF7D6242), width: 1.5),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: Row(
-              children: <Widget>[
-                _GoldPill(gold: vm.treasuryGold),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _HeroesPill(
-                    activeCount: vm.activeHeroCount,
-                    restingCount: vm.restingHeroCount,
+                child: Row(
+                  children: <Widget>[
+                    _CharterBadge(
+                      starRank: vm.charterStarRank,
+                      canPromote: vm.canPromoteCharter,
+                      onTap: vm.openCharterSheet,
+                    ),
+                    const SizedBox(width: 5),
+                    _GoldPill(gold: vm.treasuryGold),
+                    const SizedBox(width: 5),
+                    _ShardPill(shards: vm.bossShards),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _HeroesPill(
+                        activeCount: vm.activeHeroCount,
+                        restingCount: vm.restingHeroCount,
+                        popCap: vm.populationCap,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    _SpeedControls(
+                      timeScale: vm.timeScale,
+                      onSelect: vm.setTimeScale,
+                    ),
+                    const SizedBox(width: 4),
+                    _HomeRecenterButton(
+                      onTap: vm.requestCameraRecenter,
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                child: Row(
+                  children: <Widget>[
+                    _ToolbarChip(
+                      label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
+                      active: vm.selectionType == SelectionType.charter,
+                      enabled: true,
+                      highlightReady: vm.canPromoteCharter,
+                      onTap: vm.openCharterSheet,
+                    ),
+                    const SizedBox(width: 6),
+                    _ToolbarChip(
+                      label: 'Build',
+                      active: vm.selectionType == SelectionType.buildCatalog ||
+                          vm.pendingBuildBlueprintId != null,
+                      enabled: true,
+                      onTap: vm.openBuildCatalog,
+                    ),
+                    const SizedBox(width: 6),
+                    _ToolbarChip(
+                      label: vm.canRearrangeLayout
+                          ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
+                          : 'Rearrange (2★)',
+                      active: vm.isRearrangeMode,
+                      enabled: vm.canRearrangeLayout,
+                      onTap: vm.toggleRearrangeMode,
+                    ),
+                    const SizedBox(width: 6),
+                    if (vm.totalPassiveGoldPerMin > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xDD1F2A1E),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF81C784)),
+                        ),
+                        child: Text(
+                          '+${vm.totalPassiveGoldPerMin}g/m',
+                          style: const TextStyle(
+                            color: Color(0xFFA5D6A7),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 6),
+                    if (vm.wellRestedRemainingSec > 0)
+                      Flexible(
+                        child: _WellRestedBadge(
+                          seconds: vm.wellRestedRemainingSec,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (report != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: _OfflineReportBanner(
+                    report: report,
+                    onDismiss: vm.dismissOfflineReport,
                   ),
                 ),
-                const SizedBox(width: 6),
-                _SpeedControls(
-                  timeScale: vm.timeScale,
-                  onSelect: vm.setTimeScale,
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CharterBadge extends StatelessWidget {
+  const _CharterBadge({
+    required this.starRank,
+    required this.canPromote,
+    required this.onTap,
+  });
+
+  final int starRank;
+  final bool canPromote;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          decoration: BoxDecoration(
+            color: canPromote
+                ? const Color(0xFF4F3B12)
+                : const Color(0xFF33271D),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: canPromote
+                  ? const Color(0xFFFFEA70)
+                  : const Color(0xFF9C7B4C),
+              width: canPromote ? 1.6 : 1.0,
+            ),
+          ),
+          child: Text(
+            '$starRank★',
+            style: const TextStyle(
+              color: Color(0xFFFFE082),
+              fontWeight: FontWeight.w900,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShardPill extends StatelessWidget {
+  const _ShardPill({required this.shards});
+
+  final int shards;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2B2133),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFF9575CD)),
+      ),
+      child: Text(
+        '$shards◆',
+        style: const TextStyle(
+          color: Color(0xFFE1BEE7),
+          fontWeight: FontWeight.w800,
+          fontSize: 11.5,
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolbarChip extends StatelessWidget {
+  const _ToolbarChip({
+    required this.label,
+    required this.active,
+    required this.enabled,
+    required this.onTap,
+    this.highlightReady = false,
+  });
+
+  final String label;
+  final bool active;
+  final bool enabled;
+  final bool highlightReady;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: active
+                ? const Color(0xFFD99335)
+                : (highlightReady
+                    ? const Color(0xEE4A3712)
+                    : (enabled
+                        ? const Color(0xDD282019)
+                        : const Color(0xAA211B16))),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active || highlightReady
+                  ? const Color(0xFFFFE082)
+                  : (enabled
+                      ? const Color(0xFF7D6242)
+                      : const Color(0xFF473C32)),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active
+                  ? const Color(0xFF1E1710)
+                  : (enabled
+                      ? const Color(0xFFFFF8E1)
+                      : const Color(0xFF8C7B6B)),
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WellRestedBadge extends StatelessWidget {
+  const _WellRestedBadge({required this.seconds});
+
+  final double seconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final int mins = (seconds / 60.0).floor();
+    final int secs = (seconds % 60.0).floor();
+    final String secStr = secs.toString().padLeft(2, '0');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xEE1B3B2B),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF69F0AE)),
+      ),
+      child: Text(
+        'Well-Rested +25% ($mins:$secStr)',
+        style: const TextStyle(
+          color: Color(0xFFB9F6CA),
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineReportBanner extends StatelessWidget {
+  const _OfflineReportBanner({
+    required this.report,
+    required this.onDismiss,
+  });
+
+  final OfflineCatchUpReport report;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final int mins = (report.cappedSeconds / 60.0).round();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xF0251E18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFFD54F), width: 1.4),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Text(
+                  'Welcome Back, Mayor!',
+                  style: TextStyle(
+                    color: Color(0xFFFFE082),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
-                const SizedBox(width: 6),
-                _HomeRecenterButton(
-                  onTap: vm.requestCameraRecenter,
+                Text(
+                  '${mins}m away • +${report.housingTributeGold}g housing tribute'
+                  '${report.wellRestedActivated ? ' • Well-Rested +25% XP/Gold!' : ''}',
+                  style: const TextStyle(
+                    color: Color(0xFFF5EFE6),
+                    fontSize: 10.5,
+                  ),
                 ),
               ],
             ),
           ),
-        );
-      },
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onDismiss,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF3E3125),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'OK',
+                  style: TextStyle(
+                    color: Color(0xFFFFE082),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -103,20 +420,22 @@ class _HeroesPill extends StatelessWidget {
   const _HeroesPill({
     required this.activeCount,
     required this.restingCount,
+    required this.popCap,
   });
 
   final int activeCount;
   final int restingCount;
+  final int popCap;
 
   @override
   Widget build(BuildContext context) {
     return Text(
-      '$activeCount Active • $restingCount Rest',
+      '$activeCount/$popCap • $restingCount Rest',
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
       style: const TextStyle(
         color: Color(0xFFF5EFE6),
-        fontSize: 11.5,
+        fontSize: 11,
         fontWeight: FontWeight.w700,
       ),
     );

@@ -59,6 +59,10 @@ class HeroAiStateMachine {
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
+    int? activeTownGridSize,
+    int charterStarRank = 1,
+    List<HeroEntity> allHeroes = const <HeroEntity>[],
+    void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     hero.tickTimers(dt);
 
@@ -67,11 +71,23 @@ class HeroAiStateMachine {
       return;
     }
 
+    final int gridSize = activeTownGridSize ?? config.world.townGridSize;
     final BuildingState? inn = buildings['inn_cozy_tavern'];
     final BuildingState? smithy = buildings['weapon_smithy'];
     final BuildingState? apothecary = buildings['apothecary'];
-    final String guildId =
-        hero.role == HeroRole.squire ? 'warriors_hall' : 'mages_tower';
+    final BuildingState? bakery = buildings['cozy_bakery'];
+    final BuildingState? home = hero.homeBuildingId != null
+        ? buildings[hero.homeBuildingId!]
+        : null;
+    if (home != null) {
+      hero.housingRecoveryBonus = home.housingRecoveryBonus;
+    }
+    final String guildId = switch (hero.role) {
+      HeroRole.squire => 'warriors_hall',
+      HeroRole.apprentice => 'mages_tower',
+      HeroRole.scout => 'scouts_lodge',
+      HeroRole.acolyte => 'acolytes_chapel',
+    };
     final BuildingState? guild = buildings[guildId];
 
     if (inn != null) {
@@ -80,12 +96,16 @@ class HeroAiStateMachine {
 
     switch (hero.state) {
       case HeroState.restAtInn:
-        _tickRestAtInn(hero, inn, dt);
+        _tickRestAtLodging(hero, home ?? inn, gridSize, dt);
       case HeroState.shopTown:
         _tickShopTown(
           hero: hero,
+          buildings: buildings,
           apothecary: apothecary,
           smithy: smithy,
+          bakery: bakery,
+          gridSize: gridSize,
+          charterStarRank: charterStarRank,
           dt: dt,
           getTreasury: getTreasury,
           setTreasury: setTreasury,
@@ -97,6 +117,7 @@ class HeroAiStateMachine {
           guild: guild,
           smithy: smithy,
           researchedSkillIds: researchedSkillIds,
+          gridSize: gridSize,
           dt: dt,
           getTreasury: getTreasury,
           setTreasury: setTreasury,
@@ -109,12 +130,16 @@ class HeroAiStateMachine {
           monsters: monsters,
           camps: camps,
           researchedSkillIds: researchedSkillIds,
+          gridSize: gridSize,
+          charterStarRank: charterStarRank,
+          allHeroes: allHeroes,
           dt: dt,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
+          onHeroKnockedOut: onHeroKnockedOut,
         );
       case HeroState.returnTown:
-        _tickReturnTown(hero, inn, dt);
+        _tickReturnTown(hero, home ?? inn, gridSize, dt);
       case HeroState.knockedOut:
         hero.velocity = Vector2.zero();
     }
@@ -122,18 +147,23 @@ class HeroAiStateMachine {
     _maybeEmitPersonalityBark(hero, events);
   }
 
-  void _tickRestAtInn(HeroEntity hero, BuildingState? inn, double dt) {
-    if (inn != null &&
-        hero.insideBuildingId != inn.id &&
-        hero.position.distanceTo(inn.position) > 14.0) {
+  void _tickRestAtLodging(
+    HeroEntity hero,
+    BuildingState? lodging,
+    int gridSize,
+    double dt,
+  ) {
+    if (lodging != null &&
+        hero.insideBuildingId != lodging.id &&
+        hero.position.distanceTo(lodging.position) > 14.0) {
       hero.insideBuildingId = null;
-      _moveWithTownGates(hero, inn.position, dt);
-      hero.statusText = 'Heading to Inn';
+      _moveWithTownGates(hero, lodging.position, gridSize, dt);
+      hero.statusText = 'Heading to ${lodging.name}';
       return;
     }
 
-    if (inn != null) {
-      hero.insideBuildingId = inn.id;
+    if (lodging != null) {
+      hero.insideBuildingId = lodging.id;
     }
     hero.velocity = Vector2.zero();
 
@@ -149,13 +179,16 @@ class HeroAiStateMachine {
       return;
     }
 
-    final double regenFactor = 0.35 * (1.0 + hero.cozyBedsBonus);
+    final double regenFactor =
+        0.35 * (1.0 + hero.cozyBedsBonus + hero.housingRecoveryBonus);
     hero.heal(hero.maxHp * regenFactor * dt);
     hero.currentMp = math.min(
       hero.maxMp.toDouble(),
       hero.currentMp + hero.maxMp * regenFactor * dt,
     );
-    hero.statusText = 'Resting at Inn';
+    hero.statusText = lodging != null && lodging.kind == BuildingKind.residentialLot
+        ? 'Resting at ${lodging.name}'
+        : 'Resting at Inn';
 
     if (hero.buildingVisitRemaining <= 0.0 &&
         hero.currentHp >= hero.maxHp - 0.5 &&
@@ -163,8 +196,8 @@ class HeroAiStateMachine {
       hero.currentHp = hero.maxHp.toDouble();
       hero.currentMp = hero.maxMp.toDouble();
       hero.insideBuildingId = null;
-      if (inn != null) {
-        hero.position = Vector2(inn.position.x, inn.position.y + 44.0);
+      if (lodging != null) {
+        hero.position = Vector2(lodging.position.x, lodging.position.y + 44.0);
       }
       hero.shopSubStep = 0;
       hero.state = HeroState.shopTown;
@@ -174,14 +207,18 @@ class HeroAiStateMachine {
 
   void _tickShopTown({
     required HeroEntity hero,
+    required Map<String, BuildingState> buildings,
     required BuildingState? apothecary,
     required BuildingState? smithy,
+    required BuildingState? bakery,
+    required int gridSize,
+    required int charterStarRank,
     required double dt,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
   }) {
-    final ItemDefinition? potionItem = _findPotionItem();
+    final ItemDefinition? potionItem = _findPotionItem(hero, charterStarRank);
 
     // Sub-step 0: Visit Apothecary if potions are needed & affordable.
     if (hero.shopSubStep == 0) {
@@ -219,7 +256,7 @@ class HeroAiStateMachine {
           apothecary != null &&
           economy.needsPotions(hero, potionItem)) {
         if (hero.position.distanceTo(apothecary.position) > 18.0) {
-          _moveWithTownGates(hero, apothecary.position, dt);
+          _moveWithTownGates(hero, apothecary.position, gridSize, dt);
           hero.statusText = 'Visiting Apothecary';
           return;
         }
@@ -234,49 +271,177 @@ class HeroAiStateMachine {
     }
 
     // Sub-step 1: Visit Smithy for upgraded weapon/armor if affordable.
-    final ItemDefinition? upgrade =
-        economy.findBestAffordableEquipment(hero, config.items);
-    if (smithy != null && hero.insideBuildingId == smithy.id) {
+    if (hero.shopSubStep == 1) {
+      final ItemDefinition? upgrade = economy.findBestAffordableEquipment(
+        hero,
+        config.items,
+        charterStarRank: charterStarRank,
+      );
+      if (smithy != null && hero.insideBuildingId == smithy.id) {
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Fitting gear at Smithy';
+        if (hero.buildingVisitRemaining > 0.0) {
+          return;
+        }
+        if (upgrade != null &&
+            economy.buyAndEquipItem(
+              hero: hero,
+              item: upgrade,
+              smithy: smithy,
+              getTreasury: getTreasury,
+              setTreasury: setTreasury,
+            )) {
+          events.add(
+            SimulationEvent(
+              type: SimulationEventType.townPurchase,
+              position: smithy.position.clone(),
+              value: upgrade.price,
+              text: upgrade.name,
+              entityId: hero.id,
+            ),
+          );
+        }
+        hero.insideBuildingId = null;
+        hero.position = Vector2(smithy.position.x, smithy.position.y + 36.0);
+        hero.shopSubStep = 2;
+      } else if (upgrade != null && smithy != null) {
+        if (hero.position.distanceTo(smithy.position) > 18.0) {
+          _moveWithTownGates(hero, smithy.position, gridSize, dt);
+          hero.statusText = 'Shopping at Smithy';
+          return;
+        }
+        hero.insideBuildingId = smithy.id;
+        hero.buildingVisitRemaining = 2.5;
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Fitting gear at Smithy';
+        return;
+      } else {
+        hero.shopSubStep = 2;
+      }
+    }
+
+    // Sub-step 2: Visit Cozy Bakery for haste pastry & claim/upgrade residential lot.
+    final ItemDefinition? pastry = bakery != null
+        ? economy.findBestAffordablePastry(
+            hero,
+            config.items,
+            charterStarRank: charterStarRank,
+          )
+        : null;
+    if (bakery != null && hero.insideBuildingId == bakery.id) {
       hero.velocity = Vector2.zero();
-      hero.statusText = 'Fitting gear at Smithy';
+      hero.statusText = 'Snack break at Cozy Bakery';
       if (hero.buildingVisitRemaining > 0.0) {
         return;
       }
-      if (upgrade != null &&
-          economy.buyAndEquipItem(
+      if (pastry != null &&
+          economy.buyPastry(
             hero: hero,
-            item: upgrade,
+            pastry: pastry,
+            bakery: bakery,
             smithy: smithy,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
           )) {
         events.add(
           SimulationEvent(
-            type: SimulationEventType.townPurchase,
-            position: smithy.position.clone(),
-            value: upgrade.price,
-            text: upgrade.name,
+            type: SimulationEventType.pastryConsumed,
+            position: bakery.position.clone(),
+            value: pastry.price,
+            text: pastry.name,
             entityId: hero.id,
           ),
         );
       }
       hero.insideBuildingId = null;
-      hero.position = Vector2(smithy.position.x, smithy.position.y + 36.0);
-    } else if (upgrade != null && smithy != null) {
-      if (hero.position.distanceTo(smithy.position) > 18.0) {
-        _moveWithTownGates(hero, smithy.position, dt);
-        hero.statusText = 'Shopping at Smithy';
+      hero.position = Vector2(bakery.position.x, bakery.position.y + 36.0);
+    } else if (pastry != null && bakery != null) {
+      if (hero.position.distanceTo(bakery.position) > 18.0) {
+        _moveWithTownGates(hero, bakery.position, gridSize, dt);
+        hero.statusText = 'Visiting Cozy Bakery';
         return;
       }
-      hero.insideBuildingId = smithy.id;
-      hero.buildingVisitRemaining = 2.5;
+      hero.insideBuildingId = bakery.id;
+      hero.buildingVisitRemaining = 1.6;
       hero.velocity = Vector2.zero();
-      hero.statusText = 'Fitting gear at Smithy';
+      hero.statusText = 'Snack break at Cozy Bakery';
       return;
     }
 
+    _tryClaimOrUpgradeHome(
+      hero: hero,
+      buildings: buildings,
+      smithy: smithy,
+      charterStarRank: charterStarRank,
+      getTreasury: getTreasury,
+      setTreasury: setTreasury,
+      events: events,
+    );
+
     hero.state = HeroState.trainGuild;
     hero.statusText = 'Checking Guild Hall';
+  }
+
+  void _tryClaimOrUpgradeHome({
+    required HeroEntity hero,
+    required Map<String, BuildingState> buildings,
+    required BuildingState? smithy,
+    required int charterStarRank,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+    required List<SimulationEvent> events,
+  }) {
+    if (hero.homeBuildingId == null &&
+        hero.pocketGold >= EconomySystem.cottageBuildCost) {
+      for (final BuildingState b in buildings.values) {
+        if (b.kind == BuildingKind.residentialLot &&
+            b.housingTier == HousingTier.emptyLot) {
+          if (economy.claimResidentialLot(
+            hero: hero,
+            lot: b,
+            smithy: smithy,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          )) {
+            events.add(
+              SimulationEvent(
+                type: SimulationEventType.houseBuilt,
+                position: b.position.clone(),
+                value: EconomySystem.cottageBuildCost,
+                text: b.name,
+                entityId: b.id,
+              ),
+            );
+          }
+          break;
+        }
+      }
+    } else if (hero.homeBuildingId != null &&
+        charterStarRank >= 4 &&
+        hero.level >= 15 &&
+        hero.pocketGold >= EconomySystem.manorUpgradeCost) {
+      final BuildingState? home = buildings[hero.homeBuildingId];
+      if (home != null &&
+          home.housingTier == HousingTier.cottage &&
+          economy.upgradeCottageToManor(
+            hero: hero,
+            lot: home,
+            charterStarRank: charterStarRank,
+            smithy: smithy,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          )) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.houseUpgraded,
+            position: home.position.clone(),
+            value: EconomySystem.manorUpgradeCost,
+            text: home.name,
+            entityId: home.id,
+          ),
+        );
+      }
+    }
   }
 
   void _tickTrainGuild({
@@ -284,6 +449,7 @@ class HeroAiStateMachine {
     required BuildingState? guild,
     required BuildingState? smithy,
     required Set<String> researchedSkillIds,
+    required int gridSize,
     required double dt,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
@@ -323,7 +489,7 @@ class HeroAiStateMachine {
       hero.position = Vector2(guild.position.x, guild.position.y + 36.0);
     } else if (skill != null && guild != null) {
       if (hero.position.distanceTo(guild.position) > 18.0) {
-        _moveWithTownGates(hero, guild.position, dt);
+        _moveWithTownGates(hero, guild.position, gridSize, dt);
         hero.statusText = 'Heading to ${guild.name}';
         return;
       }
@@ -347,10 +513,14 @@ class HeroAiStateMachine {
     required List<MonsterEntity> monsters,
     required List<MonsterCamp> camps,
     required Set<String> researchedSkillIds,
+    required int gridSize,
+    required int charterStarRank,
+    required List<HeroEntity> allHeroes,
     required double dt,
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
+    void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     final List<MonsterEntity> living =
         monsters.where((MonsterEntity m) => m.isAlive).toList(growable: false);
@@ -369,6 +539,8 @@ class HeroAiStateMachine {
           items: config.items,
           skills: config.skills,
           researchedSkillIds: researchedSkillIds,
+          charterStarRank: charterStarRank,
+          hasBakery: buildings.containsKey('cozy_bakery'),
         );
     if (hero.goldEarnedThisTrip >= config.simulation.bagReturnThresholdGold ||
         (canShopNow && nearestDist > 120.0)) {
@@ -380,11 +552,14 @@ class HeroAiStateMachine {
 
     final MonsterEntity? target = _selectHuntTarget(hero, living);
     if (target == null) {
-      // Wait just outside South Gate or at nearest camp while monsters respawn.
-      final Vector2 rallyPoint = camps.isNotEmpty
-          ? camps.first.position
-          : Vector2(config.world.southGate.x, config.world.southGate.y + 72.0);
-      _moveWithTownGates(hero, rallyPoint, dt);
+      // Wait just outside South Gate or at nearest unlocked camp while respawning.
+      final MonsterCamp? activeCamp =
+          camps.where((MonsterCamp c) => c.isUnlocked).firstOrNull;
+      final Vector2 south = config.world.southGateForGrid(gridSize);
+      final Vector2 rallyPoint = activeCamp != null
+          ? activeCamp.position
+          : Vector2(south.x, south.y + 72.0);
+      _moveWithTownGates(hero, rallyPoint, gridSize, dt);
       hero.statusText = 'Patrolling Perimeter Wilds';
       return;
     }
@@ -393,10 +568,12 @@ class HeroAiStateMachine {
     hero.targetCampId = target.campId;
 
     // If hero is still inside town and target is outside, route cleanly via gate.
-    final bool heroInside = config.world.isInsideTown(hero.position);
-    final bool targetInside = config.world.isInsideTown(target.position);
+    final bool heroInside =
+        config.world.isInsideTownForGrid(hero.position, gridSize);
+    final bool targetInside =
+        config.world.isInsideTownForGrid(target.position, gridSize);
     if (heroInside != targetInside) {
-      _moveWithTownGates(hero, target.position, dt);
+      _moveWithTownGates(hero, target.position, gridSize, dt);
       hero.statusText = 'Heading toward ${target.name}';
       return;
     }
@@ -405,6 +582,7 @@ class HeroAiStateMachine {
       hero,
       living,
       dt,
+      allies: allHeroes,
     );
 
     if (action.type == CombatActionType.flee) {
@@ -421,10 +599,11 @@ class HeroAiStateMachine {
         hero.position,
         target.position,
         config.world,
+        gridSize,
       );
       if (corner != null) {
         final Vector2 prev = hero.position.clone();
-        hero.position.moveToward(corner, hero.moveSpeed * dt);
+        hero.position.moveToward(corner, hero.effectiveMoveSpeed * dt);
         if (dt > 1e-6) {
           hero.velocity = (hero.position - prev) * (1.0 / dt);
         }
@@ -436,10 +615,18 @@ class HeroAiStateMachine {
     final double potionBonus = buildings['apothecary']?.totalBonus ?? 0.0;
     final double warriorBonus = buildings['warriors_hall']?.totalBonus ?? 0.0;
     final double mageBonus = buildings['mages_tower']?.totalBonus ?? 0.0;
+    final double scoutBonus = buildings['scouts_lodge']?.totalBonus ?? 0.0;
+    final double acolyteBonus = buildings['acolytes_chapel']?.totalBonus ?? 0.0;
+    final ItemDefinition? bestPotion =
+        _findPotionItem(hero, charterStarRank);
 
     if (action.type == CombatActionType.basicAttack ||
         action.type == CombatActionType.castSkill) {
       hero.statusText = 'Fighting ${target.name}';
+    } else if (action.type == CombatActionType.castAllySkill) {
+      hero.statusText = 'Supporting allies';
+    } else if (action.type == CombatActionType.followAlly) {
+      hero.statusText = 'Regrouping with allies';
     } else if (action.type == CombatActionType.kiteBackward) {
       hero.statusText = 'Kiting ${target.name}';
     } else if (action.type == CombatActionType.moveToTarget) {
@@ -459,23 +646,35 @@ class HeroAiStateMachine {
       potionPotencyBonus: potionBonus,
       warriorSkillBonus: warriorBonus,
       mageSpellBonus: mageBonus,
+      scoutSkillBonus: scoutBonus,
+      acolyteSkillBonus: acolyteBonus,
+      potionBaseHeal: bestPotion?.healAmount ?? 40,
+      allHeroes: allHeroes,
       events: events,
       onMonsterDefeated: onMonsterDefeated,
+      onHeroKnockedOut: onHeroKnockedOut,
     );
   }
 
-  void _tickReturnTown(HeroEntity hero, BuildingState? inn, double dt) {
-    final Vector2 dest = inn?.position ?? config.world.townCenter;
-    hero.statusText = 'Returning to Inn';
+  void _tickReturnTown(
+    HeroEntity hero,
+    BuildingState? lodging,
+    int gridSize,
+    double dt,
+  ) {
+    final Vector2 dest = lodging?.position ?? config.world.townCenter;
+    hero.statusText = lodging != null && lodging.kind == BuildingKind.residentialLot
+        ? 'Returning home'
+        : 'Returning to Inn';
     if (hero.position.distanceTo(dest) <= 14.0) {
       hero.velocity = Vector2.zero();
       hero.state = HeroState.restAtInn;
-      hero.insideBuildingId = inn?.id;
+      hero.insideBuildingId = lodging?.id;
       hero.buildingVisitRemaining = 2.0;
-      hero.statusText = 'Resting at Inn';
+      hero.statusText = 'Resting at ${lodging?.name ?? 'Inn'}';
       return;
     }
-    _moveWithTownGates(hero, dest, dt);
+    _moveWithTownGates(hero, dest, gridSize, dt);
   }
 
   MonsterEntity? _selectHuntTarget(
@@ -531,15 +730,21 @@ class HeroAiStateMachine {
     return bestSuitable ?? bestAny;
   }
 
-  void _moveWithTownGates(HeroEntity hero, Vector2 destination, double dt) {
+  void _moveWithTownGates(
+    HeroEntity hero,
+    Vector2 destination,
+    int gridSize,
+    double dt,
+  ) {
     final WorldConfig w = config.world;
-    final bool heroInside = w.isInsideTown(hero.position);
-    final bool destInside = w.isInsideTown(destination);
+    final bool heroInside = w.isInsideTownForGrid(hero.position, gridSize);
+    final bool destInside = w.isInsideTownForGrid(destination, gridSize);
+    final double speed = hero.effectiveMoveSpeed;
 
     Vector2 waypoint = destination;
     if (heroInside != destInside) {
-      final Vector2 south = w.southGate;
-      final Vector2 east = w.eastGate;
+      final Vector2 south = w.southGateForGrid(gridSize);
+      final Vector2 east = w.eastGateForGrid(gridSize);
       final double southCost =
           hero.position.distanceTo(south) + south.distanceTo(destination);
       final double eastCost =
@@ -556,6 +761,7 @@ class HeroAiStateMachine {
         hero.position,
         destination,
         w,
+        gridSize,
       );
       if (corner != null) {
         waypoint = corner;
@@ -563,7 +769,7 @@ class HeroAiStateMachine {
     }
 
     final Vector2 prev = hero.position.clone();
-    hero.position.moveToward(waypoint, hero.moveSpeed * dt);
+    hero.position.moveToward(waypoint, speed * dt);
     if (dt > 1e-6) {
       hero.velocity = (hero.position - prev) * (1.0 / dt);
     }
@@ -571,37 +777,46 @@ class HeroAiStateMachine {
 
   /// Returns an outside-wall corner waypoint if the straight line from [from]
   /// to [to] crosses the walled town enclosure, or `null` if unobstructed.
-  Vector2? _waypointAroundTownWalls(Vector2 from, Vector2 to, WorldConfig w) {
+  Vector2? _waypointAroundTownWalls(
+    Vector2 from,
+    Vector2 to,
+    WorldConfig w,
+    int gridSize,
+  ) {
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
     if (!_segmentIntersectsRect(
       from,
       to,
-      w.townMinX - 4.0,
-      w.townMinY - 4.0,
-      w.townMaxX + 4.0,
-      w.townMaxY + 4.0,
+      minX - 4.0,
+      minY - 4.0,
+      maxX + 4.0,
+      maxY + 4.0,
     )) {
       return null;
     }
 
     const double pad = 32.0;
-    if (from.y >= w.townMaxY) {
+    if (from.y >= maxY) {
       return to.x < w.townCenter.x
-          ? Vector2(w.townMinX - pad, w.townMaxY + pad)
-          : Vector2(w.townMaxX + pad, w.townMaxY + pad);
+          ? Vector2(minX - pad, maxY + pad)
+          : Vector2(maxX + pad, maxY + pad);
     }
-    if (from.y <= w.townMinY) {
+    if (from.y <= minY) {
       return to.x < w.townCenter.x
-          ? Vector2(w.townMinX - pad, w.townMinY - pad)
-          : Vector2(w.townMaxX + pad, w.townMinY - pad);
+          ? Vector2(minX - pad, minY - pad)
+          : Vector2(maxX + pad, minY - pad);
     }
-    if (from.x >= w.townMaxX) {
+    if (from.x >= maxX) {
       return to.y < w.townCenter.y
-          ? Vector2(w.townMaxX + pad, w.townMinY - pad)
-          : Vector2(w.townMaxX + pad, w.townMaxY + pad);
+          ? Vector2(maxX + pad, minY - pad)
+          : Vector2(maxX + pad, maxY + pad);
     }
     return to.y < w.townCenter.y
-        ? Vector2(w.townMinX - pad, w.townMinY - pad)
-        : Vector2(w.townMinX - pad, w.townMaxY + pad);
+        ? Vector2(minX - pad, minY - pad)
+        : Vector2(minX - pad, maxY + pad);
   }
 
   bool _segmentIntersectsRect(
@@ -647,13 +862,12 @@ class HeroAiStateMachine {
     return tMin <= tMax;
   }
 
-  ItemDefinition? _findPotionItem() {
-    for (final ItemDefinition item in config.items) {
-      if (item.type == ItemType.consumable) {
-        return item;
-      }
-    }
-    return null;
+  ItemDefinition? _findPotionItem(HeroEntity hero, int charterStarRank) {
+    return economy.findBestAffordablePotion(
+      hero,
+      config.items,
+      charterStarRank: charterStarRank,
+    );
   }
 
   void _maybeEmitPersonalityBark(HeroEntity hero, List<SimulationEvent> events) {

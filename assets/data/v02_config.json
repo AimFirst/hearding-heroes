@@ -1,0 +1,942 @@
+{
+  "version": "0.2.0",
+  "simulation": {
+    "startingTreasuryGold": 450,
+    "baseSalesTaxCut": 0.25,
+    "xpCurveBase": 100,
+    "xpCurveExponent": 1.65,
+    "bagReturnThresholdGold": 60,
+    "hotCocoaRecoveryFee": 5,
+    "baseNapSecondsPerLevel": 10.0,
+    "rescueCartSpeedPxPerSec": 195.0,
+    "bountyFlagCost": 25,
+    "bountyBonusReward": 25
+  },
+  "world": {
+    "width": 3200.0,
+    "height": 3200.0,
+    "townCenter": { "x": 1600.0, "y": 1600.0 },
+    "townGridSize": 8,
+    "tileSize": 64.0,
+    "southGate": { "x": 1600.0, "y": 1856.0 },
+    "eastGate": { "x": 1856.0, "y": 1600.0 },
+    "cameraStart": { "x": 1600.0, "y": 1740.0 },
+    "minZoom": 0.35,
+    "maxZoom": 1.8
+  },
+  "charterTiers": [
+    {
+      "starRank": 1,
+      "title": "Frontier Camp",
+      "gridSize": 8,
+      "populationCap": 4,
+      "goldCost": 0,
+      "bossShardCost": 0,
+      "requiredHeroCount": 0,
+      "requiredHeroLevel": 1,
+      "requiredCottages": 0,
+      "unlocksSummary": "8x8 Town, Pop Cap 4, Ring 1 Perimeter Wilds"
+    },
+    {
+      "starRank": 2,
+      "title": "Settled Village",
+      "gridSize": 12,
+      "populationCap": 8,
+      "goldCost": 2500,
+      "bossShardCost": 3,
+      "requiredHeroCount": 3,
+      "requiredHeroLevel": 5,
+      "requiredCottages": 0,
+      "unlocksSummary": "12x12 Town, Pop Cap 8, Cozy Bakery, Hero Cottages, Layout Rearrange & Ring 2"
+    },
+    {
+      "starRank": 3,
+      "title": "Bustling Town",
+      "gridSize": 16,
+      "populationCap": 12,
+      "goldCost": 10000,
+      "bossShardCost": 8,
+      "requiredHeroCount": 6,
+      "requiredHeroLevel": 10,
+      "requiredCottages": 2,
+      "unlocksSummary": "16x16 Town, Pop Cap 12, Steel Gear (Lv.12+), Honey-Glazed Sweetrolls"
+    },
+    {
+      "starRank": 4,
+      "title": "Trade Hub",
+      "gridSize": 20,
+      "populationCap": 16,
+      "goldCost": 30000,
+      "bossShardCost": 15,
+      "requiredHeroCount": 8,
+      "requiredHeroLevel": 15,
+      "requiredCottages": 6,
+      "unlocksSummary": "20x20 Town, Pop Cap 16, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3"
+    },
+    {
+      "starRank": 5,
+      "title": "Royal Charter",
+      "gridSize": 24,
+      "populationCap": 20,
+      "goldCost": 100000,
+      "bossShardCost": 25,
+      "requiredHeroCount": 12,
+      "requiredHeroLevel": 18,
+      "requiredCottages": 10,
+      "unlocksSummary": "24x24 Royal Capital, Pop Cap 20, Masterwork Domain"
+    }
+  ],
+  "buildings": [
+    {
+      "id": "inn_cozy_tavern",
+      "name": "Inn & Cozy Tavern",
+      "footprintTiles": { "width": 3, "height": 3 },
+      "position": { "x": 1440.0, "y": 1440.0 },
+      "basePassiveGoldPerMin": 90,
+      "microUpgrade": {
+        "id": "cozy_beds",
+        "name": "Cozy Beds",
+        "description": "+0.5% HP/MP & knockout recovery speed per level",
+        "baseCost": 40,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "weapon_smithy",
+      "name": "Weapon & Armor Smithy",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 1408.0, "y": 1728.0 },
+      "basePassiveGoldPerMin": 72,
+      "microUpgrade": {
+        "id": "master_anvil",
+        "name": "Master Anvil",
+        "description": "+0.5% shop sales tax cut per level",
+        "baseCost": 50,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "apothecary",
+      "name": "Alchemy Apothecary",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 1728.0, "y": 1408.0 },
+      "basePassiveGoldPerMin": 60,
+      "microUpgrade": {
+        "id": "potent_distilling",
+        "name": "Potent Distilling",
+        "description": "+0.5% potion healing potency per level",
+        "baseCost": 45,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "warriors_hall",
+      "name": "Warrior's Hall",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 1728.0, "y": 1728.0 },
+      "guildClass": "squire",
+      "basePassiveGoldPerMin": 48,
+      "microUpgrade": {
+        "id": "shield_drills",
+        "name": "Shield Drills",
+        "description": "+0.5% warrior skill potency per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "mages_tower",
+      "name": "Mage's Tower",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "position": { "x": 1600.0, "y": 1408.0 },
+      "guildClass": "apprentice",
+      "basePassiveGoldPerMin": 48,
+      "microUpgrade": {
+        "id": "mana_condenser",
+        "name": "Mana Condenser",
+        "description": "+0.5% spell damage per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    }
+  ],
+  "buildableCatalog": [
+    {
+      "id": "scouts_lodge",
+      "name": "Scout's Lodge",
+      "description": "Guild Hall for Scouts. Researches ranged & marksmanship skills.",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "kind": "guild",
+      "guildClass": "scout",
+      "buildCost": 120,
+      "requiredCharterStar": 1,
+      "basePassiveGoldPerMin": 54,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "fletching_bench",
+        "name": "Fletching Bench",
+        "description": "+0.5% Scout crit & skill damage per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "acolytes_chapel",
+      "name": "Acolyte's Chapel",
+      "description": "Guild Hall for Acolytes. Researches healing & blessing tomes.",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "kind": "guild",
+      "guildClass": "acolyte",
+      "buildCost": 120,
+      "requiredCharterStar": 1,
+      "basePassiveGoldPerMin": 54,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "sacred_incense",
+        "name": "Sacred Incense",
+        "description": "+0.5% healing & ward potency per level",
+        "baseCost": 55,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "cozy_bakery",
+      "name": "Cozy Bakery",
+      "description": "Sells warm pastries granting heroes combat & travel haste.",
+      "footprintTiles": { "width": 2, "height": 2 },
+      "kind": "service",
+      "buildCost": 250,
+      "requiredCharterStar": 2,
+      "basePassiveGoldPerMin": 96,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "warm_ovens",
+        "name": "Warm Ovens",
+        "description": "+0.5% pastry haste & duration per level",
+        "baseCost": 65,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "hero_residential_lot",
+      "name": "Hero Residential Lot",
+      "description": "Open 1x1 parcel. Heroes claim it to build a Cottage (+15% recovery & rent).",
+      "footprintTiles": { "width": 1, "height": 1 },
+      "kind": "residentialLot",
+      "buildCost": 150,
+      "requiredCharterStar": 2,
+      "basePassiveGoldPerMin": 72,
+      "isRepeatable": true,
+      "maxCount": 12,
+      "microUpgrade": {
+        "id": "garden_upkeep",
+        "name": "Garden Upkeep",
+        "description": "+0.5% neighborhood charm & rent value per level",
+        "baseCost": 45,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    }
+  ],
+  "classes": {
+    "squire": {
+      "displayName": "Squire",
+      "aiRole": "frontlineVanguard",
+      "baseHp": 120,
+      "baseMp": 30,
+      "baseAtk": 12,
+      "baseDef": 5,
+      "moveSpeedPxPerSec": 85.0,
+      "attackRangePx": 48.0,
+      "attackIntervalSec": 1.2,
+      "potionHpThreshold": 0.40,
+      "fleeHpThreshold": 0.20,
+      "maxPotions": 2
+    },
+    "apprentice": {
+      "displayName": "Apprentice",
+      "aiRole": "backlineStriker",
+      "baseHp": 75,
+      "baseMp": 60,
+      "baseAtk": 15,
+      "baseDef": 2,
+      "moveSpeedPxPerSec": 80.0,
+      "attackRangePx": 192.0,
+      "kiteMinDistancePx": 72.0,
+      "attackIntervalSec": 1.4,
+      "potionHpThreshold": 0.50,
+      "fleeHpThreshold": 0.30,
+      "maxPotions": 2
+    },
+    "scout": {
+      "displayName": "Scout",
+      "aiRole": "backlineStriker",
+      "baseHp": 90,
+      "baseMp": 40,
+      "baseAtk": 14,
+      "baseDef": 3,
+      "moveSpeedPxPerSec": 102.0,
+      "attackRangePx": 176.0,
+      "kiteMinDistancePx": 72.0,
+      "attackIntervalSec": 1.05,
+      "potionHpThreshold": 0.45,
+      "fleeHpThreshold": 0.25,
+      "maxPotions": 2
+    },
+    "acolyte": {
+      "displayName": "Acolyte",
+      "aiRole": "backlineSupport",
+      "baseHp": 85,
+      "baseMp": 75,
+      "baseAtk": 10,
+      "baseDef": 3,
+      "moveSpeedPxPerSec": 84.0,
+      "attackRangePx": 156.0,
+      "kiteMinDistancePx": 64.0,
+      "attackIntervalSec": 1.35,
+      "potionHpThreshold": 0.50,
+      "fleeHpThreshold": 0.30,
+      "maxPotions": 2
+    }
+  },
+  "startingHeroes": [
+    {
+      "id": "hero_1",
+      "name": "Gerald the Bold",
+      "heroClass": "squire",
+      "level": 1,
+      "pocketGold": 45,
+      "trait": "overconfident"
+    },
+    {
+      "id": "hero_2",
+      "name": "Pippa Sparkwhistle",
+      "heroClass": "apprentice",
+      "level": 1,
+      "pocketGold": 45,
+      "trait": "dramaQueen"
+    },
+    {
+      "id": "hero_3",
+      "name": "Rowan Swiftarrow",
+      "heroClass": "scout",
+      "level": 1,
+      "pocketGold": 45,
+      "trait": "pennyPincher"
+    },
+    {
+      "id": "hero_4",
+      "name": "Clara Sunveil",
+      "heroClass": "acolyte",
+      "level": 1,
+      "pocketGold": 45,
+      "trait": "foodie"
+    }
+  ],
+  "items": [
+    {
+      "id": "potion_minor_hp",
+      "name": "Minor Health Vial",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 1,
+      "minCharterStar": 1,
+      "price": 15,
+      "healAmount": 40
+    },
+    {
+      "id": "potion_greater_hp",
+      "name": "Greater Health Vial",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 5,
+      "minCharterStar": 2,
+      "price": 45,
+      "healAmount": 110
+    },
+    {
+      "id": "potion_heroic_elixir",
+      "name": "Heroic Elixir",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 14,
+      "minCharterStar": 4,
+      "price": 140,
+      "healAmount": 280
+    },
+    {
+      "id": "pastry_croissant",
+      "name": "Warm Croissant",
+      "type": "pastry",
+      "buildingId": "cozy_bakery",
+      "classReq": null,
+      "minLevel": 1,
+      "minCharterStar": 2,
+      "price": 25,
+      "hasteBonus": 0.15,
+      "buffDurationSec": 45.0
+    },
+    {
+      "id": "pastry_sweetroll",
+      "name": "Honey-Glazed Sweetroll",
+      "type": "pastry",
+      "buildingId": "cozy_bakery",
+      "classReq": null,
+      "minLevel": 8,
+      "minCharterStar": 3,
+      "price": 60,
+      "hasteBonus": 0.25,
+      "buffDurationSec": 60.0
+    },
+    {
+      "id": "wpn_bronze_sword",
+      "name": "Bronze Sword",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "wpn_oak_staff",
+      "name": "Oak Staff",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "wpn_ash_shortbow",
+      "name": "Ashwood Shortbow",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "scout",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "wpn_sunlit_mace",
+      "name": "Sunlit Mace",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "acolyte",
+      "minLevel": 1,
+      "price": 45,
+      "atkBonus": 4
+    },
+    {
+      "id": "arm_bronze_buckler",
+      "name": "Bronze Buckler",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 25,
+      "defBonus": 2
+    },
+    {
+      "id": "arm_apprentice_robe",
+      "name": "Apprentice Robe",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 15,
+      "defBonus": 1,
+      "mpBonus": 10
+    },
+    {
+      "id": "arm_ranger_jerkin",
+      "name": "Ranger Jerkin",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "scout",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 20,
+      "defBonus": 2
+    },
+    {
+      "id": "arm_acolyte_vestments",
+      "name": "Acolyte Vestments",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "acolyte",
+      "minLevel": 2,
+      "price": 65,
+      "hpBonus": 18,
+      "defBonus": 2,
+      "mpBonus": 12
+    },
+    {
+      "id": "wpn_reinf_blade",
+      "name": "Reinforced Blade",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 9
+    },
+    {
+      "id": "wpn_runed_wand",
+      "name": "Runed Wand",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 9
+    },
+    {
+      "id": "wpn_hunters_recurve",
+      "name": "Hunter's Recurve",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "scout",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 9
+    },
+    {
+      "id": "wpn_radiant_crosier",
+      "name": "Radiant Crosier",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "acolyte",
+      "minLevel": 4,
+      "price": 140,
+      "atkBonus": 8,
+      "mpBonus": 10
+    },
+    {
+      "id": "wpn_iron_greatsword",
+      "name": "Iron Greatsword",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 6,
+      "minCharterStar": 2,
+      "price": 320,
+      "atkBonus": 16
+    },
+    {
+      "id": "wpn_iron_yew_bow",
+      "name": "Ironwood Longbow",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "scout",
+      "minLevel": 6,
+      "minCharterStar": 2,
+      "price": 320,
+      "atkBonus": 16
+    },
+    {
+      "id": "wpn_arcane_rod",
+      "name": "Cobalt Arc-Rod",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "apprentice",
+      "minLevel": 6,
+      "minCharterStar": 2,
+      "price": 320,
+      "atkBonus": 16
+    },
+    {
+      "id": "wpn_silver_scepter",
+      "name": "Silver Benediction",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "acolyte",
+      "minLevel": 6,
+      "minCharterStar": 2,
+      "price": 320,
+      "atkBonus": 14,
+      "mpBonus": 18
+    },
+    {
+      "id": "arm_iron_plate",
+      "name": "Iron Hauberk",
+      "type": "armor",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 6,
+      "minCharterStar": 2,
+      "price": 340,
+      "hpBonus": 70,
+      "defBonus": 6
+    },
+    {
+      "id": "wpn_steel_champion",
+      "name": "Tempered Steel Edge",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 12,
+      "minCharterStar": 3,
+      "price": 780,
+      "atkBonus": 28
+    },
+    {
+      "id": "wpn_steel_gale_bow",
+      "name": "Galewind Composite",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "scout",
+      "minLevel": 12,
+      "minCharterStar": 3,
+      "price": 780,
+      "atkBonus": 28
+    },
+    {
+      "id": "wpn_mithril_sunblade",
+      "name": "Mithril Sovereign Blade",
+      "type": "weapon",
+      "buildingId": "weapon_smithy",
+      "classReq": "squire",
+      "minLevel": 18,
+      "minCharterStar": 4,
+      "price": 1650,
+      "atkBonus": 46
+    }
+  ],
+  "skills": [
+    {
+      "id": "aegis_aura",
+      "name": "Aegis Aura",
+      "buildingId": "warriors_hall",
+      "classReq": "squire",
+      "researchCost": 80,
+      "heroBuyCost": 50,
+      "minLevel": 2,
+      "cooldownSec": 12.0,
+      "durationSec": 5.0,
+      "damageReduction": 0.35
+    },
+    {
+      "id": "fireball",
+      "name": "Fireball",
+      "buildingId": "mages_tower",
+      "classReq": "apprentice",
+      "researchCost": 80,
+      "heroBuyCost": 50,
+      "minLevel": 2,
+      "cooldownSec": 8.0,
+      "durationSec": 0.0,
+      "atkMultiplier": 1.6,
+      "aoeRadiusPx": 48.0
+    },
+    {
+      "id": "frost_nova",
+      "name": "Frost Nova",
+      "buildingId": "mages_tower",
+      "classReq": "apprentice",
+      "researchCost": 160,
+      "heroBuyCost": 90,
+      "minLevel": 4,
+      "cooldownSec": 14.0,
+      "durationSec": 3.0,
+      "atkMultiplier": 1.1,
+      "aoeRadiusPx": 80.0,
+      "slowMultiplier": 0.6
+    },
+    {
+      "id": "piercing_volley",
+      "name": "Piercing Volley",
+      "buildingId": "scouts_lodge",
+      "classReq": "scout",
+      "researchCost": 85,
+      "heroBuyCost": 55,
+      "minLevel": 2,
+      "cooldownSec": 7.5,
+      "durationSec": 0.0,
+      "atkMultiplier": 1.55,
+      "aoeRadiusPx": 52.0
+    },
+    {
+      "id": "evasive_roll",
+      "name": "Evasive Roll",
+      "buildingId": "scouts_lodge",
+      "classReq": "scout",
+      "researchCost": 110,
+      "heroBuyCost": 70,
+      "minLevel": 3,
+      "cooldownSec": 10.0,
+      "durationSec": 2.5,
+      "hasteBonus": 0.30
+    },
+    {
+      "id": "marked_target",
+      "name": "Marked Target",
+      "buildingId": "scouts_lodge",
+      "classReq": "scout",
+      "researchCost": 150,
+      "heroBuyCost": 90,
+      "minLevel": 4,
+      "cooldownSec": 12.0,
+      "durationSec": 6.0,
+      "atkMultiplier": 1.15,
+      "damageAmp": 0.25
+    },
+    {
+      "id": "sunbeam_heal",
+      "name": "Sunbeam Heal",
+      "buildingId": "acolytes_chapel",
+      "classReq": "acolyte",
+      "researchCost": 75,
+      "heroBuyCost": 45,
+      "minLevel": 1,
+      "cooldownSec": 6.0,
+      "durationSec": 0.0,
+      "healAmount": 55,
+      "targetsAlly": true
+    },
+    {
+      "id": "blessing_of_haste",
+      "name": "Blessing of Haste",
+      "buildingId": "acolytes_chapel",
+      "classReq": "acolyte",
+      "researchCost": 115,
+      "heroBuyCost": 70,
+      "minLevel": 2,
+      "cooldownSec": 11.0,
+      "durationSec": 6.0,
+      "hasteBonus": 0.25,
+      "targetsAlly": true
+    },
+    {
+      "id": "sanctuary_ward",
+      "name": "Sanctuary Ward",
+      "buildingId": "acolytes_chapel",
+      "classReq": "acolyte",
+      "researchCost": 155,
+      "heroBuyCost": 95,
+      "minLevel": 4,
+      "cooldownSec": 14.0,
+      "durationSec": 5.0,
+      "damageReduction": 0.30,
+      "targetsAlly": true
+    }
+  ],
+  "monsters": {
+    "forest_slime": {
+      "name": "Forest Slime",
+      "level": 1,
+      "maxHp": 45,
+      "atk": 6,
+      "def": 1,
+      "moveSpeedPxPerSec": 40.0,
+      "attackIntervalSec": 1.2,
+      "xpReward": 18,
+      "goldDrop": 10
+    },
+    "thorn_goblin": {
+      "name": "Thorn Goblin",
+      "level": 3,
+      "maxHp": 65,
+      "atk": 10,
+      "def": 2,
+      "moveSpeedPxPerSec": 55.0,
+      "attackIntervalSec": 1.5,
+      "xpReward": 32,
+      "goldDrop": 18
+    },
+    "timber_wolf": {
+      "name": "Wild Timber Wolf",
+      "level": 5,
+      "maxHp": 110,
+      "atk": 16,
+      "def": 4,
+      "moveSpeedPxPerSec": 75.0,
+      "attackIntervalSec": 1.0,
+      "xpReward": 55,
+      "goldDrop": 28
+    },
+    "moss_golem": {
+      "name": "Moss Golem",
+      "level": 8,
+      "maxHp": 260,
+      "atk": 24,
+      "def": 12,
+      "moveSpeedPxPerSec": 38.0,
+      "attackIntervalSec": 1.7,
+      "xpReward": 110,
+      "goldDrop": 52,
+      "ring": 2,
+      "visualScale": 1.15,
+      "signatureSkillId": "ground_slam",
+      "signatureCooldownSec": 8.5,
+      "bossShardDropChance": 0.08
+    },
+    "mire_lurker_shaman": {
+      "name": "Mire Lurker Shaman",
+      "level": 10,
+      "maxHp": 190,
+      "atk": 28,
+      "def": 6,
+      "moveSpeedPxPerSec": 54.0,
+      "attackIntervalSec": 1.5,
+      "xpReward": 135,
+      "goldDrop": 65,
+      "ring": 2,
+      "signatureSkillId": "murky_mend",
+      "signatureCooldownSec": 7.5,
+      "bossShardDropChance": 0.10
+    },
+    "deep_swamp_hydra": {
+      "name": "Deep Swamp Hydra",
+      "level": 14,
+      "maxHp": 680,
+      "atk": 42,
+      "def": 15,
+      "moveSpeedPxPerSec": 50.0,
+      "attackIntervalSec": 1.4,
+      "xpReward": 290,
+      "goldDrop": 140,
+      "ring": 2,
+      "visualScale": 1.35,
+      "isElite": true,
+      "signatureSkillId": "triple_snap",
+      "signatureCooldownSec": 7.0,
+      "bossShardDropChance": 0.45,
+      "bossShardDropCount": 1
+    },
+    "briar_dreadknight": {
+      "name": "Briar Dreadknight",
+      "level": 18,
+      "maxHp": 950,
+      "atk": 58,
+      "def": 26,
+      "moveSpeedPxPerSec": 62.0,
+      "attackIntervalSec": 1.3,
+      "xpReward": 420,
+      "goldDrop": 210,
+      "ring": 3,
+      "visualScale": 1.2,
+      "signatureSkillId": "thorny_bulwark",
+      "signatureCooldownSec": 9.0,
+      "bossShardDropChance": 0.25
+    },
+    "glacial_wyrm": {
+      "name": "Glacial Wyrm",
+      "level": 22,
+      "maxHp": 1850,
+      "atk": 82,
+      "def": 30,
+      "moveSpeedPxPerSec": 66.0,
+      "attackIntervalSec": 1.5,
+      "xpReward": 780,
+      "goldDrop": 380,
+      "ring": 3,
+      "visualScale": 1.4,
+      "isElite": true,
+      "signatureSkillId": "frostfire_breath",
+      "signatureCooldownSec": 8.0,
+      "bossShardDropChance": 1.0,
+      "bossShardDropCount": 2
+    }
+  },
+  "monsterCamps": [
+    {
+      "id": "camp_slimes_1",
+      "monsterId": "forest_slime",
+      "position": { "x": 1450.0, "y": 2060.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 8.0,
+      "ring": 1,
+      "requiredCharterStar": 1
+    },
+    {
+      "id": "camp_goblins_1",
+      "monsterId": "thorn_goblin",
+      "position": { "x": 1760.0, "y": 2060.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 12.0,
+      "ring": 1,
+      "requiredCharterStar": 1
+    },
+    {
+      "id": "camp_wolves_nw",
+      "monsterId": "timber_wolf",
+      "position": { "x": 1140.0, "y": 1140.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0,
+      "ring": 1,
+      "requiredCharterStar": 1
+    },
+    {
+      "id": "camp_wolves_se",
+      "monsterId": "timber_wolf",
+      "position": { "x": 2100.0, "y": 2100.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0,
+      "ring": 1,
+      "requiredCharterStar": 1
+    },
+    {
+      "id": "camp_golems_e",
+      "monsterId": "moss_golem",
+      "position": { "x": 2460.0, "y": 1600.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 22.0,
+      "ring": 2,
+      "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_shaman_sw",
+      "monsterId": "mire_lurker_shaman",
+      "position": { "x": 880.0, "y": 2320.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 22.0,
+      "ring": 2,
+      "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_hydra_s",
+      "monsterId": "deep_swamp_hydra",
+      "position": { "x": 1600.0, "y": 2560.0 },
+      "spawnCount": 1,
+      "respawnDelaySec": 32.0,
+      "ring": 2,
+      "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_dreadknight_n",
+      "monsterId": "briar_dreadknight",
+      "position": { "x": 1600.0, "y": 520.0 },
+      "spawnCount": 2,
+      "respawnDelaySec": 30.0,
+      "ring": 3,
+      "requiredCharterStar": 4
+    },
+    {
+      "id": "camp_wyrm_ne",
+      "monsterId": "glacial_wyrm",
+      "position": { "x": 2680.0, "y": 560.0 },
+      "spawnCount": 1,
+      "respawnDelaySec": 45.0,
+      "ring": 3,
+      "requiredCharterStar": 4
+    }
+  ]
+}

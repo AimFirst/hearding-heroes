@@ -180,4 +180,91 @@ void main() {
     expect(find.text('Expired'), findsOneWidget);
     expect(tester.getTopLeft(effectsLabel).dy, equals(effectsY));
   });
+
+  testWidgets('Charter drawer promotes 1-Star -> 2-Star and Build Catalog builds Scout Lodge',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV02();
+    final TownViewModel vm = TownViewModel(engine);
+
+    for (int i = 0; i < 3; i++) {
+      engine.heroes[i].level = 5;
+    }
+    engine.treasuryGold = 3500;
+    engine.bossShards = 3;
+    vm.openCharterSheet();
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 420,
+              child: ContextualDrawer(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('1-Star: Frontier Camp'), findsOneWidget);
+    await tester.tap(find.text('Promote to 2★ Charter'));
+    await tester.pump();
+
+    expect(vm.charterStarRank, equals(2));
+    expect(find.text('2-Star: Settled Village'), findsOneWidget);
+
+    vm.openBuildCatalog();
+    await tester.pump();
+    expect(find.text('Town Construction Catalog'), findsOneWidget);
+    expect(find.text("Scout's Lodge (2x2)"), findsOneWidget);
+
+    await tester.tap(find.text('Auto').first);
+    await tester.pump();
+    expect(engine.buildings.containsKey('scouts_lodge'), isTrue);
+  });
+
+  testWidgets('TopHudBar Charter button opens Town Charter requirements sheet',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV02();
+    final TownViewModel vm = TownViewModel(engine);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const SizedBox(
+              width: 420,
+              height: 740,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  TopHudBar(),
+                  ContextualDrawer(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Charter'), findsOneWidget);
+    await tester.tap(find.text('Charter'));
+    await tester.pumpAndSettle();
+
+    expect(vm.selectionType, equals(SelectionType.charter));
+    expect(find.text('1-Star: Frontier Camp'), findsOneWidget);
+    expect(
+      find.textContaining('Next Promotion: 2-Star Settled Village'),
+      findsOneWidget,
+    );
+  });
 }

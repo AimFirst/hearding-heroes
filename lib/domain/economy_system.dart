@@ -50,22 +50,50 @@ class EconomySystem {
     return bought;
   }
 
-  /// Finds the strongest affordable weapon or armor upgrade for [hero].
+  /// Finds the strongest unlocked potion available for [hero] at [charterStarRank].
+  ItemDefinition? findBestAffordablePotion(
+    HeroEntity hero,
+    List<ItemDefinition> catalog, {
+    int charterStarRank = 1,
+  }) {
+    ItemDefinition? best;
+    for (final ItemDefinition item in catalog) {
+      if (item.type != ItemType.consumable) {
+        continue;
+      }
+      if (item.minCharterStar > charterStarRank || hero.level < item.minLevel) {
+        continue;
+      }
+      if (hero.pocketGold < item.price) {
+        continue;
+      }
+      if (best == null || item.healAmount > best.healAmount) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Finds the strongest affordable equipment upgrade for [hero] unlocked by
+  /// [charterStarRank].
   ItemDefinition? findBestAffordableEquipment(
     HeroEntity hero,
-    List<ItemDefinition> catalog,
-  ) {
+    List<ItemDefinition> catalog, {
+    int charterStarRank = 1,
+  }) {
     ItemDefinition? bestChoice;
     int bestGain = 0;
 
     for (final ItemDefinition item in catalog) {
-      if (item.type == ItemType.consumable) {
+      if (item.type == ItemType.consumable || item.type == ItemType.pastry) {
         continue;
       }
       if (item.classReq != null && item.classReq != hero.role) {
         continue;
       }
-      if (hero.level < item.minLevel || hero.pocketGold < item.price) {
+      if (item.minCharterStar > charterStarRank ||
+          hero.level < item.minLevel ||
+          hero.pocketGold < item.price) {
         continue;
       }
       final int currentScore = item.type == ItemType.weapon
@@ -78,6 +106,115 @@ class EconomySystem {
       }
     }
     return bestChoice;
+  }
+
+  /// Finds the strongest affordable Cozy Bakery pastry for [hero].
+  ItemDefinition? findBestAffordablePastry(
+    HeroEntity hero,
+    List<ItemDefinition> catalog, {
+    int charterStarRank = 1,
+  }) {
+    if (hero.hasPastryBuff) {
+      return null;
+    }
+    ItemDefinition? best;
+    for (final ItemDefinition item in catalog) {
+      if (item.type != ItemType.pastry) {
+        continue;
+      }
+      if (item.minCharterStar > charterStarRank || hero.level < item.minLevel) {
+        continue;
+      }
+      if (hero.pocketGold < item.price) {
+        continue;
+      }
+      if (best == null || item.hasteBonus > best.hasteBonus) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Purchases and consumes [pastry] at the Cozy Bakery, applying Warm Ovens
+  /// haste & duration bonuses and depositing sales tax into Treasury.
+  bool buyPastry({
+    required HeroEntity hero,
+    required ItemDefinition pastry,
+    required BuildingState? bakery,
+    required BuildingState? smithy,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+  }) {
+    if (pastry.type != ItemType.pastry || hero.pocketGold < pastry.price) {
+      return false;
+    }
+    final double ovenBonus = bakery?.totalBonus ?? 0.0;
+    hero.pocketGold -= pastry.price;
+    hero.pastryHasteBonus = pastry.hasteBonus * (1.0 + ovenBonus);
+    hero.pastryBuffRemaining = pastry.buffDurationSec * (1.0 + ovenBonus);
+    final int tax = computeSalesTax(pastry.price, smithy);
+    setTreasury(getTreasury() + tax);
+    return true;
+  }
+
+  /// Hero residential cottage construction cost in pocket gold.
+  static const int cottageBuildCost = 200;
+
+  /// Two-Story Manor upgrade cost in pocket gold at 4-Star Lv.15+.
+  static const int manorUpgradeCost = 600;
+
+  /// Claims an empty [lot] for [hero] to build a personal Cottage (`+15%`
+  /// recovery speed and periodic rent tribute). Returns `true` on success.
+  bool claimResidentialLot({
+    required HeroEntity hero,
+    required BuildingState lot,
+    required BuildingState? smithy,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+  }) {
+    if (lot.kind != BuildingKind.residentialLot ||
+        lot.housingTier != HousingTier.emptyLot ||
+        hero.homeBuildingId != null ||
+        hero.pocketGold < cottageBuildCost) {
+      return false;
+    }
+    hero.pocketGold -= cottageBuildCost;
+    hero.homeBuildingId = lot.id;
+    hero.housingRecoveryBonus = 0.15;
+    lot.housingTier = HousingTier.cottage;
+    lot.ownerHeroId = hero.id;
+    lot.name = "${hero.name.split(' ').first}'s Cottage";
+    lot.rentTimerSec = 60.0;
+    final int tax = computeSalesTax(cottageBuildCost, smithy);
+    setTreasury(getTreasury() + tax);
+    return true;
+  }
+
+  /// Upgrades an owned Cottage to a `Two-Story Manor` (`+30%` recovery speed
+  /// & 2x rent) when [charterStarRank] >= 4 and owner is Level 15+.
+  bool upgradeCottageToManor({
+    required HeroEntity hero,
+    required BuildingState lot,
+    required int charterStarRank,
+    required BuildingState? smithy,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+  }) {
+    if (charterStarRank < 4 ||
+        hero.level < 15 ||
+        lot.kind != BuildingKind.residentialLot ||
+        lot.housingTier != HousingTier.cottage ||
+        lot.ownerHeroId != hero.id ||
+        hero.pocketGold < manorUpgradeCost) {
+      return false;
+    }
+    hero.pocketGold -= manorUpgradeCost;
+    hero.housingRecoveryBonus = 0.30;
+    lot.housingTier = HousingTier.manor;
+    lot.name = "${hero.name.split(' ').first}'s Manor";
+    final int tax = computeSalesTax(manorUpgradeCost, smithy);
+    setTreasury(getTreasury() + tax);
+    return true;
   }
 
   /// Purchases and equips [item] for [hero], depositing sales tax into Treasury.
@@ -169,13 +306,32 @@ class EconomySystem {
     required List<ItemDefinition> items,
     required List<SkillDefinition> skills,
     required Set<String> researchedSkillIds,
+    int charterStarRank = 1,
+    bool hasBakery = false,
   }) {
-    for (final ItemDefinition item in items) {
-      if (item.type == ItemType.consumable && needsPotions(hero, item)) {
-        return true;
-      }
+    final ItemDefinition? potion = findBestAffordablePotion(
+      hero,
+      items,
+      charterStarRank: charterStarRank,
+    );
+    if (potion != null && needsPotions(hero, potion)) {
+      return true;
     }
-    if (findBestAffordableEquipment(hero, items) != null) {
+    if (findBestAffordableEquipment(
+          hero,
+          items,
+          charterStarRank: charterStarRank,
+        ) !=
+        null) {
+      return true;
+    }
+    if (hasBakery &&
+        findBestAffordablePastry(
+              hero,
+              items,
+              charterStarRank: charterStarRank,
+            ) !=
+            null) {
       return true;
     }
     if (findBestAffordableSkill(hero, skills, researchedSkillIds) != null) {

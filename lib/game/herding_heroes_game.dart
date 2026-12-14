@@ -64,9 +64,30 @@ class HerdingHeroesGame extends FlameGame
   @override
   void onTapUp(TapUpEvent event) {
     super.onTapUp(event);
-    if (!event.handled) {
-      viewModel.clearSelection();
+    if (event.handled) {
+      return;
     }
+
+    final bool placing = viewModel.pendingBuildBlueprintId != null;
+    final bool moving =
+        viewModel.isRearrangeMode && viewModel.movingBuildingId != null;
+    if (placing || moving) {
+      final Vector2 worldPos = camera.globalToLocal(event.localPosition);
+      final dom.WorldConfig w = engine.config.world;
+      final int gridSize = engine.activeTownGridSize;
+      final double minX = w.minXForGrid(gridSize);
+      final double minY = w.minYForGrid(gridSize);
+      final int gx = ((worldPos.x - minX) / w.tileSize).floor();
+      final int gy = ((worldPos.y - minY) / w.tileSize).floor();
+      if (placing) {
+        viewModel.constructPendingAtTile(gx, gy);
+      } else {
+        viewModel.moveSelectedBuildingToTile(gx, gy);
+      }
+      return;
+    }
+
+    viewModel.clearSelection();
   }
 
   @override

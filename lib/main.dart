@@ -40,13 +40,13 @@ Future<void> main() async {
 Future<GameConfig> _loadConfig() async {
   try {
     final String raw =
-        await rootBundle.loadString('assets/data/v01_config.json');
+        await rootBundle.loadString('assets/data/v02_config.json');
     return GameConfig.fromJsonString(raw);
   } catch (error) {
     if (kDebugMode) {
-      debugPrint('Failed to load v01_config.json, using defaultV01: $error');
+      debugPrint('Failed to load v02_config.json, using defaultV02: $error');
     }
-    return GameConfig.defaultV01();
+    return GameConfig.defaultV02();
   }
 }
 

@@ -5,10 +5,38 @@ import 'config.dart';
 import 'economy_system.dart';
 import 'hero_ai_state_machine.dart';
 import 'models.dart';
+import 'offline_catchup_system.dart';
 import 'rescue_cart_system.dart';
 
+/// Diagnostic status of requirements for the next Town Charter promotion.
+class CharterProgressStatus {
+  /// Creates a Charter promotion readiness summary.
+  const CharterProgressStatus({
+    required this.nextTier,
+    required this.goldReady,
+    required this.shardsReady,
+    required this.heroesReady,
+    required this.cottagesReady,
+    required this.qualifyingHeroCount,
+    required this.builtCottageCount,
+  });
+
+  final CharterTierConfig nextTier;
+  final bool goldReady;
+  final bool shardsReady;
+  final bool heroesReady;
+  final bool cottagesReady;
+  final int qualifyingHeroCount;
+  final int builtCottageCount;
+
+  /// Whether every prerequisite for promoting to [nextTier] is satisfied.
+  bool get canPromote =>
+      goldReady && shardsReady && heroesReady && cottagesReady;
+}
+
 /// Pure-Dart deterministic simulation engine orchestrating town economy,
-/// autonomous hero FSMs, Ring 1 monster camps, combat, and the Rescue Cart.
+/// Town Charter progression, housing, autonomous hero FSMs, Perimeter Wilds
+/// rings, combat, offline catch-up, and the Rescue Cart.
 class SimulationEngine {
   /// Constructs a simulation engine from a validated [config].
   SimulationEngine._({
@@ -16,8 +44,10 @@ class SimulationEngine {
     required math.Random random,
   })  : _random = random,
         treasuryGold = config.simulation.startingTreasuryGold,
+        activeTownGridSize = config.world.townGridSize,
         economy = EconomySystem(config.simulation),
-        combat = CombatSystem(random: random) {
+        combat = CombatSystem(random: random),
+        offlineCatchUp = const OfflineCatchUpSystem() {
     rescueCartSystem = RescueCartSystem(
       rules: config.simulation,
       economy: economy,
@@ -29,8 +59,12 @@ class SimulationEngine {
       random: random,
     );
 
-    for (final BuildingConfig b in config.buildings) {
-      buildings[b.id] = b.toState();
+    for (int i = 0; i < config.buildings.length; i++) {
+      final BuildingConfig b = config.buildings[i];
+      final BuildingState state = b.toState();
+      // Stagger initial payouts so floating +Xg indicators cascade organically.
+      state.passiveIncomeTimerSec = 4.0 + (i % 5) * 1.5;
+      buildings[b.id] = state;
     }
     final BuildingState? inn = buildings['inn_cozy_tavern'];
     final Vector2 innPos = inn?.position ?? config.world.townCenter;
@@ -78,15 +112,21 @@ class SimulationEngine {
     }
 
     for (final MonsterCampConfig c in config.monsterCamps) {
+      final bool unlocked = c.requiredCharterStar <= charterStarRank;
       final MonsterCamp camp = MonsterCamp(
         id: c.id,
         monsterId: c.monsterId,
         position: c.position,
         spawnCount: c.spawnCount,
         respawnDelaySec: c.respawnDelaySec,
+        ring: c.ring,
+        requiredCharterStar: c.requiredCharterStar,
+        isUnlocked: unlocked,
       );
       camps.add(camp);
-      _spawnCampWave(camp);
+      if (unlocked) {
+        _spawnCampWave(camp);
+      }
     }
   }
 
@@ -109,6 +149,14 @@ class SimulationEngine {
     );
   }
 
+  /// Creates a simulation engine with built-in default v0.2 tuning.
+  factory SimulationEngine.createDefaultV02({int seed = 42}) {
+    return SimulationEngine.fromConfig(
+      GameConfig.defaultV02(),
+      seed: seed,
+    );
+  }
+
   /// Immutable configuration driving this simulation.
   final GameConfig config;
 
@@ -120,6 +168,9 @@ class SimulationEngine {
   /// Combat system.
   late final CombatSystem combat;
 
+  /// Offline catch-up helper.
+  final OfflineCatchUpSystem offlineCatchUp;
+
   /// Rescue Cart system.
   late final RescueCartSystem rescueCartSystem;
 
@@ -129,19 +180,38 @@ class SimulationEngine {
   /// Player's Town Treasury gold (`>= 0`).
   int treasuryGold;
 
+  /// Player's Boss Shards earned from Ring 2/3 elites & future dungeons.
+  int bossShards = 0;
+
+  /// Current Town Charter star rank (`1..5`).
+  int charterStarRank = 1;
+
+  /// Active square town enclosure grid size (`8`, `12`, `16`, `20`, or `24`).
+  int activeTownGridSize;
+
+  /// Incremented whenever the town wall or building layout changes so renderers
+  /// re-bake static terrain/wall pictures cleanly.
+  int layoutVersion = 0;
+
+  /// Remaining duration in seconds of the `+25%` XP/Gold `Well-Rested` aura.
+  double wellRestedRemainingSec = 0.0;
+
+  /// Latest offline catch-up summary awaiting UI acknowledgment, if any.
+  OfflineCatchUpReport? lastOfflineReport;
+
   /// Current simulation speed multiplier (`0.0` paused, `1.0`, or `2.0`).
   double timeScale = 1.0;
 
   /// Elapsed simulated seconds.
   double elapsedSeconds = 0.0;
 
-  /// Pre-placed town buildings keyed by building ID.
+  /// Pre-placed and player-constructed town buildings keyed by building ID.
   final Map<String, BuildingState> buildings = <String, BuildingState>{};
 
   /// Active hero roster.
   final List<HeroEntity> heroes = <HeroEntity>[];
 
-  /// Active Ring 1 monster camps.
+  /// Active Perimeter Wilds monster camps.
   final List<MonsterCamp> camps = <MonsterCamp>[];
 
   /// Active monsters currently alive on the field.
@@ -155,6 +225,50 @@ class SimulationEngine {
 
   final List<SimulationEvent> _pendingEvents = <SimulationEvent>[];
   int _nextMonsterSeq = 1;
+  int _nextBuildingSeq = 1;
+  int _nextHeroSeq = 100;
+  double _recruitTimerSec = 18.0;
+
+  /// Current Town Charter tier definition.
+  CharterTierConfig get currentCharter {
+    for (final CharterTierConfig tier in config.charterTiers) {
+      if (tier.starRank == charterStarRank) {
+        return tier;
+      }
+    }
+    return config.charterTiers.first;
+  }
+
+  /// Next Town Charter tier definition, or `null` at 5-Star Royal Charter.
+  CharterTierConfig? get nextCharter {
+    for (final CharterTierConfig tier in config.charterTiers) {
+      if (tier.starRank == charterStarRank + 1) {
+        return tier;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the active Well-Rested return bonus (`+25%` XP/Gold) is active.
+  bool get isWellRested => wellRestedRemainingSec > 0.0;
+
+  /// Number of built Hero Cottages and Two-Story Manors currently in town.
+  int get builtHousingCount => buildings.values
+      .where(
+        (BuildingState b) =>
+            b.kind == BuildingKind.residentialLot &&
+            b.housingTier != HousingTier.emptyLot,
+      )
+      .length;
+
+  /// Combined passive Treasury gold per minute across all town buildings.
+  int get totalPassiveGoldPerMin {
+    double sum = 0.0;
+    for (final BuildingState b in buildings.values) {
+      sum += b.effectivePassiveGoldPerMin;
+    }
+    return sum.round();
+  }
 
   /// Advances the simulation using [rawDt] scaled by [timeScale].
   /// Sub-steps large frames so movement & combat stay deterministic.
@@ -177,6 +291,9 @@ class SimulationEngine {
       return;
     }
     elapsedSeconds += dt;
+    if (wellRestedRemainingSec > 0.0) {
+      wellRestedRemainingSec = math.max(0.0, wellRestedRemainingSec - dt);
+    }
 
     // 1. Advance all heroes' daily FSMs and combat actions.
     for (final HeroEntity hero in heroes) {
@@ -191,6 +308,10 @@ class SimulationEngine {
         setTreasury: (int val) => treasuryGold = math.max(0, val),
         events: _pendingEvents,
         onMonsterDefeated: _handleMonsterDefeated,
+        activeTownGridSize: activeTownGridSize,
+        charterStarRank: charterStarRank,
+        allHeroes: heroes,
+        onHeroKnockedOut: _handleHeroKnockedOut,
       );
     }
 
@@ -203,7 +324,7 @@ class SimulationEngine {
       onHeroKnockedOut: _handleHeroKnockedOut,
     );
 
-    // 3. Remove slain monsters & tick camp respawns.
+    // 3. Remove slain monsters & tick unlocked camp respawns.
     monsters.removeWhere((MonsterEntity m) => !m.isAlive);
     _tickMonsterCamps(dt);
 
@@ -214,6 +335,7 @@ class SimulationEngine {
         cart: rescueCart,
         heroes: heroes,
         innBuilding: inn,
+        buildings: buildings,
         dt: dt,
         getTreasury: () => treasuryGold,
         setTreasury: (int val) => treasuryGold = math.max(0, val),
@@ -221,13 +343,351 @@ class SimulationEngine {
       );
     }
 
-    // 5. Prevent outdoor heroes and monsters from stacking on top of each other.
+    // 5. Collect building passive gold income & recruit heroes up to pop cap.
+    _tickBuildingPassiveIncome(dt);
+    _tickHeroRecruitment(dt);
+
+    // 6. Prevent outdoor heroes and monsters from stacking on top of each other.
     _resolveEntitySeparation(dt);
   }
 
   /// Sets simulation speed (`0.0`, `1.0`, or `2.0`).
   void setTimeScale(double scale) {
     timeScale = scale.clamp(0.0, 4.0);
+  }
+
+  /// Evaluates all prerequisites for promoting to the next Town Charter rank.
+  CharterProgressStatus? evaluateNextCharter() {
+    final CharterTierConfig? next = nextCharter;
+    if (next == null) {
+      return null;
+    }
+    final int qualifying = heroes
+        .where((HeroEntity h) => h.level >= next.requiredHeroLevel)
+        .length;
+    final int cottages = builtHousingCount;
+    return CharterProgressStatus(
+      nextTier: next,
+      goldReady: treasuryGold >= next.goldCost,
+      shardsReady: bossShards >= next.bossShardCost,
+      heroesReady: qualifying >= next.requiredHeroCount,
+      cottagesReady: cottages >= next.requiredCottages,
+      qualifyingHeroCount: qualifying,
+      builtCottageCount: cottages,
+    );
+  }
+
+  /// Returns `true` when every cost and milestone prerequisite for the next
+  /// Town Charter promotion is satisfied.
+  bool canPromoteCharter() {
+    return evaluateNextCharter()?.canPromote ?? false;
+  }
+
+  /// Manually promotes the Town Charter to the next star rank, expanding town
+  /// walls, unlocking Perimeter Wilds rings, and updating camp clearances.
+  bool promoteCharter() {
+    final CharterProgressStatus? status = evaluateNextCharter();
+    if (status == null || !status.canPromote) {
+      return false;
+    }
+    final CharterTierConfig next = status.nextTier;
+    treasuryGold -= next.goldCost;
+    bossShards -= next.bossShardCost;
+    charterStarRank = next.starRank;
+    activeTownGridSize = next.gridSize;
+    layoutVersion += 1;
+
+    _ensureCampsOutsideWalls();
+    for (final MonsterCamp camp in camps) {
+      if (!camp.isUnlocked && camp.requiredCharterStar <= charterStarRank) {
+        camp.isUnlocked = true;
+        _spawnCampWave(camp);
+      }
+    }
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.charterPromoted,
+        position: config.world.townCenter.clone(),
+        value: charterStarRank,
+        text: '$charterStarRank★ ${next.title}!',
+      ),
+    );
+    return true;
+  }
+
+  /// Converts a building's center coordinate into top-left grid coordinates
+  /// `(gridX, gridY)` relative to the current active town bounds.
+  (int, int) gridOriginFor(BuildingState building) {
+    final WorldConfig w = config.world;
+    final double minX = w.minXForGrid(activeTownGridSize);
+    final double minY = w.minYForGrid(activeTownGridSize);
+    final double left =
+        building.position.x - (building.footprintWidthTiles * w.tileSize) / 2.0;
+    final double top =
+        building.position.y - (building.footprintHeightTiles * w.tileSize) / 2.0;
+    return (
+      ((left - minX) / w.tileSize).round(),
+      ((top - minY) / w.tileSize).round(),
+    );
+  }
+
+  /// Checks whether a [widthTiles] x [heightTiles] building fits inside the
+  /// active walled enclosure at `(gridX, gridY)` without overlapping existing
+  /// structures or the central Plaza Well.
+  bool canPlaceFootprint({
+    required int gridX,
+    required int gridY,
+    required int widthTiles,
+    required int heightTiles,
+    String? ignoreBuildingId,
+  }) {
+    if (gridX < 0 ||
+        gridY < 0 ||
+        gridX + widthTiles > activeTownGridSize ||
+        gridY + heightTiles > activeTownGridSize) {
+      return false;
+    }
+    final WorldConfig w = config.world;
+    final double minX = w.minXForGrid(activeTownGridSize);
+    final double minY = w.minYForGrid(activeTownGridSize);
+    final double candLeft = minX + gridX * w.tileSize;
+    final double candTop = minY + gridY * w.tileSize;
+    final double candRight = candLeft + widthTiles * w.tileSize;
+    final double candBottom = candTop + heightTiles * w.tileSize;
+
+    // Protect central Plaza Well (64x64 around townCenter).
+    final double wellMinX = w.townCenter.x - 32.0;
+    final double wellMaxX = w.townCenter.x + 32.0;
+    final double wellMinY = w.townCenter.y - 32.0;
+    final double wellMaxY = w.townCenter.y + 32.0;
+    if (candLeft < wellMaxX - 1.0 &&
+        candRight > wellMinX + 1.0 &&
+        candTop < wellMaxY - 1.0 &&
+        candBottom > wellMinY + 1.0) {
+      return false;
+    }
+
+    for (final BuildingState existing in buildings.values) {
+      if (existing.id == ignoreBuildingId) {
+        continue;
+      }
+      final double exHalfW = (existing.footprintWidthTiles * w.tileSize) / 2.0;
+      final double exHalfH = (existing.footprintHeightTiles * w.tileSize) / 2.0;
+      final double exLeft = existing.position.x - exHalfW;
+      final double exRight = existing.position.x + exHalfW;
+      final double exTop = existing.position.y - exHalfH;
+      final double exBottom = existing.position.y + exHalfH;
+      if (candLeft < exRight - 1.0 &&
+          candRight > exLeft + 1.0 &&
+          candTop < exBottom - 1.0 &&
+          candBottom > exTop + 1.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Finds the first unobstructed tile origin `(gridX, gridY)` inside the
+  /// current town enclosure able to fit a [widthTiles] x [heightTiles] building.
+  (int, int)? findFirstOpenTile(int widthTiles, int heightTiles) {
+    for (int gy = 0; gy <= activeTownGridSize - heightTiles; gy++) {
+      for (int gx = 0; gx <= activeTownGridSize - widthTiles; gx++) {
+        if (canPlaceFootprint(
+          gridX: gx,
+          gridY: gy,
+          widthTiles: widthTiles,
+          heightTiles: heightTiles,
+        )) {
+          return (gx, gy);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Constructs a building from `config.buildableCatalog` at grid `(gridX, gridY)`.
+  /// Returns the created [BuildingState] or `null` if blocked/unaffordable.
+  BuildingState? constructBuilding(
+    String blueprintId,
+    int gridX,
+    int gridY,
+  ) {
+    BuildingBlueprintConfig? bp;
+    for (final BuildingBlueprintConfig candidate in config.buildableCatalog) {
+      if (candidate.id == blueprintId) {
+        bp = candidate;
+        break;
+      }
+    }
+    if (bp == null || charterStarRank < bp.requiredCharterStar) {
+      return null;
+    }
+    if (treasuryGold < bp.buildCost) {
+      return null;
+    }
+
+    final int existingCount = buildings.values
+        .where(
+          (BuildingState b) =>
+              b.id == bp!.id || b.id.startsWith('${bp.id}_'),
+        )
+        .length;
+    if (!bp.isRepeatable && existingCount >= bp.maxCount) {
+      return null;
+    }
+    if (existingCount >= bp.maxCount) {
+      return null;
+    }
+
+    if (!canPlaceFootprint(
+      gridX: gridX,
+      gridY: gridY,
+      widthTiles: bp.footprintWidthTiles,
+      heightTiles: bp.footprintHeightTiles,
+    )) {
+      return null;
+    }
+
+    final WorldConfig w = config.world;
+    final Vector2 center = Vector2(
+      w.minXForGrid(activeTownGridSize) +
+          (gridX + bp.footprintWidthTiles / 2.0) * w.tileSize,
+      w.minYForGrid(activeTownGridSize) +
+          (gridY + bp.footprintHeightTiles / 2.0) * w.tileSize,
+    );
+    final String instanceId =
+        bp.isRepeatable ? '${bp.id}_${_nextBuildingSeq++}' : bp.id;
+    final BuildingState created = bp.toState(
+      instanceId: instanceId,
+      position: center,
+    );
+
+    treasuryGold -= bp.buildCost;
+    buildings[created.id] = created;
+    layoutVersion += 1;
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.buildingConstructed,
+        position: center.clone(),
+        value: bp.buildCost,
+        text: created.name,
+        entityId: created.id,
+      ),
+    );
+    return created;
+  }
+
+  /// Relocates [buildingId] to grid `(gridX, gridY)` during Layout Rearrange Mode
+  /// (`2-Star+` Settled Village charter unlock). Returns `true` on success.
+  bool moveBuilding(String buildingId, int gridX, int gridY) {
+    if (charterStarRank < 2) {
+      return false;
+    }
+    final BuildingState? b = buildings[buildingId];
+    if (b == null) {
+      return false;
+    }
+    if (!canPlaceFootprint(
+      gridX: gridX,
+      gridY: gridY,
+      widthTiles: b.footprintWidthTiles,
+      heightTiles: b.footprintHeightTiles,
+      ignoreBuildingId: buildingId,
+    )) {
+      return false;
+    }
+    final WorldConfig w = config.world;
+    b.position.x = w.minXForGrid(activeTownGridSize) +
+        (gridX + b.footprintWidthTiles / 2.0) * w.tileSize;
+    b.position.y = w.minYForGrid(activeTownGridSize) +
+        (gridY + b.footprintHeightTiles / 2.0) * w.tileSize;
+    layoutVersion += 1;
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.buildingMoved,
+        position: b.position.clone(),
+        text: b.name,
+        entityId: b.id,
+      ),
+    );
+    return true;
+  }
+
+  /// Upgrades an occupied Cottage to a `Two-Story Manor` (4-Star, Lv.15+ owner).
+  bool upgradeCottageToManor(String buildingId) {
+    final BuildingState? lot = buildings[buildingId];
+    if (lot == null || lot.ownerHeroId == null) {
+      return false;
+    }
+    HeroEntity? owner;
+    for (final HeroEntity h in heroes) {
+      if (h.id == lot.ownerHeroId) {
+        owner = h;
+        break;
+      }
+    }
+    if (owner == null) {
+      return false;
+    }
+    final bool ok = economy.upgradeCottageToManor(
+      hero: owner,
+      lot: lot,
+      charterStarRank: charterStarRank,
+      smithy: buildings['weapon_smithy'],
+      getTreasury: () => treasuryGold,
+      setTreasury: (int val) => treasuryGold = math.max(0, val),
+    );
+    if (ok) {
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.houseUpgraded,
+          position: lot.position.clone(),
+          value: EconomySystem.manorUpgradeCost,
+          text: lot.name,
+          entityId: lot.id,
+        ),
+      );
+    }
+    return ok;
+  }
+
+  /// Applies [elapsed] offline absence rewards (8-hour overnight tribute cap
+  /// and 10-minute `Well-Rested` `+25%` XP/Gold bonus when absent >= 30 min).
+  OfflineCatchUpReport applyOfflineAbsence(Duration elapsed) {
+    final OfflineCatchUpReport report = offlineCatchUp.calculateAndApply(
+      elapsed: elapsed,
+      buildings: buildings,
+      heroes: heroes,
+    );
+    treasuryGold += report.housingTributeGold;
+    if (report.wellRestedActivated) {
+      wellRestedRemainingSec = math.max(
+        wellRestedRemainingSec,
+        report.wellRestedDurationSec,
+      );
+    }
+    if (report.housingTributeGold > 0 || report.wellRestedActivated) {
+      lastOfflineReport = report;
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.offlineCatchUp,
+          position: config.world.townCenter.clone(),
+          value: report.housingTributeGold,
+          text: report.wellRestedActivated
+              ? 'Well-Rested! +${report.housingTributeGold}g'
+              : '+${report.housingTributeGold}g Tribute',
+        ),
+      );
+    }
+    return report;
+  }
+
+  /// Clears the stored offline catch-up banner report.
+  void clearOfflineReport() {
+    lastOfflineReport = null;
   }
 
   /// Purchases the next infinite micro-upgrade tier for [buildingId] if
@@ -323,7 +783,11 @@ class SimulationEngine {
   void _handleMonsterDefeated(HeroEntity killer, MonsterEntity defeated) {
     final int bountyBonus =
         defeated.hasBountyFlag ? config.simulation.bountyBonusReward : 0;
-    final int totalGold = defeated.goldDrop + bountyBonus;
+    final double wrMult = isWellRested
+        ? (1.0 + OfflineCatchUpSystem.wellRestedBonusMultiplier)
+        : 1.0;
+    final int adjustedDrop = (defeated.goldDrop * wrMult).round();
+    final int totalGold = adjustedDrop + bountyBonus;
 
     killer.pocketGold += totalGold;
     killer.goldEarnedThisTrip += totalGold;
@@ -351,7 +815,25 @@ class SimulationEngine {
       );
     }
 
-    final bool leveledUp = killer.grantXp(defeated.xpReward);
+    final double shardChance = (defeated.bossShardDropChance +
+            (defeated.hasBountyFlag && defeated.level >= 5 ? 0.35 : 0.0))
+        .clamp(0.0, 1.0);
+    if (shardChance > 0.0 && _random.nextDouble() < shardChance) {
+      final int gained = math.max(1, defeated.bossShardDropCount);
+      bossShards += gained;
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.bossShardDrop,
+          position: defeated.position.clone(),
+          value: gained,
+          text: '+$gained Boss Shard${gained > 1 ? 's' : ''}!',
+          entityId: killer.id,
+        ),
+      );
+    }
+
+    final int adjustedXp = (defeated.xpReward * wrMult).round();
+    final bool leveledUp = killer.grantXp(adjustedXp);
     if (leveledUp) {
       _pendingEvents.add(
         SimulationEvent(
@@ -384,6 +866,9 @@ class SimulationEngine {
 
   void _tickMonsterCamps(double dt) {
     for (final MonsterCamp camp in camps) {
+      if (!camp.isUnlocked) {
+        continue;
+      }
       final int aliveCount = monsters
           .where((MonsterEntity m) => m.campId == camp.id && m.isAlive)
           .length;
@@ -397,6 +882,148 @@ class SimulationEngine {
         camp.respawnTimer = camp.respawnDelaySec;
       }
     }
+  }
+
+  void _ensureCampsOutsideWalls() {
+    final WorldConfig w = config.world;
+    final double half = w.halfExtentForGrid(activeTownGridSize);
+    const double margin = 130.0;
+    final double requiredExtent = half + margin;
+
+    for (final MonsterCamp camp in camps) {
+      final double dx = camp.position.x - w.townCenter.x;
+      final double dy = camp.position.y - w.townCenter.y;
+      final double maxAbs = math.max(dx.abs(), dy.abs());
+      if (maxAbs < requiredExtent) {
+        if (maxAbs <= 1e-3) {
+          camp.position.x = w.townCenter.x;
+          camp.position.y =
+              (w.townCenter.y + requiredExtent).clamp(80.0, w.height - 80.0);
+        } else {
+          final double scale = requiredExtent / maxAbs;
+          camp.position.x =
+              (w.townCenter.x + dx * scale).clamp(80.0, w.width - 80.0);
+          camp.position.y =
+              (w.townCenter.y + dy * scale).clamp(80.0, w.height - 80.0);
+        }
+        for (final MonsterEntity m in monsters) {
+          if (m.campId == camp.id) {
+            m.homePosition.x = camp.position.x;
+            m.homePosition.y = camp.position.y;
+            if (w.isInsideTownForGrid(m.position, activeTownGridSize)) {
+              m.position.x = camp.position.x;
+              m.position.y = camp.position.y;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  void _tickBuildingPassiveIncome(double dt) {
+    for (final BuildingState b in buildings.values) {
+      final double perMin = b.effectivePassiveGoldPerMin;
+      if (perMin <= 0.0) {
+        continue;
+      }
+      b.passiveIncomeTimerSec -= dt;
+      if (b.passiveIncomeTimerSec <= 0.0) {
+        b.passiveIncomeTimerSec = 10.0;
+        final int payout = math.max(1, (perMin / 6.0).round());
+        treasuryGold += payout;
+        _pendingEvents.add(
+          SimulationEvent(
+            type: SimulationEventType.rentCollected,
+            position: b.position.clone(),
+            value: payout,
+            text: '+${payout}g',
+            entityId: b.id,
+          ),
+        );
+      }
+    }
+  }
+
+  void _tickHeroRecruitment(double dt) {
+    final int popCap = currentCharter.populationCap;
+    if (heroes.length >= popCap) {
+      _recruitTimerSec = 15.0;
+      return;
+    }
+    _recruitTimerSec -= dt;
+    if (_recruitTimerSec > 0.0) {
+      return;
+    }
+    _recruitTimerSec = 15.0;
+
+    final List<HeroRole> roleRotation = <HeroRole>[
+      if (config.classes.containsKey(HeroRole.squire)) HeroRole.squire,
+      if (config.classes.containsKey(HeroRole.apprentice)) HeroRole.apprentice,
+      if (config.classes.containsKey(HeroRole.scout)) HeroRole.scout,
+      if (config.classes.containsKey(HeroRole.acolyte)) HeroRole.acolyte,
+    ];
+    if (roleRotation.isEmpty) {
+      return;
+    }
+    final HeroRole chosenRole = roleRotation[heroes.length % roleRotation.length];
+    final HeroClassConfig? cls = config.classes[chosenRole];
+    if (cls == null) {
+      return;
+    }
+
+    const List<String> names = <String>[
+      'Alden Hearth',
+      'Lyra Windstep',
+      'Cedric Ironwood',
+      'Mira Dawnbloom',
+      'Garrick Stone',
+      'Elena Brightbow',
+      'Tomas Sunwarden',
+      'Nora Frostweave',
+      'Bram Oakshield',
+      'Sylvia Starling',
+      'Oren Emberhand',
+      'Faye Meadowbrook',
+      'Dorian Silverleaf',
+      'Tessa Goldcrest',
+      'Corin Mossfoot',
+      'Evelyn Highwater',
+    ];
+    final int seq = _nextHeroSeq++;
+    final String heroName = names[seq % names.length];
+    final PersonalityTrait trait =
+        PersonalityTrait.values[seq % PersonalityTrait.values.length];
+    final BuildingState? inn = buildings['inn_cozy_tavern'];
+    final Vector2 innPos = inn?.position ?? config.world.townCenter;
+
+    heroes.add(
+      HeroEntity(
+        id: 'hero_recruit_$seq',
+        name: heroName,
+        role: chosenRole,
+        aiRole: cls.aiRole,
+        trait: trait,
+        level: 1,
+        baseHp: cls.baseHp,
+        baseMp: cls.baseMp,
+        baseAtk: cls.baseAtk,
+        baseDef: cls.baseDef,
+        moveSpeed: cls.moveSpeedPxPerSec,
+        attackRange: cls.attackRangePx,
+        kiteMinDistance: cls.kiteMinDistancePx,
+        attackInterval: cls.attackIntervalSec,
+        potionHpThreshold: cls.potionHpThreshold,
+        fleeHpThreshold: cls.fleeHpThreshold,
+        maxPotions: cls.maxPotions,
+        pocketGold: 50,
+        xpCurveBase: config.simulation.xpCurveBase,
+        xpCurveExponent: config.simulation.xpCurveExponent,
+        position: innPos.clone(),
+        insideBuildingId: inn?.id,
+        buildingVisitRemaining: 1.5,
+        cozyBedsBonus: inn?.totalBonus ?? 0.0,
+      ),
+    );
   }
 
   void _spawnCampWave(MonsterCamp camp) {
@@ -430,6 +1057,13 @@ class SimulationEngine {
           goldDrop: arch.goldDrop,
           position: spawnPos,
           homePosition: camp.position,
+          ring: arch.ring,
+          visualScale: arch.visualScale,
+          isElite: arch.isElite,
+          signatureSkillId: arch.signatureSkillId,
+          signatureCooldownSec: arch.signatureCooldownSec,
+          bossShardDropChance: arch.bossShardDropChance,
+          bossShardDropCount: arch.bossShardDropCount,
         ),
       );
     }
@@ -544,7 +1178,8 @@ class SimulationEngine {
     final double nextX = (pos.x + ox).clamp(24.0, config.world.width - 24.0);
     final double nextY = (pos.y + oy).clamp(24.0, config.world.height - 24.0);
     final Vector2 candidate = Vector2(nextX, nextY);
-    if (config.world.isInsideTown(candidate) != config.world.isInsideTown(pos)) {
+    if (config.world.isInsideTownForGrid(candidate, activeTownGridSize) !=
+        config.world.isInsideTownForGrid(pos, activeTownGridSize)) {
       return;
     }
     pos.x = nextX;

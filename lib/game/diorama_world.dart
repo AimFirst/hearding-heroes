@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flutter/painting.dart';
 
 import '../domain/domain.dart' as dom;
@@ -34,45 +35,21 @@ class DioramaWorld extends World {
   final GameAssetRegistry assets;
 
   late final VfxFactory _vfx;
+  final Map<String, BuildingComponent> _buildingComponents =
+      <String, BuildingComponent>{};
+  final Set<String> _heroComponentIds = <String>{};
   final Map<String, MonsterComponent> _monsterComponents =
       <String, MonsterComponent>{};
   ui.Picture? _worldPicture;
+  int _bakedLayoutVersion = -1;
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
     _vfx = VfxFactory(this);
 
-    // Pre-place town buildings.
-    for (final dom.BuildingState b in engine.buildings.values) {
-      await add(
-        BuildingComponent(
-          buildingState: b,
-          assets: assets,
-          onTapBuilding: viewModel.selectBuilding,
-          isSelectedCallback: (String id) =>
-              viewModel.selectionType == SelectionType.building &&
-              viewModel.selectedId == id,
-          occupantCountCallback: (String id) => engine.heroes
-              .where((dom.HeroEntity h) => h.insideBuildingId == id)
-              .length,
-        ),
-      );
-    }
-
-    // Add persistent starter heroes.
-    for (final dom.HeroEntity hero in engine.heroes) {
-      await add(
-        HeroPaperDollComponent(
-          hero: hero,
-          assets: assets,
-          onTapHero: viewModel.selectHero,
-          isSelectedCallback: (String id) =>
-              viewModel.selectionType == SelectionType.hero &&
-              viewModel.selectedId == id,
-        ),
-      );
-    }
+    await _syncBuildingComponents();
+    await _syncHeroComponents();
 
     // Add invulnerable Inn Rescue Cart.
     await add(
@@ -82,11 +59,23 @@ class DioramaWorld extends World {
       ),
     );
 
-    // Overhead timber gatehouse arches so heroes walk underneath them.
-    await add(_GateArchOverlayComponent(worldConfig: engine.config.world));
+    // Add central clickable Plaza Well opening the Town Charter sheet.
+    await add(
+      _PlazaWellComponent(
+        center: engine.config.world.townCenter,
+        viewModel: viewModel,
+      ),
+    );
 
-    // Pre-bake static terrain, walls, corner towers, plaza, camps & trees once.
+    // Grid overlay visible during Rearrange or tap-to-place construction mode.
+    await add(_TownGridOverlayComponent(engine: engine, viewModel: viewModel));
+
+    // Overhead timber gatehouse arches so heroes walk underneath them.
+    await add(_GateArchOverlayComponent(engine: engine));
+
+    // Pre-bake static terrain, walls, corner towers, plaza, camps & trees.
     _worldPicture = _recordStaticWorldPicture();
+    _bakedLayoutVersion = engine.layoutVersion;
     _syncMonsterComponents();
   }
 
@@ -100,10 +89,58 @@ class DioramaWorld extends World {
   @override
   void update(double dt) {
     super.update(dt);
+    _syncBuildingComponents();
+    _syncHeroComponents();
     _syncMonsterComponents();
+    if (_bakedLayoutVersion != engine.layoutVersion) {
+      _worldPicture?.dispose();
+      _worldPicture = _recordStaticWorldPicture();
+      _bakedLayoutVersion = engine.layoutVersion;
+    }
     final List<dom.SimulationEvent> events = engine.drainEvents();
     for (final dom.SimulationEvent ev in events) {
       _vfx.emitForEvent(ev);
+    }
+  }
+
+  Future<void> _syncBuildingComponents() async {
+    for (final dom.BuildingState b in engine.buildings.values) {
+      if (_buildingComponents.containsKey(b.id)) {
+        continue;
+      }
+      final BuildingComponent comp = BuildingComponent(
+        buildingState: b,
+        assets: assets,
+        onTapBuilding: viewModel.selectBuilding,
+        isSelectedCallback: (String id) =>
+            (viewModel.selectionType == SelectionType.building &&
+                viewModel.selectedId == id) ||
+            (viewModel.isRearrangeMode && viewModel.movingBuildingId == id),
+        occupantCountCallback: (String id) => engine.heroes
+            .where((dom.HeroEntity h) => h.insideBuildingId == id)
+            .length,
+      );
+      _buildingComponents[b.id] = comp;
+      await add(comp);
+    }
+  }
+
+  Future<void> _syncHeroComponents() async {
+    for (final dom.HeroEntity hero in engine.heroes) {
+      if (_heroComponentIds.contains(hero.id)) {
+        continue;
+      }
+      _heroComponentIds.add(hero.id);
+      await add(
+        HeroPaperDollComponent(
+          hero: hero,
+          assets: assets,
+          onTapHero: viewModel.selectHero,
+          isSelectedCallback: (String id) =>
+              viewModel.selectionType == SelectionType.hero &&
+              viewModel.selectedId == id,
+        ),
+      );
     }
   }
 
@@ -120,30 +157,55 @@ class DioramaWorld extends World {
     final ui.PictureRecorder recorder = ui.PictureRecorder();
     final Canvas canvas = Canvas(recorder);
     final dom.WorldConfig w = engine.config.world;
+    final int gridSize = engine.activeTownGridSize;
 
-    _paintMeadowTerrain(canvas, w);
-    _paintCurvedWildsTrails(canvas, w);
-    _paintTownCourtyard(canvas, w);
+    _paintMeadowTerrain(canvas, w, gridSize);
+    _paintCurvedWildsTrails(canvas, w, gridSize);
+    _paintTownCourtyard(canvas, w, gridSize);
     _paintMonsterCamps(canvas);
-    _paintTownWallsAndTowers(canvas, w);
-    _paintPlazaWell(canvas, Offset(w.townCenter.x, w.townCenter.y));
-    _paintPerimeterTrees(canvas, w);
+    _paintTownWallsAndTowers(canvas, w, gridSize);
+    _paintPerimeterTrees(canvas, w, gridSize);
 
     return recorder.endRecording();
   }
 
-  void _paintMeadowTerrain(Canvas canvas, dom.WorldConfig w) {
+  void _paintMeadowTerrain(Canvas canvas, dom.WorldConfig w, int gridSize) {
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
+
     // Rich sunlit meadow base.
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w.width, w.height),
       Paint()..color = const Color(0xFF72AA5C),
     );
 
+    // Subtle Ring 3 frosted/briar northern highland tint & Ring 2 marsh accent.
+    if (w.width >= 2400.0) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(w.width * 0.80, 560.0),
+          width: 720.0,
+          height: 520.0,
+        ),
+        Paint()..color = const Color(0x28B3E5FC),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(w.width * 0.25, w.height * 0.78),
+          width: 680.0,
+          height: 460.0,
+        ),
+        Paint()..color = const Color(0x243E6B48),
+      );
+    }
+
     // Soft organic sunlit clearings and shaded groves.
     final math.Random rng = math.Random(29);
     final Paint sunlitPaint = Paint()..color = const Color(0x3895CC72);
     final Paint shadePaint = Paint()..color = const Color(0x2E4E7F3E);
-    for (int i = 0; i < 18; i++) {
+    for (int i = 0; i < 28; i++) {
       final Offset c = Offset(
         80.0 + rng.nextDouble() * (w.width - 160.0),
         80.0 + rng.nextDouble() * (w.height - 160.0),
@@ -167,13 +229,13 @@ class DioramaWorld extends World {
       ..strokeWidth = 1.4
       ..strokeCap = StrokeCap.round;
 
-    for (int i = 0; i < 240; i++) {
+    for (int i = 0; i < 420; i++) {
       final double x = 24.0 + rng.nextDouble() * (w.width - 48.0);
       final double y = 24.0 + rng.nextDouble() * (w.height - 48.0);
-      if (x >= w.townMinX - 18 &&
-          x <= w.townMaxX + 18 &&
-          y >= w.townMinY - 18 &&
-          y <= w.townMaxY + 18) {
+      if (x >= minX - 18 &&
+          x <= maxX + 18 &&
+          y >= minY - 18 &&
+          y <= maxY + 18) {
         continue;
       }
       final Paint p = i % 3 == 0 ? brightTuftPaint : tuftPaint;
@@ -190,13 +252,13 @@ class DioramaWorld extends World {
     ];
     final Paint petalPaint = Paint();
     final Paint centerPaint = Paint()..color = const Color(0xFFFFB300);
-    for (int i = 0; i < 95; i++) {
+    for (int i = 0; i < 160; i++) {
       final double x = 36.0 + rng.nextDouble() * (w.width - 72.0);
       final double y = 36.0 + rng.nextDouble() * (w.height - 72.0);
-      if (x >= w.townMinX - 24 &&
-          x <= w.townMaxX + 24 &&
-          y >= w.townMinY - 24 &&
-          y <= w.townMaxY + 24) {
+      if (x >= minX - 24 &&
+          x <= maxX + 24 &&
+          y >= minY - 24 &&
+          y <= maxY + 24) {
         continue;
       }
       petalPaint.color = petalColors[i % petalColors.length];
@@ -209,28 +271,26 @@ class DioramaWorld extends World {
     }
   }
 
-  void _paintCurvedWildsTrails(Canvas canvas, dom.WorldConfig w) {
-    final Offset southGate = Offset(w.southGate.x, w.southGate.y);
-    final Offset eastGate = Offset(w.eastGate.x, w.eastGate.y);
+  void _paintCurvedWildsTrails(Canvas canvas, dom.WorldConfig w, int gridSize) {
+    final dom.Vector2 sg = w.southGateForGrid(gridSize);
+    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
+    final Offset southGate = Offset(sg.x, sg.y);
+    final Offset eastGate = Offset(eg.x, eg.y);
 
-    final Path trails = Path()
-      // South Gate -> Slime Camp (650, 1250)
-      ..moveTo(southGate.dx, southGate.dy)
-      ..quadraticBezierTo(785, 1170, 650, 1250)
-      // South Gate -> Goblin Camp (950, 1250)
-      ..moveTo(southGate.dx, southGate.dy)
-      ..quadraticBezierTo(820, 1170, 950, 1250)
-      // Goblin Camp -> SE Wolf Camp (1300, 1300)
-      ..moveTo(950, 1250)
-      ..quadraticBezierTo(1140, 1310, 1300, 1300)
-      // Slime Camp -> curving smoothly AROUND SW wall corner up to NW Wolf Camp (300, 300)
-      ..moveTo(650, 1250)
-      ..cubicTo(420, 1210, 390, 820, 300, 300)
-      // East Gate -> curving south to SE Wolves & north around NE corner
-      ..moveTo(eastGate.dx, eastGate.dy)
-      ..quadraticBezierTo(1230, 840, 1300, 1300)
-      ..moveTo(eastGate.dx, eastGate.dy)
-      ..cubicTo(1210, 640, 1160, 410, 300, 300);
+    final Path trails = Path();
+    for (final dom.MonsterCamp camp in engine.camps) {
+      final Offset c = Offset(camp.position.x, camp.position.y);
+      final bool closerSouth =
+          (c - southGate).distance <= (c - eastGate).distance;
+      final Offset start = closerSouth ? southGate : eastGate;
+      final Offset mid = Offset(
+        (start.dx + c.dx) * 0.5 + (closerSouth ? -32.0 : 32.0),
+        (start.dy + c.dy) * 0.5 + (closerSouth ? 26.0 : -26.0),
+      );
+      trails
+        ..moveTo(start.dx, start.dy)
+        ..quadraticBezierTo(mid.dx, mid.dy, c.dx, c.dy);
+    }
 
     // Outer earthy shoulder
     canvas.drawPath(
@@ -240,7 +300,7 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 38.0,
+        ..strokeWidth = 36.0,
     );
     // Warm sunlit dirt path
     canvas.drawPath(
@@ -250,7 +310,7 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 28.0,
+        ..strokeWidth = 26.0,
     );
     // Subtle lighter worn center track
     canvas.drawPath(
@@ -260,17 +320,19 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 12.0,
+        ..strokeWidth = 11.0,
     );
   }
 
-  void _paintTownCourtyard(Canvas canvas, dom.WorldConfig w) {
-    final Rect townRect = Rect.fromLTRB(
-      w.townMinX,
-      w.townMinY,
-      w.townMaxX,
-      w.townMaxY,
-    );
+  void _paintTownCourtyard(Canvas canvas, dom.WorldConfig w, int gridSize) {
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
+    final dom.Vector2 sg = w.southGateForGrid(gridSize);
+    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
+
+    final Rect townRect = Rect.fromLTRB(minX, minY, maxX, maxY);
 
     // Warm sandy mortar base inside town enclosure.
     canvas.drawRect(townRect, Paint()..color = const Color(0xFFCBB894));
@@ -289,11 +351,9 @@ class DioramaWorld extends World {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
-    for (double y = w.townMinY + 14.0; y < w.townMaxY - 12.0; y += 22.0) {
+    for (double y = minY + 14.0; y < maxY - 12.0; y += 22.0) {
       final double rowShift = ((y ~/ 22).isEven ? 0.0 : 11.0);
-      for (double x = w.townMinX + 14.0 + rowShift;
-          x < w.townMaxX - 16.0;
-          x += 24.0) {
+      for (double x = minX + 14.0 + rowShift; x < maxX - 16.0; x += 24.0) {
         final double jx = (rng.nextDouble() - 0.5) * 4.0;
         final double jy = (rng.nextDouble() - 0.5) * 3.0;
         final double pw = 14.0 + rng.nextDouble() * 5.0;
@@ -308,13 +368,13 @@ class DioramaWorld extends World {
       }
     }
 
-    // Worn stone walkways linking central plaza (800, 800) to buildings & gates.
+    // Worn stone walkways linking central plaza to buildings & gates.
     final Offset center = Offset(w.townCenter.x, w.townCenter.y);
     final Path walkways = Path()
       ..moveTo(center.dx, center.dy)
-      ..lineTo(w.southGate.x, w.southGate.y)
+      ..lineTo(sg.x, sg.y)
       ..moveTo(center.dx, center.dy)
-      ..lineTo(w.eastGate.x, w.eastGate.y);
+      ..lineTo(eg.x, eg.y);
     for (final dom.BuildingState b in engine.buildings.values) {
       walkways
         ..moveTo(center.dx, center.dy)
@@ -342,111 +402,57 @@ class DioramaWorld extends World {
     );
   }
 
-  void _paintPlazaWell(Canvas canvas, Offset center) {
-    // Bottom-right cast shadow.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(6.0, 8.0),
-        width: 44.0,
-        height: 26.0,
-      ),
-      Paint()..color = const Color(0x441B140E),
-    );
+  void _paintTownWallsAndTowers(Canvas canvas, dom.WorldConfig w, int gridSize) {
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
+    final dom.Vector2 sg = w.southGateForGrid(gridSize);
+    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
 
-    final Paint ink = Paint()
-      ..color = const Color(0xFF2D1E12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-
-    // Stone well rim & cool blue water.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 4.0),
-        width: 34.0,
-        height: 22.0,
-      ),
-      Paint()..color = const Color(0xFF9E9890),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 4.0),
-        width: 34.0,
-        height: 22.0,
-      ),
-      ink,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 2.0),
-        width: 24.0,
-        height: 14.0,
-      ),
-      Paint()..color = const Color(0xFF4FC3F7),
-    );
-
-    // Wooden support posts & terracotta rooflet.
-    final Paint wood = Paint()..color = const Color(0xFF795548);
-    canvas.drawRect(
-      Rect.fromLTWH(center.dx - 13.0, center.dy - 14.0, 3.5, 16.0),
-      wood,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(center.dx + 9.5, center.dy - 14.0, 3.5, 16.0),
-      wood,
-    );
-    final Path roof = Path()
-      ..moveTo(center.dx - 18.0, center.dy - 11.0)
-      ..lineTo(center.dx, center.dy - 26.0)
-      ..lineTo(center.dx + 18.0, center.dy - 11.0)
-      ..close();
-    canvas.drawPath(roof, Paint()..color = const Color(0xFFD85A3A));
-    canvas.drawPath(roof, ink);
-  }
-
-  void _paintTownWallsAndTowers(Canvas canvas, dom.WorldConfig w) {
     const double wallHalf = 9.0;
     const double gateHalf = 38.0;
 
     final List<Rect> wallSegments = <Rect>[
       // North wall
       Rect.fromLTRB(
-        w.townMinX - wallHalf,
-        w.townMinY - wallHalf,
-        w.townMaxX + wallHalf,
-        w.townMinY + wallHalf,
+        minX - wallHalf,
+        minY - wallHalf,
+        maxX + wallHalf,
+        minY + wallHalf,
       ),
       // West wall
       Rect.fromLTRB(
-        w.townMinX - wallHalf,
-        w.townMinY,
-        w.townMinX + wallHalf,
-        w.townMaxY,
+        minX - wallHalf,
+        minY,
+        minX + wallHalf,
+        maxY,
       ),
       // South wall left & right of South Gate
       Rect.fromLTRB(
-        w.townMinX - wallHalf,
-        w.townMaxY - wallHalf,
-        w.southGate.x - gateHalf,
-        w.townMaxY + wallHalf,
+        minX - wallHalf,
+        maxY - wallHalf,
+        sg.x - gateHalf,
+        maxY + wallHalf,
       ),
       Rect.fromLTRB(
-        w.southGate.x + gateHalf,
-        w.townMaxY - wallHalf,
-        w.townMaxX + wallHalf,
-        w.townMaxY + wallHalf,
+        sg.x + gateHalf,
+        maxY - wallHalf,
+        maxX + wallHalf,
+        maxY + wallHalf,
       ),
       // East wall top & bottom of East Gate
       Rect.fromLTRB(
-        w.townMaxX - wallHalf,
-        w.townMinY - wallHalf,
-        w.townMaxX + wallHalf,
-        w.eastGate.y - gateHalf,
+        maxX - wallHalf,
+        minY - wallHalf,
+        maxX + wallHalf,
+        eg.y - gateHalf,
       ),
       Rect.fromLTRB(
-        w.townMaxX - wallHalf,
-        w.eastGate.y + gateHalf,
-        w.townMaxX + wallHalf,
-        w.townMaxY + wallHalf,
+        maxX - wallHalf,
+        eg.y + gateHalf,
+        maxX + wallHalf,
+        maxY + wallHalf,
       ),
     ];
 
@@ -467,7 +473,6 @@ class DioramaWorld extends World {
     // 2. Vertical 3/4 front masonry faces + top parapet walkways + battlements.
     for (final Rect seg in wallSegments) {
       final bool horizontal = seg.width > seg.height;
-      // Vertical south-facing stone drop face below the parapet.
       final Rect frontFace = Rect.fromLTWH(
         seg.left,
         seg.bottom - 3.0,
@@ -479,11 +484,9 @@ class DioramaWorld extends World {
         canvas.drawRect(frontFace, inkPaint);
       }
 
-      // Parapet walkway top.
       canvas.drawRect(seg, topParapetPaint);
       canvas.drawRect(seg, inkPaint);
 
-      // Periodic stone battlements along the parapet.
       if (horizontal) {
         for (double x = seg.left + 12.0; x < seg.right - 16.0; x += 28.0) {
           final Rect merlon = Rect.fromLTWH(x, seg.top + 2.0, 12.0, 7.0);
@@ -502,21 +505,21 @@ class DioramaWorld extends World {
     // 3. Gatehouse stone piers + warm glowing lanterns flanking South & East Gates.
     _paintGatePiers(
       canvas,
-      Offset(w.southGate.x - gateHalf, w.southGate.y),
-      Offset(w.southGate.x + gateHalf, w.southGate.y),
+      Offset(sg.x - gateHalf, sg.y),
+      Offset(sg.x + gateHalf, sg.y),
     );
     _paintGatePiers(
       canvas,
-      Offset(w.eastGate.x, w.eastGate.y - gateHalf),
-      Offset(w.eastGate.x, w.eastGate.y + gateHalf),
+      Offset(eg.x, eg.y - gateHalf),
+      Offset(eg.x, eg.y + gateHalf),
     );
 
     // 4. Four Corner Watchtowers with terracotta conical roofs.
     for (final Offset corner in <Offset>[
-      Offset(w.townMinX, w.townMinY),
-      Offset(w.townMaxX, w.townMinY),
-      Offset(w.townMinX, w.townMaxY),
-      Offset(w.townMaxX, w.townMaxY),
+      Offset(minX, minY),
+      Offset(maxX, minY),
+      Offset(minX, maxY),
+      Offset(maxX, maxY),
     ]) {
       _paintCornerTower(canvas, corner);
     }
@@ -663,16 +666,22 @@ class DioramaWorld extends World {
       }
 
       // Camp name badge neatly below clearing.
-      final String label =
+      final String lockTag = camp.isUnlocked
+          ? ''
+          : ' (Unlocks ${camp.requiredCharterStar}★)';
+      final String baseName =
           engine.config.monsters[camp.monsterId]?.name ?? 'Wild Camp';
+      final String label = '$baseName$lockTag';
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: label,
-          style: const TextStyle(
-            color: Color(0xEEFFF8E1),
+          style: TextStyle(
+            color: camp.isUnlocked
+                ? const Color(0xEEFFF8E1)
+                : const Color(0x99CFD8DC),
             fontSize: 10.0,
             fontWeight: FontWeight.w800,
-            shadows: <Shadow>[
+            shadows: const <Shadow>[
               Shadow(
                 color: Color(0xFF000000),
                 blurRadius: 3.0,
@@ -708,18 +717,25 @@ class DioramaWorld extends World {
     );
   }
 
-  void _paintPerimeterTrees(Canvas canvas, dom.WorldConfig w) {
+  void _paintPerimeterTrees(Canvas canvas, dom.WorldConfig w, int gridSize) {
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
+    final dom.Vector2 sg = w.southGateForGrid(gridSize);
+    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
+
     final math.Random rng = math.Random(17);
     final List<Offset> placed = <Offset>[];
 
-    for (int i = 0; i < 65; i++) {
+    for (int i = 0; i < 140; i++) {
       final double x = 56.0 + rng.nextDouble() * (w.width - 112.0);
       final double y = 56.0 + rng.nextDouble() * (w.height - 112.0);
       // Keep well clear of town enclosure + perimeter walls/towers.
-      if (x >= w.townMinX - 58 &&
-          x <= w.townMaxX + 58 &&
-          y >= w.townMinY - 58 &&
-          y <= w.townMaxY + 58) {
+      if (x >= minX - 58 &&
+          x <= maxX + 58 &&
+          y >= minY - 58 &&
+          y <= maxY + 58) {
         continue;
       }
       // Keep clear of monster camps.
@@ -732,8 +748,8 @@ class DioramaWorld extends World {
         }
       }
       // Keep clear of South & East gate approaches and other trees.
-      if (candidate.distanceTo(w.southGate) < 90.0 ||
-          candidate.distanceTo(w.eastGate) < 90.0) {
+      if (candidate.distanceTo(sg) < 90.0 ||
+          candidate.distanceTo(eg) < 90.0) {
         blocked = true;
       }
       for (final Offset existing in placed) {
@@ -902,12 +918,111 @@ class DioramaWorld extends World {
   }
 }
 
+/// Renders the subtle 64px tile grid overlay inside town walls during Layout
+/// Rearrange Mode or tap-to-place building construction.
+class _TownGridOverlayComponent extends PositionComponent {
+  _TownGridOverlayComponent({
+    required this.engine,
+    required this.viewModel,
+  }) : super(priority: 22);
+
+  final dom.SimulationEngine engine;
+  final TownViewModel viewModel;
+
+  final Paint _linePaint = Paint()
+    ..color = const Color(0x66FFF8E1)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.2;
+  final Paint _validTilePaint = Paint()
+    ..color = const Color(0x3366BB6A)
+    ..style = PaintingStyle.fill;
+
+  @override
+  void render(Canvas canvas) {
+    final bool showRearrange =
+        viewModel.isRearrangeMode && viewModel.movingBuildingId != null;
+    final String? bpId = viewModel.pendingBuildBlueprintId;
+    if (!showRearrange && bpId == null) {
+      if (viewModel.isRearrangeMode) {
+        _drawGridLines(canvas);
+      }
+      return;
+    }
+
+    _drawGridLines(canvas);
+
+    int fpW = 1;
+    int fpH = 1;
+    String? ignoreId;
+    if (showRearrange) {
+      ignoreId = viewModel.movingBuildingId;
+      final dom.BuildingState? b = engine.buildings[ignoreId];
+      if (b != null) {
+        fpW = b.footprintWidthTiles;
+        fpH = b.footprintHeightTiles;
+      }
+    } else if (bpId != null) {
+      for (final dom.BuildingBlueprintConfig bp
+          in engine.config.buildableCatalog) {
+        if (bp.id == bpId) {
+          fpW = bp.footprintWidthTiles;
+          fpH = bp.footprintHeightTiles;
+          break;
+        }
+      }
+    }
+
+    final dom.WorldConfig w = engine.config.world;
+    final int gridSize = engine.activeTownGridSize;
+    final double minX = w.minXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+
+    for (int gy = 0; gy <= gridSize - fpH; gy++) {
+      for (int gx = 0; gx <= gridSize - fpW; gx++) {
+        if (engine.canPlaceFootprint(
+          gridX: gx,
+          gridY: gy,
+          widthTiles: fpW,
+          heightTiles: fpH,
+          ignoreBuildingId: ignoreId,
+        )) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              minX + gx * w.tileSize + 3.0,
+              minY + gy * w.tileSize + 3.0,
+              w.tileSize - 6.0,
+              w.tileSize - 6.0,
+            ),
+            _validTilePaint,
+          );
+        }
+      }
+    }
+  }
+
+  void _drawGridLines(Canvas canvas) {
+    final dom.WorldConfig w = engine.config.world;
+    final int gridSize = engine.activeTownGridSize;
+    final double minX = w.minXForGrid(gridSize);
+    final double maxX = w.maxXForGrid(gridSize);
+    final double minY = w.minYForGrid(gridSize);
+    final double maxY = w.maxYForGrid(gridSize);
+
+    for (int i = 0; i <= gridSize; i++) {
+      final double x = minX + i * w.tileSize;
+      final double y = minY + i * w.tileSize;
+      canvas.drawLine(Offset(x, minY), Offset(x, maxY), _linePaint);
+      canvas.drawLine(Offset(minX, y), Offset(maxX, y), _linePaint);
+    }
+  }
+}
+
 /// Renders overhead timber gatehouse beams above South and East Gates so
 /// heroes visibly pass underneath the archways.
 class _GateArchOverlayComponent extends PositionComponent {
-  _GateArchOverlayComponent({required this.worldConfig}) : super(priority: 62);
+  _GateArchOverlayComponent({required this.engine}) : super(priority: 62);
 
-  final dom.WorldConfig worldConfig;
+  final dom.SimulationEngine engine;
 
   final Paint _beamPaint = Paint()..color = const Color(0xFF6D4C41);
   final Paint _roofPaint = Paint()..color = const Color(0xFFC85436);
@@ -918,8 +1033,13 @@ class _GateArchOverlayComponent extends PositionComponent {
 
   @override
   void render(Canvas canvas) {
+    final dom.WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+    final dom.Vector2 southGate = w.southGateForGrid(grid);
+    final dom.Vector2 eastGate = w.eastGateForGrid(grid);
+
     // South Gate overhead timber arch.
-    final Offset sg = Offset(worldConfig.southGate.x, worldConfig.southGate.y);
+    final Offset sg = Offset(southGate.x, southGate.y);
     final Rect southBeam = Rect.fromCenter(
       center: sg + const Offset(0, -14.0),
       width: 78.0,
@@ -929,7 +1049,7 @@ class _GateArchOverlayComponent extends PositionComponent {
     canvas.drawRect(southBeam, _inkPaint);
 
     // East Gate overhead timber arch.
-    final Offset eg = Offset(worldConfig.eastGate.x, worldConfig.eastGate.y);
+    final Offset eg = Offset(eastGate.x, eastGate.y);
     final Rect eastBeam = Rect.fromCenter(
       center: eg + const Offset(0, -14.0),
       width: 14.0,
@@ -937,5 +1057,171 @@ class _GateArchOverlayComponent extends PositionComponent {
     );
     canvas.drawRect(eastBeam, _beamPaint);
     canvas.drawRect(eastBeam, _inkPaint);
+  }
+}
+
+/// Interactive central Plaza Well component opening the Town Charter sheet
+/// when tapped, with hover/selection/readiness visual highlights.
+class _PlazaWellComponent extends PositionComponent
+    with TapCallbacks, HoverCallbacks {
+  _PlazaWellComponent({
+    required dom.Vector2 center,
+    required this.viewModel,
+  }) : super(
+          position: Vector2(center.x, center.y),
+          size: Vector2(64.0, 64.0),
+          anchor: Anchor.center,
+          priority: 30 + (center.y * 0.02).round(),
+        ) {
+    _labelPainter = TextPainter(
+      text: const TextSpan(
+        text: 'Town Charter',
+        style: TextStyle(
+          color: Color(0xFFFFF8E1),
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          shadows: <Shadow>[
+            Shadow(
+              color: Color(0xFF000000),
+              blurRadius: 3.0,
+              offset: Offset(1, 1),
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  final TownViewModel viewModel;
+  bool _isHovered = false;
+  late final TextPainter _labelPainter;
+
+  final Paint _shadowPaint = Paint()..color = const Color(0x441B140E);
+  final Paint _stonePaint = Paint()..color = const Color(0xFF9E9890);
+  final Paint _waterPaint = Paint()..color = const Color(0xFF4FC3F7);
+  final Paint _woodPaint = Paint()..color = const Color(0xFF795548);
+  final Paint _roofPaint = Paint()..color = const Color(0xFFD85A3A);
+  final Paint _inkPaint = Paint()
+    ..color = const Color(0xFF2D1E12)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+  final Paint _selectionPaint = Paint()
+    ..color = const Color(0xFFFFD54F)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.4;
+  final Paint _hoverPaint = Paint()
+    ..color = const Color(0xAAFFE082)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.8;
+  final Paint _readyPaint = Paint()
+    ..color = const Color(0x88FFD54F)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+  final Paint _pillBgPaint = Paint()..color = const Color(0xDD263238);
+
+  @override
+  void onHoverEnter() {
+    _isHovered = true;
+  }
+
+  @override
+  void onHoverExit() {
+    _isHovered = false;
+  }
+
+  @override
+  void onTapUp(TapUpEvent event) {
+    event.handled = true;
+    viewModel.openCharterSheet();
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final Offset center = Offset(size.x / 2, size.y / 2);
+    final bool selected = viewModel.selectionType == SelectionType.charter;
+
+    if (selected || _isHovered || viewModel.canPromoteCharter) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center + const Offset(0, 4.0),
+          width: 44.0,
+          height: 28.0,
+        ),
+        selected
+            ? _selectionPaint
+            : (_isHovered ? _hoverPaint : _readyPaint),
+      );
+    }
+
+    // Bottom-right cast shadow.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center + const Offset(6.0, 8.0),
+        width: 44.0,
+        height: 26.0,
+      ),
+      _shadowPaint,
+    );
+
+    // Stone well rim & cool blue water.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center + const Offset(0, 4.0),
+        width: 34.0,
+        height: 22.0,
+      ),
+      _stonePaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center + const Offset(0, 4.0),
+        width: 34.0,
+        height: 22.0,
+      ),
+      _inkPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center + const Offset(0, 2.0),
+        width: 24.0,
+        height: 14.0,
+      ),
+      _waterPaint,
+    );
+
+    // Wooden support posts & terracotta rooflet.
+    canvas.drawRect(
+      Rect.fromLTWH(center.dx - 13.0, center.dy - 14.0, 3.5, 16.0),
+      _woodPaint,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(center.dx + 9.5, center.dy - 14.0, 3.5, 16.0),
+      _woodPaint,
+    );
+    final Path roof = Path()
+      ..moveTo(center.dx - 18.0, center.dy - 11.0)
+      ..lineTo(center.dx, center.dy - 26.0)
+      ..lineTo(center.dx + 18.0, center.dy - 11.0)
+      ..close();
+    canvas.drawPath(roof, _roofPaint);
+    canvas.drawPath(roof, _inkPaint);
+
+    if (_isHovered || selected) {
+      final double pillW = _labelPainter.width + 12.0;
+      final RRect pill = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(size.x / 2, 0.0),
+          width: pillW,
+          height: 17.0,
+        ),
+        const Radius.circular(7.0),
+      );
+      canvas.drawRRect(pill, _pillBgPaint);
+      _labelPainter.paint(
+        canvas,
+        Offset(size.x / 2 - _labelPainter.width / 2, -6.5),
+      );
+    }
   }
 }

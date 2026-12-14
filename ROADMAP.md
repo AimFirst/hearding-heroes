@@ -47,13 +47,13 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 
 ---
 
-## Milestone v0.2 — Town Charter Progression & Hero Housing (Planned)
-- [ ] Manual Town Charter promotion flow (`1-Star` -> `2-Star` -> `3-Star` -> `4-Star` -> `5-Star`) with Treasury Gold + Boss Shard costs
-- [ ] Expandable town grid boundaries (`8x8` -> `12x12` -> `16x16` -> `20x20` -> `24x24`) & Layout Rearrange Mode
-- [ ] `Cozy Bakery` & `Hero Residential Lots` (personal hero cottages + `4-Star` Two-Story Manor upgrades with `+15%`/`+30%` recovery speed bonuses)
-- [ ] Remaining starter archetypes (`Scout` & `Acolyte`) and their Guild Halls (`Scout's Lodge` & `Acolyte's Chapel`)
-- [ ] Perimeter Wilds Rings 2 & 3 monster archetypes (`Moss Golem`, `Mire Lurker Shaman`, `Deep Swamp Hydra`, `Briar Dreadknight`, `Glacial Wyrm`)
-- [ ] Offline catch-up engine (8-hour overnight housing tribute + 10-minute `Well-Rested` `+25%` XP/Gold bonus)
+## Milestone v0.2 — Town Charter Progression & Hero Housing (Completed)
+- [x] Manual Town Charter promotion flow (`1-Star` -> `2-Star` -> `3-Star` -> `4-Star` -> `5-Star`) with Treasury Gold + Boss Shard costs — `lib/domain/simulation_engine.dart` (`promoteCharter`), `lib/ui/contextual_drawer.dart` (`_CharterSheet`), & `test/domain/v02_progression_test.dart`
+- [x] Expandable town grid boundaries (`8x8` -> `12x12` -> `16x16` -> `20x20` -> `24x24`) & Layout Rearrange Mode — `lib/domain/simulation_engine.dart` (`moveBuilding`, `canPlaceFootprint`), `lib/game/diorama_world.dart` (`_TownGridOverlayComponent`), & `test/domain/v02_progression_test.dart`
+- [x] `Cozy Bakery` & `Hero Residential Lots` (personal hero cottages + `4-Star` Two-Story Manor upgrades with `+15%`/`+30%` recovery speed bonuses) — `lib/domain/economy_system.dart` (`claimResidentialLot`, `upgradeCottageToManor`, `buyPastry`), `lib/domain/rescue_cart_system.dart`, & `test/domain/v02_progression_test.dart`
+- [x] Remaining starter archetypes (`Scout` & `Acolyte`) and their Guild Halls (`Scout's Lodge` & `Acolyte's Chapel`) — `lib/domain/combat_system.dart` (`BacklineSupportStrategy`), `lib/game/hero_paper_doll_component.dart`, `assets/data/v02_config.json`, & `test/domain/v02_archetypes_test.dart`
+- [x] Perimeter Wilds Rings 2 & 3 monster archetypes (`Moss Golem`, `Mire Lurker Shaman`, `Deep Swamp Hydra`, `Briar Dreadknight`, `Glacial Wyrm`) — `lib/domain/combat_system.dart`, `lib/game/monster_component.dart`, `assets/data/v02_config.json`, & `test/domain/v02_archetypes_test.dart`
+- [x] Offline catch-up engine (8-hour overnight housing tribute + 10-minute `Well-Rested` `+25%` XP/Gold bonus) — `lib/domain/offline_catchup_system.dart`, `lib/ui/portrait_game_screen.dart`, & `test/domain/offline_catchup_test.dart`
 
 ---
 

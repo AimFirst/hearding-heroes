@@ -3,6 +3,247 @@ import 'dart:math' as math;
 
 import 'models.dart';
 
+/// Town Charter rank definition (`1-Star` through `5-Star`).
+class CharterTierConfig {
+  /// Creates a charter tier configuration.
+  const CharterTierConfig({
+    required this.starRank,
+    required this.title,
+    required this.gridSize,
+    required this.populationCap,
+    required this.goldCost,
+    required this.bossShardCost,
+    required this.requiredHeroCount,
+    required this.requiredHeroLevel,
+    required this.requiredCottages,
+    required this.unlocksSummary,
+  });
+
+  final int starRank;
+  final String title;
+  final int gridSize;
+  final int populationCap;
+  final int goldCost;
+  final int bossShardCost;
+  final int requiredHeroCount;
+  final int requiredHeroLevel;
+  final int requiredCottages;
+  final String unlocksSummary;
+
+  /// Canonical 5-tier GDD Town Charter progression ladder.
+  static const List<CharterTierConfig> defaultTiers = <CharterTierConfig>[
+    CharterTierConfig(
+      starRank: 1,
+      title: 'Frontier Camp',
+      gridSize: 8,
+      populationCap: 4,
+      goldCost: 0,
+      bossShardCost: 0,
+      requiredHeroCount: 0,
+      requiredHeroLevel: 1,
+      requiredCottages: 0,
+      unlocksSummary: '8x8 Town, Pop Cap 4, Ring 1 Perimeter Wilds',
+    ),
+    CharterTierConfig(
+      starRank: 2,
+      title: 'Settled Village',
+      gridSize: 12,
+      populationCap: 8,
+      goldCost: 2500,
+      bossShardCost: 3,
+      requiredHeroCount: 3,
+      requiredHeroLevel: 5,
+      requiredCottages: 0,
+      unlocksSummary:
+          '12x12 Town, Pop Cap 8, Cozy Bakery, Hero Cottages, Layout Rearrange & Ring 2',
+    ),
+    CharterTierConfig(
+      starRank: 3,
+      title: 'Bustling Town',
+      gridSize: 16,
+      populationCap: 12,
+      goldCost: 10000,
+      bossShardCost: 8,
+      requiredHeroCount: 6,
+      requiredHeroLevel: 10,
+      requiredCottages: 2,
+      unlocksSummary:
+          '16x16 Town, Pop Cap 12, Steel Gear (Lv.12+), Honey-Glazed Sweetrolls',
+    ),
+    CharterTierConfig(
+      starRank: 4,
+      title: 'Trade Hub',
+      gridSize: 20,
+      populationCap: 16,
+      goldCost: 30000,
+      bossShardCost: 15,
+      requiredHeroCount: 8,
+      requiredHeroLevel: 15,
+      requiredCottages: 6,
+      unlocksSummary:
+          '20x20 Town, Pop Cap 16, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3',
+    ),
+    CharterTierConfig(
+      starRank: 5,
+      title: 'Royal Charter',
+      gridSize: 24,
+      populationCap: 20,
+      goldCost: 100000,
+      bossShardCost: 25,
+      requiredHeroCount: 12,
+      requiredHeroLevel: 18,
+      requiredCottages: 10,
+      unlocksSummary: '24x24 Royal Capital, Pop Cap 20, Masterwork Domain',
+    ),
+  ];
+}
+
+/// Constructible town building blueprint unlocked via Charter progression.
+class BuildingBlueprintConfig {
+  /// Creates a constructible building blueprint.
+  const BuildingBlueprintConfig({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.footprintWidthTiles,
+    required this.footprintHeightTiles,
+    required this.kind,
+    required this.buildCost,
+    required this.requiredCharterStar,
+    required this.upgradeId,
+    required this.upgradeName,
+    required this.upgradeDescription,
+    required this.upgradeBaseCost,
+    required this.upgradeCostMultiplier,
+    required this.upgradeBonusPerLevel,
+    this.guildClass,
+    this.basePassiveGoldPerMin = 0,
+    this.isRepeatable = false,
+    this.maxCount = 1,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final int footprintWidthTiles;
+  final int footprintHeightTiles;
+  final BuildingKind kind;
+  final HeroRole? guildClass;
+  final int buildCost;
+  final int requiredCharterStar;
+  final int basePassiveGoldPerMin;
+  final bool isRepeatable;
+  final int maxCount;
+  final String upgradeId;
+  final String upgradeName;
+  final String upgradeDescription;
+  final int upgradeBaseCost;
+  final double upgradeCostMultiplier;
+  final double upgradeBonusPerLevel;
+
+  /// Instantiates a [BuildingState] placed at [position] with [instanceId].
+  BuildingState toState({
+    required String instanceId,
+    required Vector2 position,
+  }) {
+    return BuildingState(
+      id: instanceId,
+      name: name,
+      footprintWidthTiles: footprintWidthTiles,
+      footprintHeightTiles: footprintHeightTiles,
+      position: position.clone(),
+      kind: kind,
+      housingTier: HousingTier.emptyLot,
+      basePassiveGoldPerMin: basePassiveGoldPerMin,
+      guildClass: guildClass,
+      upgradeId: upgradeId,
+      upgradeName: upgradeName,
+      upgradeDescription: upgradeDescription,
+      upgradeBaseCost: upgradeBaseCost,
+      upgradeCostMultiplier: upgradeCostMultiplier,
+      upgradeBonusPerLevel: upgradeBonusPerLevel,
+    );
+  }
+
+  /// Canonical v0.2 buildable town structures & residential lots.
+  static const List<BuildingBlueprintConfig> defaultV02Catalog =
+      <BuildingBlueprintConfig>[
+    BuildingBlueprintConfig(
+      id: 'scouts_lodge',
+      name: "Scout's Lodge",
+      description: 'Guild Hall for Scouts. Researches ranged & marksmanship skills.',
+      footprintWidthTiles: 2,
+      footprintHeightTiles: 2,
+      kind: BuildingKind.guild,
+      guildClass: HeroRole.scout,
+      buildCost: 120,
+      requiredCharterStar: 1,
+      basePassiveGoldPerMin: 54,
+      upgradeId: 'fletching_bench',
+      upgradeName: 'Fletching Bench',
+      upgradeDescription: '+0.5% Scout crit & skill damage per level',
+      upgradeBaseCost: 55,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'acolytes_chapel',
+      name: "Acolyte's Chapel",
+      description: 'Guild Hall for Acolytes. Researches healing & blessing tomes.',
+      footprintWidthTiles: 2,
+      footprintHeightTiles: 2,
+      kind: BuildingKind.guild,
+      guildClass: HeroRole.acolyte,
+      buildCost: 120,
+      requiredCharterStar: 1,
+      basePassiveGoldPerMin: 54,
+      upgradeId: 'sacred_incense',
+      upgradeName: 'Sacred Incense',
+      upgradeDescription: '+0.5% healing & ward potency per level',
+      upgradeBaseCost: 55,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'cozy_bakery',
+      name: 'Cozy Bakery',
+      description: 'Sells warm pastries granting heroes combat & travel haste.',
+      footprintWidthTiles: 2,
+      footprintHeightTiles: 2,
+      kind: BuildingKind.service,
+      buildCost: 250,
+      requiredCharterStar: 2,
+      basePassiveGoldPerMin: 96,
+      upgradeId: 'warm_ovens',
+      upgradeName: 'Warm Ovens',
+      upgradeDescription: '+0.5% pastry haste & duration per level',
+      upgradeBaseCost: 65,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'hero_residential_lot',
+      name: 'Hero Residential Lot',
+      description:
+          'Open 1x1 parcel. Heroes claim it to build a Cottage (+15% recovery & rent).',
+      footprintWidthTiles: 1,
+      footprintHeightTiles: 1,
+      kind: BuildingKind.residentialLot,
+      buildCost: 150,
+      requiredCharterStar: 2,
+      basePassiveGoldPerMin: 72,
+      isRepeatable: true,
+      maxCount: 12,
+      upgradeId: 'garden_upkeep',
+      upgradeName: 'Garden Upkeep',
+      upgradeDescription: '+0.5% neighborhood charm & rent value per level',
+      upgradeBaseCost: 45,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+  ];
+}
+
 /// Core simulation tuning parameters loaded from `v01_config.json`.
 class SimulationRulesConfig {
   /// Creates simulation rules config.
@@ -80,6 +321,37 @@ class WorldConfig {
         point.y >= townMinY &&
         point.y <= townMaxY;
   }
+
+  /// Dynamic half-extent for an expanded Charter [gridSize].
+  double halfExtentForGrid(int gridSize) => (gridSize * tileSize) / 2.0;
+
+  /// Dynamic town minimum X for [gridSize].
+  double minXForGrid(int gridSize) => townCenter.x - halfExtentForGrid(gridSize);
+
+  /// Dynamic town maximum X for [gridSize].
+  double maxXForGrid(int gridSize) => townCenter.x + halfExtentForGrid(gridSize);
+
+  /// Dynamic town minimum Y for [gridSize].
+  double minYForGrid(int gridSize) => townCenter.y - halfExtentForGrid(gridSize);
+
+  /// Dynamic town maximum Y for [gridSize].
+  double maxYForGrid(int gridSize) => townCenter.y + halfExtentForGrid(gridSize);
+
+  /// Dynamic South Gate center for [gridSize].
+  Vector2 southGateForGrid(int gridSize) =>
+      Vector2(townCenter.x, maxYForGrid(gridSize));
+
+  /// Dynamic East Gate center for [gridSize].
+  Vector2 eastGateForGrid(int gridSize) =>
+      Vector2(maxXForGrid(gridSize), townCenter.y);
+
+  /// Returns `true` when [point] lies inside the [gridSize] town interior.
+  bool isInsideTownForGrid(Vector2 point, int gridSize) {
+    return point.x >= minXForGrid(gridSize) &&
+        point.x <= maxXForGrid(gridSize) &&
+        point.y >= minYForGrid(gridSize) &&
+        point.y <= maxYForGrid(gridSize);
+  }
 }
 
 /// Building blueprint configuration.
@@ -97,7 +369,9 @@ class BuildingConfig {
     required this.upgradeBaseCost,
     required this.upgradeCostMultiplier,
     required this.upgradeBonusPerLevel,
+    this.kind = BuildingKind.service,
     this.guildClass,
+    this.basePassiveGoldPerMin = 0,
   });
 
   final String id;
@@ -105,7 +379,9 @@ class BuildingConfig {
   final int footprintWidthTiles;
   final int footprintHeightTiles;
   final Vector2 position;
+  final BuildingKind kind;
   final HeroRole? guildClass;
+  final int basePassiveGoldPerMin;
   final String upgradeId;
   final String upgradeName;
   final String upgradeDescription;
@@ -121,6 +397,8 @@ class BuildingConfig {
       footprintWidthTiles: footprintWidthTiles,
       footprintHeightTiles: footprintHeightTiles,
       position: position.clone(),
+      kind: guildClass != null ? BuildingKind.guild : kind,
+      basePassiveGoldPerMin: basePassiveGoldPerMin,
       guildClass: guildClass,
       upgradeId: upgradeId,
       upgradeName: upgradeName,
@@ -188,7 +466,7 @@ class StartingHeroConfig {
   final PersonalityTrait trait;
 }
 
-/// Monster archetype definition loaded from `v01_config.json`.
+/// Monster archetype definition loaded from config JSON.
 class MonsterArchetypeConfig {
   /// Creates a monster archetype config.
   const MonsterArchetypeConfig({
@@ -202,6 +480,13 @@ class MonsterArchetypeConfig {
     required this.attackIntervalSec,
     required this.xpReward,
     required this.goldDrop,
+    this.ring = 1,
+    this.visualScale = 1.0,
+    this.isElite = false,
+    this.signatureSkillId,
+    this.signatureCooldownSec = 8.0,
+    this.bossShardDropChance = 0.0,
+    this.bossShardDropCount = 1,
   });
 
   final String id;
@@ -214,6 +499,13 @@ class MonsterArchetypeConfig {
   final double attackIntervalSec;
   final int xpReward;
   final int goldDrop;
+  final int ring;
+  final double visualScale;
+  final bool isElite;
+  final String? signatureSkillId;
+  final double signatureCooldownSec;
+  final double bossShardDropChance;
+  final int bossShardDropCount;
 }
 
 /// Monster camp placement and respawn config.
@@ -225,6 +517,8 @@ class MonsterCampConfig {
     required this.position,
     required this.spawnCount,
     required this.respawnDelaySec,
+    this.ring = 1,
+    this.requiredCharterStar = 1,
   });
 
   final String id;
@@ -232,9 +526,11 @@ class MonsterCampConfig {
   final Vector2 position;
   final int spawnCount;
   final double respawnDelaySec;
+  final int ring;
+  final int requiredCharterStar;
 }
 
-/// Strongly-typed, schema-validated configuration for Herding Heroes v0.1.
+/// Strongly-typed, schema-validated configuration for Herding Heroes.
 class GameConfig {
   /// Creates a validated game configuration.
   const GameConfig({
@@ -248,6 +544,8 @@ class GameConfig {
     required this.skills,
     required this.monsters,
     required this.monsterCamps,
+    this.charterTiers = CharterTierConfig.defaultTiers,
+    this.buildableCatalog = BuildingBlueprintConfig.defaultV02Catalog,
   });
 
   final String version;
@@ -260,6 +558,8 @@ class GameConfig {
   final List<SkillDefinition> skills;
   final Map<String, MonsterArchetypeConfig> monsters;
   final List<MonsterCampConfig> monsterCamps;
+  final List<CharterTierConfig> charterTiers;
+  final List<BuildingBlueprintConfig> buildableCatalog;
 
   /// Parses and validates a JSON string from `assets/data/v01_config.json`.
   factory GameConfig.fromJsonString(String rawJson) {
@@ -378,6 +678,34 @@ class GameConfig {
             _reqDouble(m, 'attackIntervalSec', min: 0.1, max: 10.0),
         xpReward: _reqInt(m, 'xpReward', min: 0),
         goldDrop: _reqInt(m, 'goldDrop', min: 0),
+        ring: _optInt(m, 'ring', defaultValue: 1, min: 1),
+        visualScale: _optDouble(
+          m,
+          'visualScale',
+          defaultValue: 1.0,
+          min: 0.5,
+          max: 3.0,
+        ),
+        isElite: _optBool(m, 'isElite', defaultValue: false),
+        signatureSkillId: m['signatureSkillId'] is String
+            ? m['signatureSkillId'] as String
+            : null,
+        signatureCooldownSec: _optDouble(
+          m,
+          'signatureCooldownSec',
+          defaultValue: 8.0,
+          min: 1.0,
+          max: 60.0,
+        ),
+        bossShardDropChance: _optDouble(
+          m,
+          'bossShardDropChance',
+          defaultValue: 0.0,
+          min: 0.0,
+          max: 1.0,
+        ),
+        bossShardDropCount:
+            _optInt(m, 'bossShardDropCount', defaultValue: 1, min: 0),
       );
     }
 
@@ -395,8 +723,25 @@ class GameConfig {
         spawnCount: _reqInt(m, 'spawnCount', min: 1, max: 20),
         respawnDelaySec:
             _reqDouble(m, 'respawnDelaySec', min: 0.5, max: 600.0),
+        ring: _optInt(m, 'ring', defaultValue: 1, min: 1),
+        requiredCharterStar:
+            _optInt(m, 'requiredCharterStar', defaultValue: 1, min: 1),
       );
     }).toList(growable: false);
+
+    final List<CharterTierConfig> charterTiers =
+        json['charterTiers'] is List<Object?>
+            ? (json['charterTiers'] as List<Object?>)
+                .map(_parseCharterTier)
+                .toList(growable: false)
+            : CharterTierConfig.defaultTiers;
+
+    final List<BuildingBlueprintConfig> buildableCatalog =
+        json['buildableCatalog'] is List<Object?>
+            ? (json['buildableCatalog'] as List<Object?>)
+                .map(_parseBlueprint)
+                .toList(growable: false)
+            : BuildingBlueprintConfig.defaultV02Catalog;
 
     return GameConfig(
       version: version,
@@ -409,6 +754,701 @@ class GameConfig {
       skills: skills,
       monsters: monsters,
       monsterCamps: camps,
+      charterTiers: charterTiers,
+      buildableCatalog: buildableCatalog,
+    );
+  }
+
+  /// Built-in default v0.2 configuration matching `assets/data/v02_config.json`.
+  factory GameConfig.defaultV02() {
+    return GameConfig(
+      version: '0.2.0',
+      simulation: const SimulationRulesConfig(
+        startingTreasuryGold: 450,
+        baseSalesTaxCut: 0.25,
+        xpCurveBase: 100,
+        xpCurveExponent: 1.65,
+        bagReturnThresholdGold: 60,
+        hotCocoaRecoveryFee: 5,
+        baseNapSecondsPerLevel: 10.0,
+        rescueCartSpeedPxPerSec: 195.0,
+        bountyFlagCost: 25,
+        bountyBonusReward: 25,
+      ),
+      world: WorldConfig(
+        width: 3200.0,
+        height: 3200.0,
+        townCenter: Vector2(1600.0, 1600.0),
+        townGridSize: 8,
+        tileSize: 64.0,
+        southGate: Vector2(1600.0, 1856.0),
+        eastGate: Vector2(1856.0, 1600.0),
+        cameraStart: Vector2(1600.0, 1740.0),
+        minZoom: 0.35,
+        maxZoom: 1.8,
+      ),
+      buildings: <BuildingConfig>[
+        BuildingConfig(
+          id: 'inn_cozy_tavern',
+          name: 'Inn & Cozy Tavern',
+          footprintWidthTiles: 3,
+          footprintHeightTiles: 3,
+          position: Vector2(1440.0, 1440.0),
+          basePassiveGoldPerMin: 90,
+          upgradeId: 'cozy_beds',
+          upgradeName: 'Cozy Beds',
+          upgradeDescription: '+0.5% HP/MP & knockout recovery speed per level',
+          upgradeBaseCost: 40,
+          upgradeCostMultiplier: 1.12,
+          upgradeBonusPerLevel: 0.005,
+        ),
+        BuildingConfig(
+          id: 'weapon_smithy',
+          name: 'Weapon & Armor Smithy',
+          footprintWidthTiles: 2,
+          footprintHeightTiles: 2,
+          position: Vector2(1408.0, 1728.0),
+          basePassiveGoldPerMin: 72,
+          upgradeId: 'master_anvil',
+          upgradeName: 'Master Anvil',
+          upgradeDescription: '+0.5% shop sales tax cut per level',
+          upgradeBaseCost: 50,
+          upgradeCostMultiplier: 1.12,
+          upgradeBonusPerLevel: 0.005,
+        ),
+        BuildingConfig(
+          id: 'apothecary',
+          name: 'Alchemy Apothecary',
+          footprintWidthTiles: 2,
+          footprintHeightTiles: 2,
+          position: Vector2(1728.0, 1408.0),
+          basePassiveGoldPerMin: 60,
+          upgradeId: 'potent_distilling',
+          upgradeName: 'Potent Distilling',
+          upgradeDescription: '+0.5% potion healing potency per level',
+          upgradeBaseCost: 45,
+          upgradeCostMultiplier: 1.12,
+          upgradeBonusPerLevel: 0.005,
+        ),
+        BuildingConfig(
+          id: 'warriors_hall',
+          name: "Warrior's Hall",
+          footprintWidthTiles: 2,
+          footprintHeightTiles: 2,
+          position: Vector2(1728.0, 1728.0),
+          kind: BuildingKind.guild,
+          guildClass: HeroRole.squire,
+          basePassiveGoldPerMin: 48,
+          upgradeId: 'shield_drills',
+          upgradeName: 'Shield Drills',
+          upgradeDescription: '+0.5% warrior skill potency per level',
+          upgradeBaseCost: 55,
+          upgradeCostMultiplier: 1.12,
+          upgradeBonusPerLevel: 0.005,
+        ),
+        BuildingConfig(
+          id: 'mages_tower',
+          name: "Mage's Tower",
+          footprintWidthTiles: 2,
+          footprintHeightTiles: 2,
+          position: Vector2(1600.0, 1408.0),
+          kind: BuildingKind.guild,
+          guildClass: HeroRole.apprentice,
+          basePassiveGoldPerMin: 48,
+          upgradeId: 'mana_condenser',
+          upgradeName: 'Mana Condenser',
+          upgradeDescription: '+0.5% spell damage per level',
+          upgradeBaseCost: 55,
+          upgradeCostMultiplier: 1.12,
+          upgradeBonusPerLevel: 0.005,
+        ),
+      ],
+      classes: const <HeroRole, HeroClassConfig>{
+        HeroRole.squire: HeroClassConfig(
+          role: HeroRole.squire,
+          displayName: 'Squire',
+          aiRole: CombatAiRole.frontlineVanguard,
+          baseHp: 120,
+          baseMp: 30,
+          baseAtk: 12,
+          baseDef: 5,
+          moveSpeedPxPerSec: 85.0,
+          attackRangePx: 48.0,
+          kiteMinDistancePx: 0.0,
+          attackIntervalSec: 1.2,
+          potionHpThreshold: 0.40,
+          fleeHpThreshold: 0.20,
+          maxPotions: 2,
+        ),
+        HeroRole.apprentice: HeroClassConfig(
+          role: HeroRole.apprentice,
+          displayName: 'Apprentice',
+          aiRole: CombatAiRole.backlineStriker,
+          baseHp: 75,
+          baseMp: 60,
+          baseAtk: 15,
+          baseDef: 2,
+          moveSpeedPxPerSec: 80.0,
+          attackRangePx: 192.0,
+          kiteMinDistancePx: 72.0,
+          attackIntervalSec: 1.4,
+          potionHpThreshold: 0.50,
+          fleeHpThreshold: 0.30,
+          maxPotions: 2,
+        ),
+        HeroRole.scout: HeroClassConfig(
+          role: HeroRole.scout,
+          displayName: 'Scout',
+          aiRole: CombatAiRole.backlineStriker,
+          baseHp: 90,
+          baseMp: 40,
+          baseAtk: 14,
+          baseDef: 3,
+          moveSpeedPxPerSec: 102.0,
+          attackRangePx: 176.0,
+          kiteMinDistancePx: 72.0,
+          attackIntervalSec: 1.05,
+          potionHpThreshold: 0.45,
+          fleeHpThreshold: 0.25,
+          maxPotions: 2,
+        ),
+        HeroRole.acolyte: HeroClassConfig(
+          role: HeroRole.acolyte,
+          displayName: 'Acolyte',
+          aiRole: CombatAiRole.backlineSupport,
+          baseHp: 85,
+          baseMp: 75,
+          baseAtk: 10,
+          baseDef: 3,
+          moveSpeedPxPerSec: 84.0,
+          attackRangePx: 156.0,
+          kiteMinDistancePx: 64.0,
+          attackIntervalSec: 1.35,
+          potionHpThreshold: 0.50,
+          fleeHpThreshold: 0.30,
+          maxPotions: 2,
+        ),
+      },
+      startingHeroes: const <StartingHeroConfig>[
+        StartingHeroConfig(
+          id: 'hero_1',
+          name: 'Gerald the Bold',
+          heroClass: HeroRole.squire,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.overconfident,
+        ),
+        StartingHeroConfig(
+          id: 'hero_2',
+          name: 'Pippa Sparkwhistle',
+          heroClass: HeroRole.apprentice,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.dramaQueen,
+        ),
+        StartingHeroConfig(
+          id: 'hero_3',
+          name: 'Rowan Swiftarrow',
+          heroClass: HeroRole.scout,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.pennyPincher,
+        ),
+        StartingHeroConfig(
+          id: 'hero_4',
+          name: 'Clara Sunveil',
+          heroClass: HeroRole.acolyte,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.foodie,
+        ),
+      ],
+      items: const <ItemDefinition>[
+        ItemDefinition(
+          id: 'potion_minor_hp',
+          name: 'Minor Health Vial',
+          type: ItemType.consumable,
+          buildingId: 'apothecary',
+          classReq: null,
+          minLevel: 1,
+          minCharterStar: 1,
+          price: 15,
+          healAmount: 40,
+        ),
+        ItemDefinition(
+          id: 'potion_greater_hp',
+          name: 'Greater Health Vial',
+          type: ItemType.consumable,
+          buildingId: 'apothecary',
+          classReq: null,
+          minLevel: 5,
+          minCharterStar: 2,
+          price: 45,
+          healAmount: 110,
+        ),
+        ItemDefinition(
+          id: 'potion_heroic_elixir',
+          name: 'Heroic Elixir',
+          type: ItemType.consumable,
+          buildingId: 'apothecary',
+          classReq: null,
+          minLevel: 14,
+          minCharterStar: 4,
+          price: 140,
+          healAmount: 280,
+        ),
+        ItemDefinition(
+          id: 'pastry_croissant',
+          name: 'Warm Croissant',
+          type: ItemType.pastry,
+          buildingId: 'cozy_bakery',
+          classReq: null,
+          minLevel: 1,
+          minCharterStar: 2,
+          price: 25,
+          hasteBonus: 0.15,
+          buffDurationSec: 45.0,
+        ),
+        ItemDefinition(
+          id: 'pastry_sweetroll',
+          name: 'Honey-Glazed Sweetroll',
+          type: ItemType.pastry,
+          buildingId: 'cozy_bakery',
+          classReq: null,
+          minLevel: 8,
+          minCharterStar: 3,
+          price: 60,
+          hasteBonus: 0.25,
+          buffDurationSec: 60.0,
+        ),
+        ItemDefinition(
+          id: 'wpn_bronze_sword',
+          name: 'Bronze Sword',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 1,
+          price: 45,
+          atkBonus: 4,
+        ),
+        ItemDefinition(
+          id: 'wpn_oak_staff',
+          name: 'Oak Staff',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.apprentice,
+          minLevel: 1,
+          price: 45,
+          atkBonus: 4,
+        ),
+        ItemDefinition(
+          id: 'wpn_ash_shortbow',
+          name: 'Ashwood Shortbow',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.scout,
+          minLevel: 1,
+          price: 45,
+          atkBonus: 4,
+        ),
+        ItemDefinition(
+          id: 'wpn_sunlit_mace',
+          name: 'Sunlit Mace',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.acolyte,
+          minLevel: 1,
+          price: 45,
+          atkBonus: 4,
+        ),
+        ItemDefinition(
+          id: 'arm_bronze_buckler',
+          name: 'Bronze Buckler',
+          type: ItemType.armor,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 2,
+          price: 65,
+          hpBonus: 25,
+          defBonus: 2,
+        ),
+        ItemDefinition(
+          id: 'arm_apprentice_robe',
+          name: 'Apprentice Robe',
+          type: ItemType.armor,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.apprentice,
+          minLevel: 2,
+          price: 65,
+          hpBonus: 15,
+          defBonus: 1,
+          mpBonus: 10,
+        ),
+        ItemDefinition(
+          id: 'arm_ranger_jerkin',
+          name: 'Ranger Jerkin',
+          type: ItemType.armor,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.scout,
+          minLevel: 2,
+          price: 65,
+          hpBonus: 20,
+          defBonus: 2,
+        ),
+        ItemDefinition(
+          id: 'arm_acolyte_vestments',
+          name: 'Acolyte Vestments',
+          type: ItemType.armor,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.acolyte,
+          minLevel: 2,
+          price: 65,
+          hpBonus: 18,
+          defBonus: 2,
+          mpBonus: 12,
+        ),
+        ItemDefinition(
+          id: 'wpn_reinf_blade',
+          name: 'Reinforced Blade',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 4,
+          price: 140,
+          atkBonus: 9,
+        ),
+        ItemDefinition(
+          id: 'wpn_runed_wand',
+          name: 'Runed Wand',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.apprentice,
+          minLevel: 4,
+          price: 140,
+          atkBonus: 9,
+        ),
+        ItemDefinition(
+          id: 'wpn_hunters_recurve',
+          name: "Hunter's Recurve",
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.scout,
+          minLevel: 4,
+          price: 140,
+          atkBonus: 9,
+        ),
+        ItemDefinition(
+          id: 'wpn_radiant_crosier',
+          name: 'Radiant Crosier',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.acolyte,
+          minLevel: 4,
+          price: 140,
+          atkBonus: 8,
+          mpBonus: 10,
+        ),
+        ItemDefinition(
+          id: 'wpn_iron_greatsword',
+          name: 'Iron Greatsword',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 6,
+          minCharterStar: 2,
+          price: 320,
+          atkBonus: 16,
+        ),
+        ItemDefinition(
+          id: 'wpn_iron_yew_bow',
+          name: 'Ironwood Longbow',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.scout,
+          minLevel: 6,
+          minCharterStar: 2,
+          price: 320,
+          atkBonus: 16,
+        ),
+        ItemDefinition(
+          id: 'wpn_arcane_rod',
+          name: 'Cobalt Arc-Rod',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.apprentice,
+          minLevel: 6,
+          minCharterStar: 2,
+          price: 320,
+          atkBonus: 16,
+        ),
+        ItemDefinition(
+          id: 'wpn_silver_scepter',
+          name: 'Silver Benediction',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.acolyte,
+          minLevel: 6,
+          minCharterStar: 2,
+          price: 320,
+          atkBonus: 14,
+          mpBonus: 18,
+        ),
+        ItemDefinition(
+          id: 'arm_iron_plate',
+          name: 'Iron Hauberk',
+          type: ItemType.armor,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 6,
+          minCharterStar: 2,
+          price: 340,
+          hpBonus: 70,
+          defBonus: 6,
+        ),
+        ItemDefinition(
+          id: 'wpn_steel_champion',
+          name: 'Tempered Steel Edge',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 12,
+          minCharterStar: 3,
+          price: 780,
+          atkBonus: 28,
+        ),
+        ItemDefinition(
+          id: 'wpn_steel_gale_bow',
+          name: 'Galewind Composite',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.scout,
+          minLevel: 12,
+          minCharterStar: 3,
+          price: 780,
+          atkBonus: 28,
+        ),
+        ItemDefinition(
+          id: 'wpn_mithril_sunblade',
+          name: 'Mithril Sovereign Blade',
+          type: ItemType.weapon,
+          buildingId: 'weapon_smithy',
+          classReq: HeroRole.squire,
+          minLevel: 18,
+          minCharterStar: 4,
+          price: 1650,
+          atkBonus: 46,
+        ),
+      ],
+      skills: SkillCatalog.allV02,
+      monsters: const <String, MonsterArchetypeConfig>{
+        'forest_slime': MonsterArchetypeConfig(
+          id: 'forest_slime',
+          name: 'Forest Slime',
+          level: 1,
+          maxHp: 45,
+          atk: 6,
+          def: 1,
+          moveSpeedPxPerSec: 40.0,
+          attackIntervalSec: 1.2,
+          xpReward: 18,
+          goldDrop: 10,
+        ),
+        'thorn_goblin': MonsterArchetypeConfig(
+          id: 'thorn_goblin',
+          name: 'Thorn Goblin',
+          level: 3,
+          maxHp: 65,
+          atk: 10,
+          def: 2,
+          moveSpeedPxPerSec: 55.0,
+          attackIntervalSec: 1.5,
+          xpReward: 32,
+          goldDrop: 18,
+        ),
+        'timber_wolf': MonsterArchetypeConfig(
+          id: 'timber_wolf',
+          name: 'Wild Timber Wolf',
+          level: 5,
+          maxHp: 110,
+          atk: 16,
+          def: 4,
+          moveSpeedPxPerSec: 75.0,
+          attackIntervalSec: 1.0,
+          xpReward: 55,
+          goldDrop: 28,
+        ),
+        'moss_golem': MonsterArchetypeConfig(
+          id: 'moss_golem',
+          name: 'Moss Golem',
+          level: 8,
+          maxHp: 260,
+          atk: 24,
+          def: 12,
+          moveSpeedPxPerSec: 38.0,
+          attackIntervalSec: 1.7,
+          xpReward: 110,
+          goldDrop: 52,
+          ring: 2,
+          visualScale: 1.15,
+          signatureSkillId: 'ground_slam',
+          signatureCooldownSec: 8.5,
+          bossShardDropChance: 0.08,
+        ),
+        'mire_lurker_shaman': MonsterArchetypeConfig(
+          id: 'mire_lurker_shaman',
+          name: 'Mire Lurker Shaman',
+          level: 10,
+          maxHp: 190,
+          atk: 28,
+          def: 6,
+          moveSpeedPxPerSec: 54.0,
+          attackIntervalSec: 1.5,
+          xpReward: 135,
+          goldDrop: 65,
+          ring: 2,
+          signatureSkillId: 'murky_mend',
+          signatureCooldownSec: 7.5,
+          bossShardDropChance: 0.10,
+        ),
+        'deep_swamp_hydra': MonsterArchetypeConfig(
+          id: 'deep_swamp_hydra',
+          name: 'Deep Swamp Hydra',
+          level: 14,
+          maxHp: 680,
+          atk: 42,
+          def: 15,
+          moveSpeedPxPerSec: 50.0,
+          attackIntervalSec: 1.4,
+          xpReward: 290,
+          goldDrop: 140,
+          ring: 2,
+          visualScale: 1.35,
+          isElite: true,
+          signatureSkillId: 'triple_snap',
+          signatureCooldownSec: 7.0,
+          bossShardDropChance: 0.45,
+          bossShardDropCount: 1,
+        ),
+        'briar_dreadknight': MonsterArchetypeConfig(
+          id: 'briar_dreadknight',
+          name: 'Briar Dreadknight',
+          level: 18,
+          maxHp: 950,
+          atk: 58,
+          def: 26,
+          moveSpeedPxPerSec: 62.0,
+          attackIntervalSec: 1.3,
+          xpReward: 420,
+          goldDrop: 210,
+          ring: 3,
+          visualScale: 1.2,
+          signatureSkillId: 'thorny_bulwark',
+          signatureCooldownSec: 9.0,
+          bossShardDropChance: 0.25,
+        ),
+        'glacial_wyrm': MonsterArchetypeConfig(
+          id: 'glacial_wyrm',
+          name: 'Glacial Wyrm',
+          level: 22,
+          maxHp: 1850,
+          atk: 82,
+          def: 30,
+          moveSpeedPxPerSec: 66.0,
+          attackIntervalSec: 1.5,
+          xpReward: 780,
+          goldDrop: 380,
+          ring: 3,
+          visualScale: 1.4,
+          isElite: true,
+          signatureSkillId: 'frostfire_breath',
+          signatureCooldownSec: 8.0,
+          bossShardDropChance: 1.0,
+          bossShardDropCount: 2,
+        ),
+      },
+      monsterCamps: <MonsterCampConfig>[
+        MonsterCampConfig(
+          id: 'camp_slimes_1',
+          monsterId: 'forest_slime',
+          position: Vector2(1450.0, 2060.0),
+          spawnCount: 2,
+          respawnDelaySec: 8.0,
+          ring: 1,
+          requiredCharterStar: 1,
+        ),
+        MonsterCampConfig(
+          id: 'camp_goblins_1',
+          monsterId: 'thorn_goblin',
+          position: Vector2(1760.0, 2060.0),
+          spawnCount: 2,
+          respawnDelaySec: 12.0,
+          ring: 1,
+          requiredCharterStar: 1,
+        ),
+        MonsterCampConfig(
+          id: 'camp_wolves_nw',
+          monsterId: 'timber_wolf',
+          position: Vector2(1140.0, 1140.0),
+          spawnCount: 2,
+          respawnDelaySec: 18.0,
+          ring: 1,
+          requiredCharterStar: 1,
+        ),
+        MonsterCampConfig(
+          id: 'camp_wolves_se',
+          monsterId: 'timber_wolf',
+          position: Vector2(2100.0, 2100.0),
+          spawnCount: 2,
+          respawnDelaySec: 18.0,
+          ring: 1,
+          requiredCharterStar: 1,
+        ),
+        MonsterCampConfig(
+          id: 'camp_golems_e',
+          monsterId: 'moss_golem',
+          position: Vector2(2460.0, 1600.0),
+          spawnCount: 2,
+          respawnDelaySec: 22.0,
+          ring: 2,
+          requiredCharterStar: 2,
+        ),
+        MonsterCampConfig(
+          id: 'camp_shaman_sw',
+          monsterId: 'mire_lurker_shaman',
+          position: Vector2(880.0, 2320.0),
+          spawnCount: 2,
+          respawnDelaySec: 22.0,
+          ring: 2,
+          requiredCharterStar: 2,
+        ),
+        MonsterCampConfig(
+          id: 'camp_hydra_s',
+          monsterId: 'deep_swamp_hydra',
+          position: Vector2(1600.0, 2560.0),
+          spawnCount: 1,
+          respawnDelaySec: 32.0,
+          ring: 2,
+          requiredCharterStar: 2,
+        ),
+        MonsterCampConfig(
+          id: 'camp_dreadknight_n',
+          monsterId: 'briar_dreadknight',
+          position: Vector2(1600.0, 520.0),
+          spawnCount: 2,
+          respawnDelaySec: 30.0,
+          ring: 3,
+          requiredCharterStar: 4,
+        ),
+        MonsterCampConfig(
+          id: 'camp_wyrm_ne',
+          monsterId: 'glacial_wyrm',
+          position: Vector2(2680.0, 560.0),
+          spawnCount: 1,
+          respawnDelaySec: 45.0,
+          ring: 3,
+          requiredCharterStar: 4,
+        ),
+      ],
     );
   }
 
@@ -735,6 +1775,8 @@ class GameConfig {
       footprintWidthTiles: _reqInt(fp, 'width', min: 1, max: 8),
       footprintHeightTiles: _reqInt(fp, 'height', min: 1, max: 8),
       position: _reqVector2(m, 'position'),
+      basePassiveGoldPerMin:
+          _optInt(m, 'basePassiveGoldPerMin', defaultValue: 0, min: 0),
       guildClass: guildRaw is String ? _parseHeroRole(guildRaw) : null,
       upgradeId: _reqString(upg, 'id'),
       upgradeName: _reqString(upg, 'name'),
@@ -757,12 +1799,16 @@ class GameConfig {
       buildingId: _reqString(m, 'buildingId'),
       classReq: classRaw is String ? _parseHeroRole(classRaw) : null,
       minLevel: _reqInt(m, 'minLevel', min: 1, max: 99),
+      minCharterStar: _optInt(m, 'minCharterStar', defaultValue: 1, min: 1),
       price: _reqInt(m, 'price', min: 0),
       healAmount: _optInt(m, 'healAmount', defaultValue: 0, min: 0),
       atkBonus: _optInt(m, 'atkBonus', defaultValue: 0, min: 0),
       hpBonus: _optInt(m, 'hpBonus', defaultValue: 0, min: 0),
       defBonus: _optInt(m, 'defBonus', defaultValue: 0, min: 0),
       mpBonus: _optInt(m, 'mpBonus', defaultValue: 0, min: 0),
+      hasteBonus: _optDouble(m, 'hasteBonus', defaultValue: 0.0, min: 0.0, max: 2.0),
+      buffDurationSec:
+          _optDouble(m, 'buffDurationSec', defaultValue: 0.0, min: 0.0, max: 300.0),
     );
   }
 
@@ -786,6 +1832,58 @@ class GameConfig {
           _optDouble(m, 'aoeRadiusPx', defaultValue: 0.0, min: 0.0, max: 500.0),
       slowMultiplier:
           _optDouble(m, 'slowMultiplier', defaultValue: 0.0, min: 0.0, max: 0.9),
+      healAmount: _optInt(m, 'healAmount', defaultValue: 0, min: 0),
+      hasteBonus:
+          _optDouble(m, 'hasteBonus', defaultValue: 0.0, min: 0.0, max: 2.0),
+      damageAmp:
+          _optDouble(m, 'damageAmp', defaultValue: 0.0, min: 0.0, max: 2.0),
+      targetsAlly: _optBool(m, 'targetsAlly', defaultValue: false),
+    );
+  }
+
+  static CharterTierConfig _parseCharterTier(Object? raw) {
+    final Map<String, Object?> m = _asMap(raw, 'charterTiers[]');
+    return CharterTierConfig(
+      starRank: _reqInt(m, 'starRank', min: 1, max: 5),
+      title: _reqString(m, 'title'),
+      gridSize: _reqInt(m, 'gridSize', min: 4, max: 64),
+      populationCap: _reqInt(m, 'populationCap', min: 1, max: 50),
+      goldCost: _reqInt(m, 'goldCost', min: 0),
+      bossShardCost: _reqInt(m, 'bossShardCost', min: 0),
+      requiredHeroCount: _optInt(m, 'requiredHeroCount', defaultValue: 0, min: 0),
+      requiredHeroLevel: _optInt(m, 'requiredHeroLevel', defaultValue: 1, min: 1),
+      requiredCottages: _optInt(m, 'requiredCottages', defaultValue: 0, min: 0),
+      unlocksSummary: _reqString(m, 'unlocksSummary'),
+    );
+  }
+
+  static BuildingBlueprintConfig _parseBlueprint(Object? raw) {
+    final Map<String, Object?> m = _asMap(raw, 'buildableCatalog[]');
+    final Map<String, Object?> fp = _reqMap(m, 'footprintTiles');
+    final Map<String, Object?> upg = _reqMap(m, 'microUpgrade');
+    final Object? guildRaw = m['guildClass'];
+    return BuildingBlueprintConfig(
+      id: _reqString(m, 'id'),
+      name: _reqString(m, 'name'),
+      description: _reqString(m, 'description'),
+      footprintWidthTiles: _reqInt(fp, 'width', min: 1, max: 8),
+      footprintHeightTiles: _reqInt(fp, 'height', min: 1, max: 8),
+      kind: _parseBuildingKind(_reqString(m, 'kind')),
+      guildClass: guildRaw is String ? _parseHeroRole(guildRaw) : null,
+      buildCost: _reqInt(m, 'buildCost', min: 0),
+      requiredCharterStar: _optInt(m, 'requiredCharterStar', defaultValue: 1, min: 1),
+      basePassiveGoldPerMin:
+          _optInt(m, 'basePassiveGoldPerMin', defaultValue: 0, min: 0),
+      isRepeatable: _optBool(m, 'isRepeatable', defaultValue: false),
+      maxCount: _optInt(m, 'maxCount', defaultValue: 1, min: 1),
+      upgradeId: _reqString(upg, 'id'),
+      upgradeName: _reqString(upg, 'name'),
+      upgradeDescription: _reqString(upg, 'description'),
+      upgradeBaseCost: _reqInt(upg, 'baseCost', min: 1),
+      upgradeCostMultiplier:
+          _reqDouble(upg, 'costMultiplier', min: 1.0, max: 5.0),
+      upgradeBonusPerLevel:
+          _reqDouble(upg, 'bonusPerLevel', min: 0.0, max: 1.0),
     );
   }
 
@@ -793,6 +1891,8 @@ class GameConfig {
     return switch (raw) {
       'squire' => HeroRole.squire,
       'apprentice' => HeroRole.apprentice,
+      'scout' => HeroRole.scout,
+      'acolyte' => HeroRole.acolyte,
       _ => throw FormatException('Unknown HeroRole "$raw".'),
     };
   }
@@ -801,7 +1901,17 @@ class GameConfig {
     return switch (raw) {
       'frontlineVanguard' => CombatAiRole.frontlineVanguard,
       'backlineStriker' => CombatAiRole.backlineStriker,
+      'backlineSupport' => CombatAiRole.backlineSupport,
       _ => throw FormatException('Unknown CombatAiRole "$raw".'),
+    };
+  }
+
+  static BuildingKind _parseBuildingKind(String raw) {
+    return switch (raw) {
+      'service' => BuildingKind.service,
+      'guild' => BuildingKind.guild,
+      'residentialLot' => BuildingKind.residentialLot,
+      _ => throw FormatException('Unknown BuildingKind "$raw".'),
     };
   }
 
@@ -820,8 +1930,24 @@ class GameConfig {
       'consumable' => ItemType.consumable,
       'weapon' => ItemType.weapon,
       'armor' => ItemType.armor,
+      'pastry' => ItemType.pastry,
       _ => throw FormatException('Unknown ItemType "$raw".'),
     };
+  }
+
+  static bool _optBool(
+    Map<String, Object?> parent,
+    String key, {
+    required bool defaultValue,
+  }) {
+    final Object? value = parent[key];
+    if (value == null) {
+      return defaultValue;
+    }
+    if (value is bool) {
+      return value;
+    }
+    throw FormatException('Expected boolean for "$key".');
   }
 
   static Map<String, Object?> _reqMap(Map<String, Object?> parent, String key) {

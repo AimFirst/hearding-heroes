@@ -8,6 +8,100 @@ enum SelectionType {
   building,
   hero,
   monster,
+  charter,
+  buildCatalog,
+}
+
+/// Read-only snapshot of Town Charter promotion status & prerequisites.
+class CharterSnapshot {
+  /// Creates a Town Charter snapshot.
+  const CharterSnapshot({
+    required this.currentStarRank,
+    required this.currentTitle,
+    required this.gridSize,
+    required this.populationCap,
+    required this.heroCount,
+    required this.bossShards,
+    required this.builtCottages,
+    this.nextStarRank,
+    this.nextTitle,
+    this.nextGridSize,
+    this.nextPopulationCap,
+    this.nextGoldCost,
+    this.nextBossShardCost,
+    this.requiredHeroCount,
+    this.requiredHeroLevel,
+    this.qualifyingHeroCount,
+    this.requiredCottages,
+    this.nextUnlocksSummary,
+    this.goldReady = false,
+    this.shardsReady = false,
+    this.heroesReady = false,
+    this.cottagesReady = false,
+    this.canPromote = false,
+  });
+
+  final int currentStarRank;
+  final String currentTitle;
+  final int gridSize;
+  final int populationCap;
+  final int heroCount;
+  final int bossShards;
+  final int builtCottages;
+  final int? nextStarRank;
+  final String? nextTitle;
+  final int? nextGridSize;
+  final int? nextPopulationCap;
+  final int? nextGoldCost;
+  final int? nextBossShardCost;
+  final int? requiredHeroCount;
+  final int? requiredHeroLevel;
+  final int? qualifyingHeroCount;
+  final int? requiredCottages;
+  final String? nextUnlocksSummary;
+  final bool goldReady;
+  final bool shardsReady;
+  final bool heroesReady;
+  final bool cottagesReady;
+  final bool canPromote;
+}
+
+/// Read-only snapshot of a constructible town building or residential lot.
+class BuildableBlueprintSnapshot {
+  /// Creates a buildable blueprint snapshot.
+  const BuildableBlueprintSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.widthTiles,
+    required this.heightTiles,
+    required this.kind,
+    required this.buildCost,
+    required this.requiredCharterStar,
+    required this.builtCount,
+    required this.maxCount,
+    required this.isUnlocked,
+    required this.canAfford,
+    required this.hasOpenSpace,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final int widthTiles;
+  final int heightTiles;
+  final BuildingKind kind;
+  final int buildCost;
+  final int requiredCharterStar;
+  final int builtCount;
+  final int maxCount;
+  final bool isUnlocked;
+  final bool canAfford;
+  final bool hasOpenSpace;
+
+  /// Whether another instance can currently be built.
+  bool get canBuild =>
+      isUnlocked && canAfford && hasOpenSpace && builtCount < maxCount;
 }
 
 /// Read-only snapshot of a Guild Hall skill tome for UI rendering.
@@ -69,6 +163,8 @@ class BuildingSnapshot {
   const BuildingSnapshot({
     required this.id,
     required this.name,
+    required this.kind,
+    required this.housingTier,
     required this.upgradeName,
     required this.upgradeDescription,
     required this.upgradeLevel,
@@ -78,10 +174,24 @@ class BuildingSnapshot {
     required this.canAffordUpgrade,
     required this.skills,
     required this.occupants,
+    this.ownerHeroName,
+    this.housingRecoveryBonusPercent = 0,
+    this.rentPerCycle = 0,
+    this.passiveGoldPerMin = 0,
+    this.nextPassiveGoldPerMin = 0,
+    this.canUpgradeManor = false,
   });
 
   final String id;
   final String name;
+  final BuildingKind kind;
+  final HousingTier housingTier;
+  final String? ownerHeroName;
+  final int housingRecoveryBonusPercent;
+  final int rentPerCycle;
+  final int passiveGoldPerMin;
+  final int nextPassiveGoldPerMin;
+  final bool canUpgradeManor;
   final String upgradeName;
   final String upgradeDescription;
   final int upgradeLevel;
@@ -224,6 +334,7 @@ class HeroSnapshot {
     required this.statusEffects,
     required this.state,
     required this.statusText,
+    this.homeName,
   });
 
   final String id;
@@ -252,9 +363,10 @@ class HeroSnapshot {
   final List<HeroStatusEffectSnapshot> statusEffects;
   final HeroState state;
   final String statusText;
+  final String? homeName;
 }
 
-/// Read-only snapshot of a Ring 1 monster for the inspection drawer.
+/// Read-only snapshot of an active Perimeter Wilds monster.
 class MonsterSnapshot {
   /// Creates a monster snapshot.
   const MonsterSnapshot({
@@ -273,6 +385,9 @@ class MonsterSnapshot {
     required this.bountyCost,
     required this.bountyBonus,
     required this.canAffordBounty,
+    this.ring = 1,
+    this.isElite = false,
+    this.bossShardDropChance = 0.0,
   });
 
   final String id;
@@ -290,6 +405,9 @@ class MonsterSnapshot {
   final int bountyCost;
   final int bountyBonus;
   final bool canAffordBounty;
+  final int ring;
+  final bool isElite;
+  final double bossShardDropChance;
 }
 
 /// Narrow, throttled reactive view-model bridging [SimulationEngine] to Flutter UI.
@@ -301,6 +419,9 @@ class TownViewModel extends ChangeNotifier {
 
   SelectionType _selectionType = SelectionType.none;
   String? _selectedId;
+  bool _isRearrangeMode = false;
+  String? _movingBuildingId;
+  String? _pendingBuildBlueprintId;
   double _notifyAccumulator = 0.0;
   int _cameraResetSeq = 0;
 
@@ -310,8 +431,120 @@ class TownViewModel extends ChangeNotifier {
   /// Current Treasury gold balance.
   int get treasuryGold => _engine.treasuryGold;
 
-  /// Current simulation speed (`0.0`, `1.0`, or `2.0`).
+  /// Current Boss Shards held in the Town Vault.
+  int get bossShards => _engine.bossShards;
+
+  /// Current Town Charter star rank (`1..5`).
+  int get charterStarRank => _engine.charterStarRank;
+
+  /// Current Town Charter title (e.g. `Frontier Camp`).
+  String get charterTitle => _engine.currentCharter.title;
+
+  /// Current active town grid size (`8`, `12`, `16`, `20`, or `24`).
+  int get townGridSize => _engine.activeTownGridSize;
+
+  /// Current hero population cap from the active Town Charter.
+  int get populationCap => _engine.currentCharter.populationCap;
+
+  /// Total heroes currently in the town roster.
+  int get totalHeroCount => _engine.heroes.length;
+
+  /// Remaining Well-Rested bonus duration in seconds (`0` when inactive).
+  double get wellRestedRemainingSec => _engine.wellRestedRemainingSec;
+
+  /// Latest offline catch-up report awaiting user dismissal, if any.
+  OfflineCatchUpReport? get pendingOfflineReport => _engine.lastOfflineReport;
+
+  /// Whether Layout Rearrange Mode is unlocked (`2-Star+`).
+  bool get canRearrangeLayout => _engine.charterStarRank >= 2;
+
+  /// Whether Layout Rearrange Mode is currently active.
+  bool get isRearrangeMode => _isRearrangeMode;
+
+  /// Building ID currently picked up in Layout Rearrange Mode, if any.
+  String? get movingBuildingId => _movingBuildingId;
+
+  /// Blueprint ID currently queued for tap-to-place construction, if any.
+  String? get pendingBuildBlueprintId => _pendingBuildBlueprintId;
+
+  /// Simulation speed (`0.0`, `1.0`, or `2.0`).
   double get timeScale => _engine.timeScale;
+
+  /// World config reference for coordinate conversions.
+  WorldConfig get worldConfig => _engine.config.world;
+
+  /// Combined passive Treasury gold per minute across all town buildings.
+  int get totalPassiveGoldPerMin => _engine.totalPassiveGoldPerMin;
+
+  /// Whether the Town Charter is ready for manual promotion right now.
+  bool get canPromoteCharter => _engine.canPromoteCharter();
+
+  /// Read-only snapshot of Town Charter status & promotion requirements.
+  CharterSnapshot get charterSnapshot {
+    final CharterTierConfig cur = _engine.currentCharter;
+    final CharterProgressStatus? status = _engine.evaluateNextCharter();
+    final CharterTierConfig? next = status?.nextTier;
+    return CharterSnapshot(
+      currentStarRank: cur.starRank,
+      currentTitle: cur.title,
+      gridSize: _engine.activeTownGridSize,
+      populationCap: cur.populationCap,
+      heroCount: _engine.heroes.length,
+      bossShards: _engine.bossShards,
+      builtCottages: _engine.builtHousingCount,
+      nextStarRank: next?.starRank,
+      nextTitle: next?.title,
+      nextGridSize: next?.gridSize,
+      nextPopulationCap: next?.populationCap,
+      nextGoldCost: next?.goldCost,
+      nextBossShardCost: next?.bossShardCost,
+      requiredHeroCount: next?.requiredHeroCount,
+      requiredHeroLevel: next?.requiredHeroLevel,
+      qualifyingHeroCount: status?.qualifyingHeroCount,
+      requiredCottages: next?.requiredCottages,
+      nextUnlocksSummary: next?.unlocksSummary,
+      goldReady: status?.goldReady ?? false,
+      shardsReady: status?.shardsReady ?? false,
+      heroesReady: status?.heroesReady ?? false,
+      cottagesReady: status?.cottagesReady ?? false,
+      canPromote: status?.canPromote ?? false,
+    );
+  }
+
+  /// Read-only catalog of constructible v0.2 buildings & residential lots.
+  List<BuildableBlueprintSnapshot> get buildableBlueprints {
+    return _engine.config.buildableCatalog.map((BuildingBlueprintConfig bp) {
+      final int builtCount = _engine.buildings.values
+          .where(
+            (BuildingState b) =>
+                b.id == bp.id || b.id.startsWith('${bp.id}_'),
+          )
+          .length;
+      final bool isUnlocked =
+          _engine.charterStarRank >= bp.requiredCharterStar;
+      final bool canAfford = _engine.treasuryGold >= bp.buildCost;
+      final bool hasSpace = _engine.findFirstOpenTile(
+            bp.footprintWidthTiles,
+            bp.footprintHeightTiles,
+          ) !=
+          null;
+      return BuildableBlueprintSnapshot(
+        id: bp.id,
+        name: bp.name,
+        description: bp.description,
+        widthTiles: bp.footprintWidthTiles,
+        heightTiles: bp.footprintHeightTiles,
+        kind: bp.kind,
+        buildCost: bp.buildCost,
+        requiredCharterStar: bp.requiredCharterStar,
+        builtCount: builtCount,
+        maxCount: bp.maxCount,
+        isUnlocked: isUnlocked,
+        canAfford: canAfford,
+        hasOpenSpace: hasSpace,
+      );
+    }).toList(growable: false);
+  }
 
   /// Number of heroes currently active (not knocked out and not napping).
   int get activeHeroCount {
@@ -378,9 +611,32 @@ class TownViewModel extends ChangeNotifier {
         )
         .toList(growable: false);
 
+    String? ownerName;
+    bool canUpgradeManor = false;
+    if (b.ownerHeroId != null) {
+      for (final HeroEntity h in _engine.heroes) {
+        if (h.id == b.ownerHeroId) {
+          ownerName = h.name;
+          canUpgradeManor = _engine.charterStarRank >= 4 &&
+              b.housingTier == HousingTier.cottage &&
+              h.level >= 15 &&
+              h.pocketGold >= EconomySystem.manorUpgradeCost;
+          break;
+        }
+      }
+    }
+
     return BuildingSnapshot(
       id: b.id,
       name: b.name,
+      kind: b.kind,
+      housingTier: b.housingTier,
+      ownerHeroName: ownerName,
+      housingRecoveryBonusPercent: (b.housingRecoveryBonus * 100.0).round(),
+      rentPerCycle: b.rentPerCycle,
+      passiveGoldPerMin: b.effectivePassiveGoldPerMin.round(),
+      nextPassiveGoldPerMin: b.nextPassiveGoldPerMin.round(),
+      canUpgradeManor: canUpgradeManor,
       upgradeName: b.upgradeName,
       upgradeDescription: b.upgradeDescription,
       upgradeLevel: b.upgradeLevel,
@@ -427,6 +683,10 @@ class TownViewModel extends ChangeNotifier {
     final HeroItemSlotSnapshot armorSlot = _buildArmorSlot(hero);
     final HeroItemSlotSnapshot potionSlot = _buildPotionSlot(hero);
 
+    final String? homeName = resolvedHero.homeBuildingId != null
+        ? _engine.buildings[resolvedHero.homeBuildingId!]?.name
+        : null;
+
     return HeroSnapshot(
       id: hero.id,
       name: hero.name,
@@ -456,6 +716,7 @@ class TownViewModel extends ChangeNotifier {
       statusEffects: statusEffects,
       state: hero.state,
       statusText: hero.statusText,
+      homeName: homeName,
     );
   }
 
@@ -493,6 +754,9 @@ class TownViewModel extends ChangeNotifier {
       bountyBonus: bountyBonus,
       canAffordBounty:
           !monster.hasBountyFlag && _engine.treasuryGold >= cost,
+      ring: monster.ring,
+      isElite: monster.isElite,
+      bossShardDropChance: monster.bossShardDropChance,
     );
   }
 
@@ -520,6 +784,12 @@ class TownViewModel extends ChangeNotifier {
 
   /// Selects a building by [buildingId].
   void selectBuilding(String buildingId) {
+    _pendingBuildBlueprintId = null;
+    if (_isRearrangeMode) {
+      _movingBuildingId = buildingId;
+      notifyListeners();
+      return;
+    }
     _selectionType = SelectionType.building;
     _selectedId = buildingId;
     notifyListeners();
@@ -527,6 +797,9 @@ class TownViewModel extends ChangeNotifier {
 
   /// Selects a hero by [heroId].
   void selectHero(String heroId) {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
     _selectionType = SelectionType.hero;
     _selectedId = heroId;
     notifyListeners();
@@ -534,18 +807,171 @@ class TownViewModel extends ChangeNotifier {
 
   /// Selects a monster by [monsterId].
   void selectMonster(String monsterId) {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
     _selectionType = SelectionType.monster;
     _selectedId = monsterId;
     notifyListeners();
   }
 
-  /// Clears the current drawer selection.
+  /// Opens the Town Charter promotion drawer.
+  void openCharterSheet() {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.charter;
+    _selectedId = 'charter';
+    notifyListeners();
+  }
+
+  /// Opens the Build Catalog drawer for new town buildings & residential lots.
+  void openBuildCatalog() {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.buildCatalog;
+    _selectedId = 'build_catalog';
+    notifyListeners();
+  }
+
+  /// Clears the current drawer selection and active placement modes.
   void clearSelection() {
-    if (_selectionType == SelectionType.none) {
+    if (_selectionType == SelectionType.none &&
+        !_isRearrangeMode &&
+        _pendingBuildBlueprintId == null) {
       return;
     }
     _selectionType = SelectionType.none;
     _selectedId = null;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    notifyListeners();
+  }
+
+  /// Toggles Layout Rearrange Mode (`2-Star+` unlock).
+  bool toggleRearrangeMode() {
+    if (!canRearrangeLayout) {
+      return false;
+    }
+    _pendingBuildBlueprintId = null;
+    _isRearrangeMode = !_isRearrangeMode;
+    _movingBuildingId = null;
+    if (_isRearrangeMode) {
+      _selectionType = SelectionType.none;
+      _selectedId = null;
+    }
+    notifyListeners();
+    return true;
+  }
+
+  /// Attempts to move the currently selected building in Rearrange Mode to
+  /// tile coordinates `(gridX, gridY)`.
+  bool moveSelectedBuildingToTile(int gridX, int gridY) {
+    final String? id = _movingBuildingId;
+    if (!_isRearrangeMode || id == null) {
+      return false;
+    }
+    final bool moved = _engine.moveBuilding(id, gridX, gridY);
+    if (moved) {
+      _movingBuildingId = null;
+      notifyListeners();
+    }
+    return moved;
+  }
+
+  /// Enters tap-to-place construction mode for [blueprintId].
+  void startPlacingBlueprint(String blueprintId) {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = blueprintId;
+    _selectionType = SelectionType.none;
+    _selectedId = null;
+    notifyListeners();
+  }
+
+  /// Cancels any active placement or rearrange mode cleanly.
+  void cancelPlacementMode() {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    notifyListeners();
+  }
+
+  /// Constructs the pending blueprint at tile `(gridX, gridY)`.
+  bool constructPendingAtTile(int gridX, int gridY) {
+    final String? bpId = _pendingBuildBlueprintId;
+    if (bpId == null) {
+      return false;
+    }
+    final BuildingState? created = _engine.constructBuilding(bpId, gridX, gridY);
+    if (created != null) {
+      _pendingBuildBlueprintId = null;
+      _selectionType = SelectionType.building;
+      _selectedId = created.id;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Automatically finds an open town tile and constructs [blueprintId].
+  bool autoConstructBlueprint(String blueprintId) {
+    for (final BuildingBlueprintConfig bp in _engine.config.buildableCatalog) {
+      if (bp.id == blueprintId) {
+        final (int, int)? slot = _engine.findFirstOpenTile(
+          bp.footprintWidthTiles,
+          bp.footprintHeightTiles,
+        );
+        if (slot == null) {
+          return false;
+        }
+        final BuildingState? created =
+            _engine.constructBuilding(blueprintId, slot.$1, slot.$2);
+        if (created != null) {
+          _pendingBuildBlueprintId = null;
+          _selectionType = SelectionType.building;
+          _selectedId = created.id;
+          notifyListeners();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Manually promotes the Town Charter to the next star rank.
+  bool promoteCharter() {
+    final bool ok = _engine.promoteCharter();
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Upgrades the selected Cottage to a Two-Story Manor if eligible.
+  bool upgradeSelectedCottageToManor() {
+    if (_selectionType != SelectionType.building || _selectedId == null) {
+      return false;
+    }
+    final bool ok = _engine.upgradeCottageToManor(_selectedId!);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Applies [elapsed] offline absence rewards & notifies UI banner.
+  OfflineCatchUpReport applyOfflineAbsence(Duration elapsed) {
+    final OfflineCatchUpReport report = _engine.applyOfflineAbsence(elapsed);
+    notifyListeners();
+    return report;
+  }
+
+  /// Dismisses the offline welcome-back summary card.
+  void dismissOfflineReport() {
+    _engine.clearOfflineReport();
     notifyListeners();
   }
 
@@ -622,6 +1048,34 @@ class TownViewModel extends ChangeNotifier {
               'Targeted by a Sovereign Bounty Flag. Heroes prioritize this '
               'monster for a +${bountyBonus}g kill bonus.',
           isBuff: false,
+        ),
+      );
+    }
+    if (monster.isMarked) {
+      final int ampPct = (monster.markedDamageAmp * 100.0).round();
+      effects.add(
+        StatusEffectSnapshot(
+          id: 'marked_target',
+          name: 'Marked Target',
+          description:
+              "Scout's Hunter Mark exposes weak points (+$ampPct% incoming damage).",
+          isBuff: false,
+          remainingSec: monster.markedRemaining,
+          totalSec: SkillCatalog.markedTarget.durationSec,
+        ),
+      );
+    }
+    if (monster.hasThorns) {
+      final int refPct = (monster.thornsReflectRatio * 100.0).round();
+      effects.add(
+        StatusEffectSnapshot(
+          id: 'thorny_bulwark',
+          name: 'Thorny Bulwark',
+          description:
+              'Briar shield reflects $refPct% of incoming melee and ranged damage.',
+          isBuff: true,
+          remainingSec: monster.thornsRemaining,
+          totalSec: 4.0,
         ),
       );
     }
@@ -721,6 +1175,105 @@ class TownViewModel extends ChangeNotifier {
         ),
       );
     }
+    if (hero.hasSanctuaryWard) {
+      final double acolyteBonus =
+          _engine.buildings['acolytes_chapel']?.totalBonus ?? 0.0;
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'sanctuary_ward',
+          name: 'Sanctuary Ward',
+          description:
+              'Golden Acolyte ward reducing incoming damage by 30%.',
+          isBuff: true,
+          remainingSec: hero.sanctuaryBuffRemaining,
+          totalSec:
+              SkillCatalog.sanctuaryWard.durationSec * (1.0 + acolyteBonus),
+        ),
+      );
+    }
+    if (hero.hasHasteBuff) {
+      final int pct = (hero.hasteMultiplier * 100.0).round();
+      final double acolyteBonus =
+          _engine.buildings['acolytes_chapel']?.totalBonus ?? 0.0;
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'blessing_of_haste',
+          name: 'Blessing of Haste',
+          description:
+              'Acolyte hymn increases movement and attack speed by +$pct%.',
+          isBuff: true,
+          remainingSec: hero.hasteBuffRemaining,
+          totalSec:
+              SkillCatalog.blessingOfHaste.durationSec * (1.0 + acolyteBonus),
+        ),
+      );
+    }
+    if (hero.hasPastryBuff) {
+      final int pct = (hero.pastryHasteBonus * 100.0).round();
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'pastry_haste',
+          name: 'Bakery Pastry Rush',
+          description:
+              'Warm Cozy Bakery treat grants +$pct% attack and movement speed.',
+          isBuff: true,
+          remainingSec: hero.pastryBuffRemaining,
+          totalSec: 45.0,
+        ),
+      );
+    }
+    if (hero.hasEvasiveBuff) {
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'evasive_roll',
+          name: 'Evasive Sprint',
+          description:
+              'Scout tumble burst granting +25% movement speed.',
+          isBuff: true,
+          remainingSec: hero.evasiveBuffRemaining,
+          totalSec: SkillCatalog.evasiveRoll.durationSec,
+        ),
+      );
+    }
+    if (_engine.isWellRested) {
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'well_rested',
+          name: 'Well-Rested',
+          description:
+              'Town hospitality grants +25% XP and +25% Gold drops after returning.',
+          isBuff: true,
+          remainingSec: _engine.wellRestedRemainingSec,
+          totalSec: OfflineCatchUpSystem.wellRestedDurationSec,
+        ),
+      );
+    }
+    if (hero.isSlowed) {
+      final int pct = (hero.slowMultiplier * 100.0).round();
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'chilled',
+          name: 'Frostfire Chill',
+          description: 'Glacial Wyrm breath slowed movement speed by $pct%.',
+          isBuff: false,
+          remainingSec: hero.slowRemaining,
+          totalSec: 3.0,
+        ),
+      );
+    }
+    if (hero.housingRecoveryBonus > 0.0) {
+      final int pct = (hero.housingRecoveryBonus * 100.0).round();
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'housing_bonus',
+          name: 'Homeowner Sanctuary',
+          description:
+              'Personal Cottage/Manor accelerates knockout recovery speed by +$pct% '
+              'and pays Treasury rent.',
+          isBuff: true,
+        ),
+      );
+    }
     if (hero.cozyBedsBonus > 0.0) {
       final String pct = (hero.cozyBedsBonus * 100.0).toStringAsFixed(1);
       effects.add(
@@ -739,8 +1292,12 @@ class TownViewModel extends ChangeNotifier {
   HeroItemSlotSnapshot _buildWeaponSlot(HeroEntity hero) {
     final ItemDefinition? wpn = hero.equippedWeapon;
     if (wpn == null) {
-      final String starterName =
-          hero.role == HeroRole.squire ? 'Training Blade' : 'Wooden Twig';
+      final String starterName = switch (hero.role) {
+        HeroRole.squire => 'Training Blade',
+        HeroRole.apprentice => 'Wooden Twig',
+        HeroRole.scout => 'Practice Bow',
+        HeroRole.acolyte => 'Brass Bell',
+      };
       return HeroItemSlotSnapshot(
         slotId: 'weapon',
         itemId: null,
@@ -833,6 +1390,37 @@ class TownViewModel extends ChangeNotifier {
       return 'Erupts an icy burst dealing $dmgPct% ATK AoE damage in an '
           '${s.aoeRadiusPx.toStringAsFixed(0)}px radius and slowing enemies '
           'by $slowPct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.piercingVolley.id) {
+      final int pct = (s.atkMultiplier * 100).round();
+      return 'Fires a fan of emerald-fletched arrows dealing $pct% ATK AoE '
+          'damage in a ${s.aoeRadiusPx.toStringAsFixed(0)}px spread '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.evasiveRoll.id) {
+      return 'Acrobatic backstep tumbling away from close threats and granting '
+          '+25% speed for ${s.durationSec.toStringAsFixed(1)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.markedTarget.id) {
+      final int amp = (s.damageAmp * 100).round();
+      return 'Marks an enemy for ${s.durationSec.toStringAsFixed(0)}s so all '
+          'allies deal +$amp% extra damage (${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.sunbeamHeal.id) {
+      return 'Calls a warm sunbeam healing an injured ally for ${s.healAmount} HP '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.blessingOfHaste.id) {
+      final int pct = (s.hasteBonus * 100).round();
+      return 'Grants an ally +$pct% movement and attack speed for '
+          '${s.durationSec.toStringAsFixed(0)}s (${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.sanctuaryWard.id) {
+      final int pct = (s.damageReduction * 100).round();
+      return 'Shields an ally with golden light reducing incoming damage by '
+          '$pct% for ${s.durationSec.toStringAsFixed(0)}s '
           '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
     }
     return 'Active class skill (${s.cooldownSec.toStringAsFixed(0)}s cooldown).';

@@ -22,6 +22,7 @@ class ContextualDrawer extends StatelessWidget {
               child: _BuildingSheet(
                 building: vm.selectedBuilding!,
                 onUpgrade: vm.upgradeSelectedBuilding,
+                onUpgradeManor: vm.upgradeSelectedCottageToManor,
                 onResearch: vm.researchSkill,
                 onSelectHero: vm.selectHero,
                 onClose: vm.clearSelection,
@@ -37,6 +38,32 @@ class ContextualDrawer extends StatelessWidget {
               onPlaceBounty: vm.placeBountyOnSelectedMonster,
               onClose: vm.clearSelection,
             ),
+          SelectionType.charter => _DrawerCard(
+              child: _CharterSheet(
+                charter: vm.charterSnapshot,
+                treasuryGold: vm.treasuryGold,
+                onPromote: vm.promoteCharter,
+                onClose: vm.clearSelection,
+              ),
+            ),
+          SelectionType.buildCatalog => _DrawerCard(
+              child: _BuildCatalogSheet(
+                blueprints: vm.buildableBlueprints,
+                charterStarRank: vm.charterStarRank,
+                onPlace: vm.startPlacingBlueprint,
+                onAutoBuild: vm.autoConstructBlueprint,
+                onClose: vm.clearSelection,
+              ),
+            ),
+          _ when vm.isRearrangeMode || vm.pendingBuildBlueprintId != null =>
+            _DrawerCard(
+              child: _PlacementModeSheet(
+                isRearrangeMode: vm.isRearrangeMode,
+                movingBuildingId: vm.movingBuildingId,
+                pendingBlueprintId: vm.pendingBuildBlueprintId,
+                onCancel: vm.cancelPlacementMode,
+              ),
+            ),
           _ => null,
         };
 
@@ -48,7 +75,7 @@ class ContextualDrawer extends StatelessWidget {
                   top: false,
                   child: Padding(
                     key: ValueKey<String>(
-                      '${vm.selectionType.name}_${vm.selectedId}',
+                      '${vm.selectionType.name}_${vm.selectedId}_${vm.isRearrangeMode}_${vm.pendingBuildBlueprintId}',
                     ),
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: content,
@@ -93,6 +120,7 @@ class _BuildingSheet extends StatelessWidget {
   const _BuildingSheet({
     required this.building,
     required this.onUpgrade,
+    required this.onUpgradeManor,
     required this.onResearch,
     required this.onSelectHero,
     required this.onClose,
@@ -100,21 +128,33 @@ class _BuildingSheet extends StatelessWidget {
 
   final BuildingSnapshot building;
   final VoidCallback onUpgrade;
+  final VoidCallback onUpgradeManor;
   final bool Function(String skillId) onResearch;
   final void Function(String heroId) onSelectHero;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
+    final String subtitle = building.kind == BuildingKind.residentialLot
+        ? (building.housingTier == HousingTier.emptyLot
+            ? 'Available 1x1 Housing Plot (Heroes claim for 200g -> +72g/m)'
+            : 'Homeowner: ${building.ownerHeroName ?? 'Resident'} • '
+                '+${building.housingRecoveryBonusPercent}% Recovery • '
+                '+${building.passiveGoldPerMin}g/m')
+        : '${building.upgradeName} • Lv.${building.upgradeLevel}'
+            '${building.passiveGoldPerMin > 0 ? ' • +${building.passiveGoldPerMin}g/m' : ''}';
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _HeaderRow(
-          badgeLabel: 'T',
-          badgeColor: const Color(0xFFFFB74D),
+          badgeLabel: building.kind == BuildingKind.residentialLot ? 'H' : 'T',
+          badgeColor: building.kind == BuildingKind.residentialLot
+              ? const Color(0xFF81C784)
+              : const Color(0xFFFFB74D),
           title: building.name,
-          subtitle: '${building.upgradeName} • Lv.${building.upgradeLevel}',
+          subtitle: subtitle,
           onClose: onClose,
         ),
         const SizedBox(height: 6),
@@ -126,16 +166,41 @@ class _BuildingSheet extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
-                '→ +${building.nextBonusPercent.toStringAsFixed(1)}%',
-                style: const TextStyle(
-                  color: Color(0xFFA5D6A7),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
+                    '→ +${building.nextBonusPercent.toStringAsFixed(1)}%',
+                    style: const TextStyle(
+                      color: Color(0xFFA5D6A7),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (building.nextPassiveGoldPerMin > 0)
+                    Text(
+                      'Income: +${building.passiveGoldPerMin}g/m '
+                      '→ +${building.nextPassiveGoldPerMin}g/m',
+                      style: const TextStyle(
+                        color: Color(0xFFFFD54F),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
               ),
             ),
+            if (building.canUpgradeManor) ...<Widget>[
+              _ActionButton(
+                label: 'Manor (${EconomySystem.manorUpgradeCost}g)',
+                enabled: true,
+                activeColor: const Color(0xFF42A5F5),
+                activeTextColor: const Color(0xFFFFFFFF),
+                onTap: onUpgradeManor,
+              ),
+              const SizedBox(width: 6),
+            ],
             _ActionButton(
               label: 'Upgrade (${building.nextUpgradeCost}g)',
               enabled: building.canAffordUpgrade,
@@ -382,8 +447,24 @@ class _HeroSheetState extends State<_HeroSheet> {
   @override
   Widget build(BuildContext context) {
     final HeroSnapshot hero = widget.hero;
-    final String classLabel =
-        hero.role == HeroRole.squire ? 'Squire' : 'Apprentice';
+    final String classLabel = switch (hero.role) {
+      HeroRole.squire => 'Squire',
+      HeroRole.apprentice => 'Apprentice',
+      HeroRole.scout => 'Scout',
+      HeroRole.acolyte => 'Acolyte',
+    };
+    final String badgeCode = switch (hero.role) {
+      HeroRole.squire => 'S',
+      HeroRole.apprentice => 'A',
+      HeroRole.scout => 'R',
+      HeroRole.acolyte => 'C',
+    };
+    final Color badgeColor = switch (hero.role) {
+      HeroRole.squire => const Color(0xFF64B5F6),
+      HeroRole.apprentice => const Color(0xFFCE93D8),
+      HeroRole.scout => const Color(0xFF81C784),
+      HeroRole.acolyte => const Color(0xFFFFD54F),
+    };
     final double hpFrac =
         hero.maxHp > 0 ? (hero.currentHp / hero.maxHp).clamp(0.0, 1.0) : 0.0;
     final double xpFrac = hero.xpToNextLevel > 0
@@ -409,12 +490,11 @@ class _HeroSheetState extends State<_HeroSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _HeaderRow(
-                badgeLabel: hero.role == HeroRole.squire ? 'S' : 'A',
-                badgeColor: hero.role == HeroRole.squire
-                    ? const Color(0xFF64B5F6)
-                    : const Color(0xFFCE93D8),
+                badgeLabel: badgeCode,
+                badgeColor: badgeColor,
                 title: hero.name,
-                subtitle: 'Lv.${hero.level} $classLabel • ${hero.traitLabel}',
+                subtitle: 'Lv.${hero.level} $classLabel • ${hero.traitLabel}'
+                    '${hero.homeName != null ? ' • ${hero.homeName}' : ''}',
                 onClose: widget.onClose,
               ),
               const SizedBox(height: 6),
@@ -805,6 +885,10 @@ class _SkillCooldownTile extends StatelessWidget {
       'aegis_aura' => const Color(0xFF13485E),
       'fireball' => const Color(0xFF6B2A14),
       'frost_nova' => const Color(0xFF174A6E),
+      'piercing_volley' || 'evasive_roll' || 'marked_target' =>
+        const Color(0xFF1B4D2B),
+      'sunbeam_heal' || 'blessing_of_haste' || 'sanctuary_ward' =>
+        const Color(0xFF5A4512),
       _ => const Color(0xFF3E304F),
     };
     final Color borderColor = selected
@@ -976,6 +1060,34 @@ class _SkillIconPainter extends CustomPainter {
       return;
     }
 
+    if (skillId == 'piercing_volley' || skillId == 'marked_target') {
+      stroke.color = skillId == 'marked_target'
+          ? const Color(0xFFEF5350)
+          : const Color(0xFF69F0AE);
+      stroke.strokeWidth = 2.0;
+      canvas.drawCircle(c, 10.0, stroke);
+      canvas.drawLine(c + const Offset(-11, 0), c + const Offset(11, 0), stroke);
+      canvas.drawLine(c + const Offset(0, -11), c + const Offset(0, 11), stroke);
+      return;
+    }
+
+    if (skillId == 'sunbeam_heal' ||
+        skillId == 'blessing_of_haste' ||
+        skillId == 'sanctuary_ward') {
+      fill.color = const Color(0xFFFFD54F);
+      canvas.drawCircle(c, 6.0, fill);
+      stroke.color = const Color(0xFFFFF59D);
+      for (int i = 0; i < 4; i++) {
+        final double a = (i / 4.0) * math.pi;
+        canvas.drawLine(
+          c - Offset(math.cos(a) * 12, math.sin(a) * 12),
+          c + Offset(math.cos(a) * 12, math.sin(a) * 12),
+          stroke,
+        );
+      }
+      return;
+    }
+
     fill.color = const Color(0xFFCE93D8);
     canvas.drawCircle(c, 8.0, fill);
   }
@@ -1095,6 +1207,28 @@ class _StatusIconPainter extends CustomPainter {
         canvas.drawLine(c + const Offset(6, 6), c + const Offset(-6, -6), stroke);
         fill.color = const Color(0xFFFFCA28);
         canvas.drawCircle(c, 2.0, fill);
+      case 'well_rested':
+      case 'pastry_haste':
+      case 'blessing_of_haste':
+        fill.color = const Color(0xFFFFD54F);
+        canvas.drawCircle(c, 6.0, fill);
+      case 'sanctuary_ward':
+      case 'housing_bonus':
+        fill.color = const Color(0xFF81C784);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: 12, height: 10),
+            const Radius.circular(3),
+          ),
+          fill,
+        );
+      case 'marked_target':
+      case 'thorny_bulwark':
+        stroke.color = effectId == 'marked_target'
+            ? const Color(0xFFEF5350)
+            : const Color(0xFF66BB6A);
+        stroke.strokeWidth = 2.0;
+        canvas.drawCircle(c, 6.5, stroke);
       default:
         fill.color = const Color(0xFF80DEEA);
         canvas.drawCircle(c, 5.0, fill);
@@ -1215,11 +1349,13 @@ class _MonsterSheetState extends State<_MonsterSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _HeaderRow(
-                badgeLabel: 'M',
-                badgeColor: const Color(0xFFEF9A9A),
-                title: monster.name,
+                badgeLabel: monster.isElite ? 'E' : 'M',
+                badgeColor: monster.isElite
+                    ? const Color(0xFFFFD54F)
+                    : const Color(0xFFEF9A9A),
+                title: monster.isElite ? '${monster.name} (Elite)' : monster.name,
                 subtitle:
-                    'Lv.${monster.level} • ATK ${monster.atk} • DEF ${monster.def}',
+                    'Lv.${monster.level} • Ring ${monster.ring} • ATK ${monster.atk} • DEF ${monster.def}',
                 onClose: widget.onClose,
               ),
               const SizedBox(height: 6),
@@ -1874,13 +2010,46 @@ class _HeroPortraitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isSquire = occupant.role == HeroRole.squire;
-    final Color roleColor =
-        isSquire ? const Color(0xFF64B5F6) : const Color(0xFFCE93D8);
-    final String assetPath = isSquire
-        ? 'assets/sprites/heroes/squire_body.png'
-        : 'assets/sprites/heroes/apprentice_body.png';
+    final String assetPath = switch (occupant.role) {
+      HeroRole.squire => 'assets/sprites/heroes/squire_body.png',
+      HeroRole.apprentice => 'assets/sprites/heroes/apprentice_body.png',
+      HeroRole.scout => 'assets/sprites/heroes/scout_body.png',
+      HeroRole.acolyte => 'assets/sprites/heroes/acolyte_body.png',
+    };
+    final Color roleColor = switch (occupant.role) {
+      HeroRole.squire => const Color(0xFF64B5F6),
+      HeroRole.apprentice => const Color(0xFFCE93D8),
+      HeroRole.scout => const Color(0xFF81C784),
+      HeroRole.acolyte => const Color(0xFFFFD54F),
+    };
+    final String badgeLetter = switch (occupant.role) {
+      HeroRole.squire => 'S',
+      HeroRole.apprentice => 'A',
+      HeroRole.scout => 'R',
+      HeroRole.acolyte => 'C',
+    };
     final String firstName = occupant.name.split(' ').first;
+
+    Widget fallbackAvatar() {
+      return Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: roleColor.withValues(alpha: 0.2),
+          shape: BoxShape.circle,
+          border: Border.all(color: roleColor),
+        ),
+        child: Text(
+          badgeLetter,
+          style: TextStyle(
+            color: roleColor,
+            fontSize: 12,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      );
+    }
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1913,24 +2082,7 @@ class _HeroPortraitCard extends StatelessWidget {
                           Object error,
                           StackTrace? stackTrace,
                         ) {
-                          return Container(
-                            width: 28,
-                            height: 28,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: roleColor.withValues(alpha: 0.2),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: roleColor),
-                            ),
-                            child: Text(
-                              isSquire ? 'S' : 'A',
-                              style: TextStyle(
-                                color: roleColor,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          );
+                          return fallbackAvatar();
                         },
                       ),
                     ),
@@ -1998,6 +2150,283 @@ class _HeroPortraitCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+class _CharterSheet extends StatelessWidget {
+  const _CharterSheet({
+    required this.charter,
+    required this.treasuryGold,
+    required this.onPromote,
+    required this.onClose,
+  });
+
+  final CharterSnapshot charter;
+  final int treasuryGold;
+  final VoidCallback onPromote;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isMax = charter.nextStarRank == null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _HeaderRow(
+          badgeLabel: '${charter.currentStarRank}★',
+          badgeColor: const Color(0xFFFFD54F),
+          title: '${charter.currentStarRank}-Star: ${charter.currentTitle}',
+          subtitle:
+              'Grid ${charter.gridSize}x${charter.gridSize} • Pop ${charter.heroCount}/${charter.populationCap} • ${charter.bossShards} Boss Shards',
+          onClose: onClose,
+        ),
+        const SizedBox(height: 8),
+        if (isMax)
+          const Text(
+            'Royal Charter attained! Maximum town enclosure (24x24) and population cap (20) unlocked.',
+            style: TextStyle(color: Color(0xFFA5D6A7), fontSize: 11.5),
+          )
+        else ...<Widget>[
+          Text(
+            'Next Promotion: ${charter.nextStarRank}-Star ${charter.nextTitle} '
+            '(${charter.nextGridSize}x${charter.nextGridSize}, Pop ${charter.nextPopulationCap})',
+            style: const TextStyle(
+              color: Color(0xFFFFE082),
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            charter.nextUnlocksSummary ?? '',
+            style: const TextStyle(color: Color(0xFFD7CCC8), fontSize: 11),
+          ),
+          const SizedBox(height: 8),
+          _ReqLine(
+            label: 'Treasury Gold: ${treasuryGold}g / ${charter.nextGoldCost}g',
+            met: charter.goldReady,
+          ),
+          _ReqLine(
+            label:
+                'Boss Shards: ${charter.bossShards} / ${charter.nextBossShardCost}',
+            met: charter.shardsReady,
+          ),
+          if ((charter.requiredHeroCount ?? 0) > 0)
+            _ReqLine(
+              label:
+                  'Heroes Lv.${charter.requiredHeroLevel}+: ${charter.qualifyingHeroCount}/${charter.requiredHeroCount}',
+              met: charter.heroesReady,
+            ),
+          if ((charter.requiredCottages ?? 0) > 0)
+            _ReqLine(
+              label:
+                  'Hero Cottages: ${charter.builtCottages}/${charter.requiredCottages}',
+              met: charter.cottagesReady,
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ActionButton(
+              label: 'Promote to ${charter.nextStarRank}★ Charter',
+              enabled: charter.canPromote,
+              activeColor: const Color(0xFFD99335),
+              activeTextColor: const Color(0xFF1F160D),
+              onTap: onPromote,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ReqLine extends StatelessWidget {
+  const _ReqLine({required this.label, required this.met});
+
+  final String label;
+  final bool met;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Text(
+        '${met ? '[✓]' : '[ ]'} $label',
+        style: TextStyle(
+          color: met ? const Color(0xFF81C784) : const Color(0xFFBCAAA4),
+          fontSize: 11,
+          fontWeight: met ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
+class _BuildCatalogSheet extends StatelessWidget {
+  const _BuildCatalogSheet({
+    required this.blueprints,
+    required this.charterStarRank,
+    required this.onPlace,
+    required this.onAutoBuild,
+    required this.onClose,
+  });
+
+  final List<BuildableBlueprintSnapshot> blueprints;
+  final int charterStarRank;
+  final void Function(String blueprintId) onPlace;
+  final void Function(String blueprintId) onAutoBuild;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _HeaderRow(
+          badgeLabel: 'B',
+          badgeColor: const Color(0xFF81C784),
+          title: 'Town Construction Catalog',
+          subtitle: 'Current Rank: $charterStarRank-Star Charter',
+          onClose: onClose,
+        ),
+        const SizedBox(height: 8),
+        for (final BuildableBlueprintSnapshot bp in blueprints)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2D241C),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: bp.canBuild
+                    ? const Color(0xFF66BB6A)
+                    : const Color(0xFF544333),
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${bp.name} (${bp.widthTiles}x${bp.heightTiles})'
+                        '${bp.maxCount > 1 ? ' [${bp.builtCount}/${bp.maxCount}]' : ''}',
+                        style: const TextStyle(
+                          color: Color(0xFFFFF8E1),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        bp.isUnlocked
+                            ? bp.description
+                            : 'Unlocks at ${bp.requiredCharterStar}-Star Charter',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFBCAAA4),
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                if (bp.builtCount >= bp.maxCount)
+                  const Text(
+                    'Built',
+                    style: TextStyle(
+                      color: Color(0xFF81C784),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  )
+                else ...<Widget>[
+                  _ActionButton(
+                    label: 'Place (${bp.buildCost}g)',
+                    enabled: bp.canBuild,
+                    activeColor: const Color(0xFF4C86C6),
+                    activeTextColor: const Color(0xFFFFFFFF),
+                    onTap: () => onPlace(bp.id),
+                  ),
+                  const SizedBox(width: 4),
+                  _ActionButton(
+                    label: 'Auto',
+                    enabled: bp.canBuild,
+                    activeColor: const Color(0xFFD99335),
+                    activeTextColor: const Color(0xFF1F160D),
+                    onTap: () => onAutoBuild(bp.id),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PlacementModeSheet extends StatelessWidget {
+  const _PlacementModeSheet({
+    required this.isRearrangeMode,
+    required this.movingBuildingId,
+    required this.pendingBlueprintId,
+    required this.onCancel,
+  });
+
+  final bool isRearrangeMode;
+  final String? movingBuildingId;
+  final String? pendingBlueprintId;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final String title = isRearrangeMode
+        ? 'Layout Rearrange Mode'
+        : 'Construct Building';
+    final String hint = isRearrangeMode
+        ? (movingBuildingId == null
+            ? 'Tap any town building to pick it up.'
+            : 'Tap any highlighted green tile inside town walls to place it.')
+        : 'Tap any highlighted green tile inside town walls to build.';
+
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Color(0xFFFFE082),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                hint,
+                style: const TextStyle(color: Color(0xFFF5EFE6), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        _ActionButton(
+          label: 'Cancel',
+          enabled: true,
+          activeColor: const Color(0xFF6D4C41),
+          activeTextColor: const Color(0xFFFFF8E1),
+          onTap: onCancel,
+        ),
+      ],
     );
   }
 }
