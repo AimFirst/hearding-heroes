@@ -307,6 +307,29 @@ class _HeroSheetState extends State<_HeroSheet> {
           );
         }
       }
+    } else if (key.startsWith('item:')) {
+      final String slotId = key.substring(5);
+      final HeroItemSlotSnapshot? slot = switch (slotId) {
+        'weapon' => widget.hero.weaponSlot,
+        'armor' => widget.hero.armorSlot,
+        'potion' => widget.hero.potionSlot,
+        _ => null,
+      };
+      if (slot != null) {
+        final Color badgeColor = slot.slotId == 'potion'
+            ? (slot.isPopulated
+                ? const Color(0xFF69F0AE)
+                : const Color(0xFFEF9A9A))
+            : (slot.isPopulated
+                ? const Color(0xFFFFCA28)
+                : const Color(0xFF9E9E9E));
+        return _DetailCardData(
+          title: slot.name,
+          badgeText: slot.badgeText,
+          badgeColor: badgeColor,
+          description: slot.description,
+        );
+      }
     }
     return _cachedDetail;
   }
@@ -382,22 +405,62 @@ class _HeroSheetState extends State<_HeroSheet> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Gear: ${hero.weaponName}, ${hero.armorName}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(color: Color(0xFFE0D6CA), fontSize: 11.5),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                'Bag: ${hero.pocketGold}g • Vials: ${hero.potions}/${hero.maxPotions} • '
-                'ATK ${hero.atk} / DEF ${hero.def}',
+                'Bag: ${hero.pocketGold}g • ATK ${hero.atk} • DEF ${hero.def}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
                     const TextStyle(color: Color(0xFFD7CCC8), fontSize: 11.5),
               ),
               const SizedBox(height: 8),
+              SizedBox(
+                height: 44,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 46,
+                      child: Text(
+                        'Gear:',
+                        style: TextStyle(
+                          color: Color(0xFFBCAAA4),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: <Widget>[
+                            _ItemSlotTile(
+                              slot: hero.weaponSlot,
+                              role: hero.role,
+                              selected: _selectedInfoKey == 'item:weapon',
+                              onTap: () => _toggleInfo('item:weapon'),
+                            ),
+                            const SizedBox(width: 8),
+                            _ItemSlotTile(
+                              slot: hero.armorSlot,
+                              role: hero.role,
+                              selected: _selectedInfoKey == 'item:armor',
+                              onTap: () => _toggleInfo('item:armor'),
+                            ),
+                            const SizedBox(width: 8),
+                            _ItemSlotTile(
+                              slot: hero.potionSlot,
+                              role: hero.role,
+                              selected: _selectedInfoKey == 'item:potion',
+                              onTap: () => _toggleInfo('item:potion'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
               SizedBox(
                 height: 32,
                 child: Row(
@@ -1222,5 +1285,356 @@ class _StatBar extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _ItemSlotTile extends StatelessWidget {
+  const _ItemSlotTile({
+    required this.slot,
+    required this.role,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HeroItemSlotSnapshot slot;
+  final HeroRole role;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bgColor = slot.isPopulated
+        ? (slot.slotId == 'potion'
+            ? const Color(0xFF1A3A2B)
+            : const Color(0xFF34271B))
+        : const Color(0xFF211C18);
+    final Color borderColor = selected
+        ? const Color(0xFFFFE082)
+        : (slot.isPopulated
+            ? (slot.slotId == 'potion'
+                ? const Color(0xFF69F0AE)
+                : const Color(0xFFD4A037))
+            : const Color(0xFF4F443A));
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor, width: selected ? 2.0 : 1.5),
+          ),
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _ItemIconPainter(
+                    slotId: slot.slotId,
+                    itemId: slot.itemId,
+                    isPopulated: slot.isPopulated,
+                    role: role,
+                  ),
+                ),
+              ),
+              if (slot.count != null && slot.maxCount != null)
+                Positioned(
+                  right: 2,
+                  bottom: 1,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xD9120E0B),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      '${slot.count}/${slot.maxCount}',
+                      style: TextStyle(
+                        color: slot.isPopulated
+                            ? const Color(0xFFB9F6CA)
+                            : const Color(0xFF9E8D7B),
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                )
+              else if (slot.isPopulated)
+                Positioned(
+                  right: 3,
+                  top: 3,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: _tierDotColor(slot.itemId),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF1A1410),
+                        width: 0.8,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _tierDotColor(String? itemId) {
+    if (itemId == 'wpn_reinf_blade' || itemId == 'wpn_runed_wand') {
+      return const Color(0xFF40C4FF);
+    }
+    return const Color(0xFFFFD54F);
+  }
+}
+
+class _ItemIconPainter extends CustomPainter {
+  const _ItemIconPainter({
+    required this.slotId,
+    required this.itemId,
+    required this.isPopulated,
+    required this.role,
+  });
+
+  final String slotId;
+  final String? itemId;
+  final bool isPopulated;
+  final HeroRole role;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width / 2, size.height / 2);
+    final Paint fill = Paint()..style = PaintingStyle.fill;
+    final Paint stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 1.6;
+
+    if (slotId == 'weapon') {
+      _paintWeapon(canvas, c, fill, stroke);
+    } else if (slotId == 'armor') {
+      _paintArmor(canvas, c, fill, stroke);
+    } else {
+      _paintPotion(canvas, c, fill, stroke);
+    }
+  }
+
+  void _paintWeapon(Canvas canvas, Offset c, Paint fill, Paint stroke) {
+    if (role == HeroRole.squire) {
+      // Diagonal sword.
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(math.pi / 4.0);
+      final Color bladeColor = switch (itemId) {
+        'wpn_bronze_sword' => const Color(0xFFE09F5A),
+        'wpn_reinf_blade' => const Color(0xFFE3F2FD),
+        _ => const Color(0xFF6B5E53),
+      };
+      final Color guardColor = isPopulated
+          ? const Color(0xFFFFCA28)
+          : const Color(0xFF5A4E44);
+      final Path blade = Path()
+        ..moveTo(0, -14)
+        ..lineTo(3.2, -9)
+        ..lineTo(3.2, 5)
+        ..lineTo(-3.2, 5)
+        ..lineTo(-3.2, -9)
+        ..close();
+      fill.color = bladeColor;
+      stroke.color = isPopulated
+          ? const Color(0xFF2B1D12)
+          : const Color(0xFF433930);
+      canvas.drawPath(blade, fill);
+      canvas.drawPath(blade, stroke);
+      // Crossguard & hilt
+      fill.color = guardColor;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-6.5, 4, 13, 3.2),
+          const Radius.circular(1.5),
+        ),
+        fill,
+      );
+      fill.color = const Color(0xFF6D4C41);
+      canvas.drawRect(const Rect.fromLTWH(-1.6, 7.2, 3.2, 5.5), fill);
+      canvas.restore();
+      return;
+    }
+
+    // Diagonal mage staff / wand.
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(math.pi / 4.0);
+    fill.color = switch (itemId) {
+      'wpn_oak_staff' => const Color(0xFF8D6E63),
+      'wpn_runed_wand' => const Color(0xFF7E57C2),
+      _ => const Color(0xFF5A4E44),
+    };
+    stroke.color = isPopulated
+        ? const Color(0xFF2B1D12)
+        : const Color(0xFF433930);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-2.0, -7, 4.0, 20),
+        const Radius.circular(1.5),
+      ),
+      fill,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-2.0, -7, 4.0, 20),
+        const Radius.circular(1.5),
+      ),
+      stroke,
+    );
+    if (isPopulated) {
+      final Color orbColor = itemId == 'wpn_runed_wand'
+          ? const Color(0xFF40C4FF)
+          : const Color(0xFF26C6DA);
+      fill.color = orbColor.withValues(alpha: 0.35);
+      canvas.drawCircle(const Offset(0, -10), 6.5, fill);
+      fill.color = orbColor;
+      canvas.drawCircle(const Offset(0, -10), 4.2, fill);
+      canvas.drawCircle(const Offset(0, -10), 4.2, stroke);
+    } else {
+      fill.color = const Color(0xFF6D5F53);
+      canvas.drawCircle(const Offset(0, -9.5), 3.0, fill);
+    }
+    canvas.restore();
+  }
+
+  void _paintArmor(Canvas canvas, Offset c, Paint fill, Paint stroke) {
+    if (itemId == 'arm_bronze_buckler') {
+      // Cast bronze buckler with central boss and rivets.
+      fill.color = const Color(0xFFD98A3C);
+      stroke.color = const Color(0xFF3E2723);
+      canvas.drawCircle(c, 12.0, fill);
+      canvas.drawCircle(c, 12.0, stroke);
+      stroke.color = const Color(0xFFFFE082);
+      canvas.drawCircle(c, 8.8, stroke);
+      fill.color = const Color(0xFFFFCA28);
+      canvas.drawCircle(c, 4.0, fill);
+      return;
+    }
+
+    if (itemId == 'arm_apprentice_robe') {
+      // Mystic purple robe with gold trim.
+      final Path robe = Path()
+        ..moveTo(c.dx - 5, c.dy - 10)
+        ..lineTo(c.dx + 5, c.dy - 10)
+        ..lineTo(c.dx + 12, c.dy - 3)
+        ..lineTo(c.dx + 9, c.dy + 1)
+        ..lineTo(c.dx + 7, c.dy - 1)
+        ..lineTo(c.dx + 9, c.dy + 11)
+        ..lineTo(c.dx - 9, c.dy + 11)
+        ..lineTo(c.dx - 7, c.dy - 1)
+        ..lineTo(c.dx - 9, c.dy + 1)
+        ..lineTo(c.dx - 12, c.dy - 3)
+        ..close();
+      fill.color = const Color(0xFF7B42BC);
+      stroke.color = const Color(0xFFFFD54F);
+      canvas.drawPath(robe, fill);
+      canvas.drawPath(robe, stroke);
+      fill.color = const Color(0xFF40C4FF);
+      canvas.drawCircle(c + const Offset(0, -4), 2.5, fill);
+      return;
+    }
+
+    // Muted starter cloth tunic silhouette.
+    final Path tunic = Path()
+      ..moveTo(c.dx - 5, c.dy - 9)
+      ..lineTo(c.dx + 5, c.dy - 9)
+      ..lineTo(c.dx + 11, c.dy - 3)
+      ..lineTo(c.dx + 8, c.dy + 1)
+      ..lineTo(c.dx + 6, c.dy - 1)
+      ..lineTo(c.dx + 6.5, c.dy + 10)
+      ..lineTo(c.dx - 6.5, c.dy + 10)
+      ..lineTo(c.dx - 6, c.dy - 1)
+      ..lineTo(c.dx - 8, c.dy + 1)
+      ..lineTo(c.dx - 11, c.dy - 3)
+      ..close();
+    fill.color = const Color(0xFF5A4E44);
+    stroke.color = const Color(0xFF3B322B);
+    canvas.drawPath(tunic, fill);
+    canvas.drawPath(tunic, stroke);
+  }
+
+  void _paintPotion(Canvas canvas, Offset c, Paint fill, Paint stroke) {
+    // Cork stopper
+    fill.color = isPopulated
+        ? const Color(0xFFC59B6D)
+        : const Color(0xFF5A4E44);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c + const Offset(0, -11), width: 6.5, height: 4),
+        const Radius.circular(1),
+      ),
+      fill,
+    );
+
+    // Bottle neck
+    fill.color = isPopulated
+        ? const Color(0x55B2EBF2)
+        : const Color(0x336D5F53);
+    stroke.color = isPopulated
+        ? const Color(0xFFB2EBF2)
+        : const Color(0xFF6B5E53);
+    canvas.drawRect(
+      Rect.fromCenter(center: c + const Offset(0, -7), width: 6.5, height: 5),
+      fill,
+    );
+
+    // Round flask body
+    final Offset bulbCenter = c + const Offset(0, 3);
+    canvas.drawCircle(bulbCenter, 10.0, fill);
+    if (isPopulated) {
+      // Glowing crimson healing draught inside the lower flask.
+      fill.color = const Color(0xFFE53935);
+      canvas.drawArc(
+        Rect.fromCircle(center: bulbCenter, radius: 8.4),
+        0.15,
+        math.pi - 0.3,
+        false,
+        fill,
+      );
+      fill.color = const Color(0xFFFF8A80);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: bulbCenter + const Offset(-2.5, 1.5),
+          width: 4.5,
+          height: 3.0,
+        ),
+        fill,
+      );
+    }
+    canvas.drawCircle(bulbCenter, 10.0, stroke);
+    // Glass glint
+    stroke.color = isPopulated
+        ? const Color(0xBBFFFFFF)
+        : const Color(0x55FFFFFF);
+    stroke.strokeWidth = 1.4;
+    canvas.drawArc(
+      Rect.fromCircle(center: bulbCenter, radius: 7.0),
+      -2.5,
+      0.9,
+      false,
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ItemIconPainter oldDelegate) {
+    return oldDelegate.slotId != slotId ||
+        oldDelegate.itemId != itemId ||
+        oldDelegate.isPopulated != isPopulated ||
+        oldDelegate.role != role;
   }
 }

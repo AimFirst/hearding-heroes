@@ -71,5 +71,23 @@ void main() {
     await tester.pump();
     expect(find.text('Aegis Aura'), findsNothing);
     expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+
+    // Equip Bronze Sword + 1 potion and verify clicking Gear/Potion tiles shows info without shifting card.
+    squire.equippedWeapon = engine.config.items
+        .firstWhere((ItemDefinition i) => i.id == 'wpn_bronze_sword');
+    squire.potions = 1;
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+
+    expect(find.text('1/2'), findsOneWidget);
+    await tester.tap(find.text('1/2'));
+    await tester.pump();
+
+    expect(find.text('Minor Health Vial'), findsOneWidget);
+    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(
+      tester.getRect(find.byType(ContextualDrawer)).bottom,
+      equals(cardBottomWithBuff),
+    );
   });
 }

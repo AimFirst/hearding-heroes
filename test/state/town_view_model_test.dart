@@ -97,4 +97,49 @@ void main() {
     expect(sawTransit, isTrue);
     expect(sawRecoveryNap, isTrue);
   });
+
+  test('HeroSnapshot populates weapon, armor, and potion slots with Apothecary scaling',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    vm.selectHero(squire.id);
+
+    // Initial starter gear & 0 potions.
+    final HeroSnapshot starter = vm.selectedHero!;
+    expect(starter.weaponSlot.isPopulated, isFalse);
+    expect(starter.weaponSlot.name, equals('Training Blade'));
+    expect(starter.weaponSlot.badgeText, equals('Starter'));
+    expect(starter.armorSlot.isPopulated, isFalse);
+    expect(starter.armorSlot.name, equals('Cloth Tunic'));
+    expect(starter.potionSlot.isPopulated, isFalse);
+    expect(starter.potionSlot.badgeText, equals('0/2'));
+    expect(starter.potionSlot.description, contains('40 HP'));
+
+    // Equip Bronze Sword + Bronze Buckler + 2 potions + upgrade Apothecary 10x (+5%).
+    squire.equippedWeapon = engine.config.items
+        .firstWhere((ItemDefinition i) => i.id == 'wpn_bronze_sword');
+    squire.equippedArmor = engine.config.items
+        .firstWhere((ItemDefinition i) => i.id == 'arm_bronze_buckler');
+    squire.potions = 2;
+    engine.treasuryGold = 5000;
+    for (int i = 0; i < 10; i++) {
+      expect(engine.upgradeBuilding('apothecary'), isTrue);
+    }
+
+    final HeroSnapshot geared = vm.selectedHero!;
+    expect(geared.weaponSlot.isPopulated, isTrue);
+    expect(geared.weaponSlot.itemId, equals('wpn_bronze_sword'));
+    expect(geared.weaponSlot.name, equals('Bronze Sword'));
+    expect(geared.weaponSlot.badgeText, equals('+4 ATK'));
+    expect(geared.armorSlot.isPopulated, isTrue);
+    expect(geared.armorSlot.itemId, equals('arm_bronze_buckler'));
+    expect(geared.armorSlot.badgeText, equals('+25 HP • +2 DEF'));
+    expect(geared.potionSlot.isPopulated, isTrue);
+    expect(geared.potionSlot.badgeText, equals('2/2'));
+    // 40 * 1.05 = 42 HP
+    expect(geared.potionSlot.description, contains('42 HP'));
+  });
 }

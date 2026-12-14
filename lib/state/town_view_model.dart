@@ -119,6 +119,45 @@ class HeroSkillSnapshot {
   bool get isOnCooldown => cooldownRemainingSec > 0.05;
 }
 
+/// Read-only snapshot of an equipped gear slot or consumable pouch on a hero.
+class HeroItemSlotSnapshot {
+  /// Creates a hero loadout slot snapshot.
+  const HeroItemSlotSnapshot({
+    required this.slotId,
+    required this.itemId,
+    required this.name,
+    required this.badgeText,
+    required this.description,
+    required this.isPopulated,
+    this.count,
+    this.maxCount,
+  });
+
+  /// Slot identifier (`weapon`, `armor`, or `potion`).
+  final String slotId;
+
+  /// Catalog item ID when equipped/stocked, or `null` for starter gear.
+  final String? itemId;
+
+  /// Human-readable item or starter gear title.
+  final String name;
+
+  /// Short stat/quantity pill text shown in the info card.
+  final String badgeText;
+
+  /// Detailed item description shown on tap.
+  final String description;
+
+  /// Whether upgraded gear is equipped or at least 1 vial is carried.
+  final bool isPopulated;
+
+  /// Current stack count for consumables.
+  final int? count;
+
+  /// Maximum stack capacity for consumables.
+  final int? maxCount;
+}
+
 /// Read-only snapshot of an autonomous hero for the inspection drawer.
 class HeroSnapshot {
   /// Creates a hero snapshot.
@@ -141,6 +180,9 @@ class HeroSnapshot {
     required this.maxPotions,
     required this.weaponName,
     required this.armorName,
+    required this.weaponSlot,
+    required this.armorSlot,
+    required this.potionSlot,
     required this.learnedSkillNames,
     required this.skills,
     required this.statusEffects,
@@ -166,6 +208,9 @@ class HeroSnapshot {
   final int maxPotions;
   final String weaponName;
   final String armorName;
+  final HeroItemSlotSnapshot weaponSlot;
+  final HeroItemSlotSnapshot armorSlot;
+  final HeroItemSlotSnapshot potionSlot;
   final List<String> learnedSkillNames;
   final List<HeroSkillSnapshot> skills;
   final List<HeroStatusEffectSnapshot> statusEffects;
@@ -325,6 +370,9 @@ class TownViewModel extends ChangeNotifier {
 
     final List<HeroStatusEffectSnapshot> statusEffects =
         _collectHeroStatusEffects(hero);
+    final HeroItemSlotSnapshot weaponSlot = _buildWeaponSlot(hero);
+    final HeroItemSlotSnapshot armorSlot = _buildArmorSlot(hero);
+    final HeroItemSlotSnapshot potionSlot = _buildPotionSlot(hero);
 
     return HeroSnapshot(
       id: hero.id,
@@ -343,8 +391,11 @@ class TownViewModel extends ChangeNotifier {
       pocketGold: hero.pocketGold,
       potions: hero.potions,
       maxPotions: hero.maxPotions,
-      weaponName: hero.equippedWeapon?.name ?? 'Training Fists',
-      armorName: hero.equippedArmor?.name ?? 'Cloth Tunic',
+      weaponName: weaponSlot.name,
+      armorName: armorSlot.name,
+      weaponSlot: weaponSlot,
+      armorSlot: armorSlot,
+      potionSlot: potionSlot,
       learnedSkillNames: hero.learnedSkills
           .map((SkillDefinition s) => s.name)
           .toList(growable: false),
@@ -575,6 +626,84 @@ class TownViewModel extends ChangeNotifier {
       );
     }
     return effects;
+  }
+
+  HeroItemSlotSnapshot _buildWeaponSlot(HeroEntity hero) {
+    final ItemDefinition? wpn = hero.equippedWeapon;
+    if (wpn == null) {
+      final String starterName =
+          hero.role == HeroRole.squire ? 'Training Blade' : 'Wooden Twig';
+      return HeroItemSlotSnapshot(
+        slotId: 'weapon',
+        itemId: null,
+        name: starterName,
+        badgeText: 'Starter',
+        description:
+            'Basic starter gear (+0 ATK). Hero will purchase stronger weapons '
+            'from the Weapon & Armor Smithy once enough loot is gathered.',
+        isPopulated: false,
+      );
+    }
+    return HeroItemSlotSnapshot(
+      slotId: 'weapon',
+      itemId: wpn.id,
+      name: wpn.name,
+      badgeText: '+${wpn.atkBonus} ATK',
+      description:
+          'Equipped Smithy weapon granting +${wpn.atkBonus} ATK '
+          '(Lv.${wpn.minLevel}+ tier, worth ${wpn.price}g).',
+      isPopulated: true,
+    );
+  }
+
+  HeroItemSlotSnapshot _buildArmorSlot(HeroEntity hero) {
+    final ItemDefinition? arm = hero.equippedArmor;
+    if (arm == null) {
+      return const HeroItemSlotSnapshot(
+        slotId: 'armor',
+        itemId: null,
+        name: 'Cloth Tunic',
+        badgeText: 'Starter',
+        description:
+            'Simple traveler tunic (+0 DEF). Armor upgrades unlock at Lv.2+ '
+            'in the Weapon & Armor Smithy.',
+        isPopulated: false,
+      );
+    }
+    final List<String> stats = <String>[
+      if (arm.hpBonus > 0) '+${arm.hpBonus} HP',
+      if (arm.defBonus > 0) '+${arm.defBonus} DEF',
+      if (arm.mpBonus > 0) '+${arm.mpBonus} MP',
+    ];
+    return HeroItemSlotSnapshot(
+      slotId: 'armor',
+      itemId: arm.id,
+      name: arm.name,
+      badgeText: stats.join(' • '),
+      description:
+          'Equipped Smithy armor granting ${stats.join(', ')} '
+          '(Lv.${arm.minLevel}+ tier, worth ${arm.price}g).',
+      isPopulated: true,
+    );
+  }
+
+  HeroItemSlotSnapshot _buildPotionSlot(HeroEntity hero) {
+    final double apothecaryBonus =
+        _engine.buildings['apothecary']?.totalBonus ?? 0.0;
+    final int healAmt = (40.0 * (1.0 + apothecaryBonus)).round();
+    final int triggerPct = (hero.potionHpThreshold * 100.0).round();
+    return HeroItemSlotSnapshot(
+      slotId: 'potion',
+      itemId: 'potion_minor_hp',
+      name: 'Minor Health Vial',
+      badgeText: '${hero.potions}/${hero.maxPotions}',
+      description:
+          'Restores $healAmt HP automatically in combat when HP drops below '
+          '$triggerPct%. Restocked at the Alchemy Apothecary for 15g each.',
+      isPopulated: hero.potions > 0,
+      count: hero.potions,
+      maxCount: hero.maxPotions,
+    );
   }
 
   static String _describeSkill(SkillDefinition s) {
