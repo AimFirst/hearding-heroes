@@ -96,9 +96,17 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
   }
 
   @override
+  bool containsLocalPoint(Vector2 point) {
+    if (hero.isCarriedByCart || hero.isInsideBuilding) {
+      return false;
+    }
+    return super.containsLocalPoint(point);
+  }
+
+  @override
   void render(Canvas canvas) {
-    if (hero.isCarriedByCart) {
-      // Drawn inside RescueCartComponent while stowed.
+    if (hero.isCarriedByCart || hero.isInsideBuilding) {
+      // Drawn inside RescueCartComponent or hidden inside a building.
       return;
     }
 
@@ -128,7 +136,7 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       _renderAegisRing(canvas, Offset(center.dx, size.y - 8.0));
     }
 
-    // Level-Up golden outline pulse for 1.2s.
+    // Level-Up golden outline pulse + dual golden halo for 1.2s.
     if (hero.levelUpPulseRemaining > 0.0) {
       final double pulse =
           0.55 + 0.45 * math.sin(_animTime * 14.0);
@@ -136,9 +144,17 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
           const Color(0xFFFFD54F).withValues(alpha: pulse);
       canvas.drawOval(
         Rect.fromCenter(
-          center: Offset(center.dx, center.dy + 4.0),
-          width: 36.0,
-          height: 44.0,
+          center: Offset(center.dx, size.y - 8.0),
+          width: 44.0,
+          height: 22.0,
+        ),
+        _levelUpRingPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, center.dy + 2.0),
+          width: 38.0,
+          height: 46.0,
         ),
         _levelUpRingPaint,
       );
@@ -148,6 +164,19 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     final bool isMoving = hero.velocity.length > 4.0 && !hero.isKnockedOut;
     final double bounceY =
         isMoving ? math.sin(_walkPhase * 16.0) * 3.0 : 0.0;
+
+    // Celebratory double hop during level-up.
+    double levelHopY = 0.0;
+    double levelScaleX = 1.0;
+    double levelScaleY = 1.0;
+    if (hero.levelUpPulseRemaining > 0.0 && !hero.isKnockedOut) {
+      final double lt =
+          (1.0 - hero.levelUpPulseRemaining / 1.2).clamp(0.0, 1.0);
+      final double hop = math.sin(lt * math.pi * 2.0).abs();
+      levelHopY = -hop * 11.0;
+      levelScaleX = 1.0 - 0.06 * hop;
+      levelScaleY = 1.0 + 0.08 * hop;
+    }
 
     // Attack lunge & cast hop offset.
     double lungeX = 0.0;
@@ -170,19 +199,19 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
 
     // Hit recoil shake & squash.
     double shakeX = 0.0;
-    double scaleX = 1.0;
-    double scaleY = 1.0;
+    double scaleX = levelScaleX;
+    double scaleY = levelScaleY;
     if (hero.hitRecoilRemaining > 0.0 && !hero.isKnockedOut) {
       final double strength = (hero.hitRecoilRemaining / 0.14).clamp(0.0, 1.0);
       shakeX = math.sin(_animTime * 65.0) * 3.2 * strength;
-      scaleX = 1.0 + 0.08 * strength;
-      scaleY = 1.0 - 0.08 * strength;
+      scaleX += 0.08 * strength;
+      scaleY -= 0.08 * strength;
     }
 
     canvas.save();
     canvas.translate(
       center.dx + lungeX + shakeX,
-      center.dy + bounceY + lungeY,
+      center.dy + bounceY + lungeY + levelHopY,
     );
 
     if (hero.isKnockedOut) {
@@ -303,12 +332,13 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     final double swingProgress = isSwinging
         ? (1.0 - hero.attackSwingRemaining / 0.18).clamp(0.0, 1.0)
         : 0.0;
-    // Squire sweeps +55° -> -75° (-130°); Apprentice raises staff forward.
+    // Squire sweeps +55° -> -75° (-130°); Apprentice raises staff forward;
+    // victorious raise while leveling up.
     final double angleRad = isSwinging
         ? (hero.role == dom.HeroRole.squire
             ? (0.96 - 2.27 * swingProgress)
             : (0.15 - 0.55 * math.sin(swingProgress * math.pi)))
-        : 0.15;
+        : (hero.levelUpPulseRemaining > 0.0 ? -0.55 : 0.15);
 
     canvas.save();
     canvas.translate(11.0, isSwinging && hero.role == dom.HeroRole.apprentice ? 0.0 : 4.0);

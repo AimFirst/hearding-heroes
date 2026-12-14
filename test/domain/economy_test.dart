@@ -141,4 +141,45 @@ void main() {
       greaterThanOrEqualTo(goldBeforeKill + slime.goldDrop + 25),
     );
   });
+
+  test('Heroes step inside Apothecary, Smithy, and Guild Hall while spending time there',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+
+    // Give Squire Lv2, gold for potions + Bronze Sword + Aegis Aura.
+    squire.grantXp(100);
+    squire.pocketGold = 200;
+    expect(engine.researchSkill('aegis_aura'), isTrue);
+
+    // Starts inside Inn initially, then visits Apothecary -> Smithy -> Warrior's Hall.
+    expect(squire.insideBuildingId, equals('inn_cozy_tavern'));
+
+    final List<String> visitedBuildings = <String>[];
+    for (int i = 0; i < 400; i++) {
+      engine.tick(0.1);
+      final String? bId = squire.insideBuildingId;
+      if (bId != null && !visitedBuildings.contains(bId)) {
+        visitedBuildings.add(bId);
+      }
+      if (squire.state == HeroState.patrolHunt) {
+        break;
+      }
+    }
+
+    expect(
+      visitedBuildings,
+      containsAll(<String>[
+        'inn_cozy_tavern',
+        'apothecary',
+        'weapon_smithy',
+        'warriors_hall',
+      ]),
+    );
+    expect(squire.isInsideBuilding, isFalse);
+    expect(squire.potions, equals(2));
+    expect(squire.equippedArmor?.id, equals('arm_bronze_buckler'));
+    expect(squire.hasSkill('aegis_aura'), isTrue);
+  });
 }

@@ -79,6 +79,9 @@ class DioramaWorld extends World {
           isSelectedCallback: (String id) =>
               viewModel.selectionType == SelectionType.building &&
               viewModel.selectedId == id,
+          occupantCountCallback: (String id) => engine.heroes
+              .where((dom.HeroEntity h) => h.insideBuildingId == id)
+              .length,
         ),
       );
     }

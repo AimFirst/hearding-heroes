@@ -16,6 +16,7 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
     required this.assets,
     required this.onTapBuilding,
     required this.isSelectedCallback,
+    required this.occupantCountCallback,
   }) : super(
           position: Vector2(
             buildingState.position.x,
@@ -48,7 +49,9 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
     )..layout();
 
     _tierPainter = TextPainter(textDirection: TextDirection.ltr);
+    _occupantPainter = TextPainter(textDirection: TextDirection.ltr);
     _updateTierText();
+    _updateOccupantText(0);
   }
 
   /// Domain state for this building.
@@ -63,9 +66,14 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
   /// Callback returning whether this building is currently selected.
   final bool Function(String buildingId) isSelectedCallback;
 
+  /// Callback returning how many heroes are currently inside this building.
+  final int Function(String buildingId) occupantCountCallback;
+
   late final TextPainter _namePainter;
   late final TextPainter _tierPainter;
+  late final TextPainter _occupantPainter;
   int _cachedTier = -1;
+  int _cachedOccupants = -1;
 
   final Paint _padPaint = Paint()..color = const Color(0x553B2F23);
   final Paint _selectionPaint = Paint()
@@ -80,12 +88,22 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.5;
   final Paint _badgeBgPaint = Paint()..color = const Color(0xDD263238);
+  final Paint _occupantBgPaint = Paint()..color = const Color(0xEE4A3316);
+  final Paint _occupantBorderPaint = Paint()
+    ..color = const Color(0xFFFFD54F)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.2;
+  final Paint _occupantDotPaint = Paint()..color = const Color(0xFF69F0AE);
 
   @override
   void update(double dt) {
     super.update(dt);
     if (_cachedTier != buildingState.upgradeLevel) {
       _updateTierText();
+    }
+    final int occ = occupantCountCallback(buildingState.id);
+    if (_cachedOccupants != occ) {
+      _updateOccupantText(occ);
     }
   }
 
@@ -160,6 +178,18 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
         Offset(size.x - _tierPainter.width - 11.0, 6.0),
       );
     }
+
+    if (_cachedOccupants > 0) {
+      final double occW = _occupantPainter.width + 18.0;
+      final RRect occPill = RRect.fromRectAndRadius(
+        Rect.fromLTWH(6.0, 4.0, occW, 16.0),
+        const Radius.circular(8.0),
+      );
+      canvas.drawRRect(occPill, _occupantBgPaint);
+      canvas.drawRRect(occPill, _occupantBorderPaint);
+      canvas.drawCircle(const Offset(13.0, 12.0), 3.0, _occupantDotPaint);
+      _occupantPainter.paint(canvas, const Offset(19.0, 5.5));
+    }
   }
 
   void _renderProceduralFallback(Canvas canvas, Rect bounds) {
@@ -207,6 +237,19 @@ class BuildingComponent extends PositionComponent with TapCallbacks {
       ),
     );
     _tierPainter.layout();
+  }
+
+  void _updateOccupantText(int count) {
+    _cachedOccupants = count;
+    _occupantPainter.text = TextSpan(
+      text: '$count',
+      style: const TextStyle(
+        color: Color(0xFFFFE082),
+        fontSize: 9.5,
+        fontWeight: FontWeight.w900,
+      ),
+    );
+    _occupantPainter.layout();
   }
 
   @override

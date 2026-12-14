@@ -23,6 +23,7 @@ class ContextualDrawer extends StatelessWidget {
                 building: vm.selectedBuilding!,
                 onUpgrade: vm.upgradeSelectedBuilding,
                 onResearch: vm.researchSkill,
+                onSelectHero: vm.selectHero,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -95,12 +96,14 @@ class _BuildingSheet extends StatelessWidget {
     required this.building,
     required this.onUpgrade,
     required this.onResearch,
+    required this.onSelectHero,
     required this.onClose,
   });
 
   final BuildingSnapshot building;
   final VoidCallback onUpgrade;
   final bool Function(String skillId) onResearch;
+  final void Function(String heroId) onSelectHero;
   final VoidCallback onClose;
 
   @override
@@ -143,6 +146,50 @@ class _BuildingSheet extends StatelessWidget {
               onTap: onUpgrade,
             ),
           ],
+        ),
+        Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          color: const Color(0xFF544333),
+        ),
+        const Text(
+          'Heroes Inside',
+          style: TextStyle(
+            color: Color(0xFFFFE082),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 64,
+          child: building.occupants.isEmpty
+              ? const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'No heroes inside right now',
+                    style: TextStyle(
+                      color: Color(0xFF8D7D70),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (int i = 0; i < building.occupants.length; i++)
+                        ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          _HeroPortraitCard(
+                            occupant: building.occupants[i],
+                            onTap: () =>
+                                onSelectHero(building.occupants[i].heroId),
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
         ),
         if (building.skills.isNotEmpty) ...<Widget>[
           Container(
@@ -1636,5 +1683,144 @@ class _ItemIconPainter extends CustomPainter {
         oldDelegate.itemId != itemId ||
         oldDelegate.isPopulated != isPopulated ||
         oldDelegate.role != role;
+  }
+}
+
+class _HeroPortraitCard extends StatelessWidget {
+  const _HeroPortraitCard({
+    required this.occupant,
+    required this.onTap,
+  });
+
+  final BuildingOccupantSnapshot occupant;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isSquire = occupant.role == HeroRole.squire;
+    final Color roleColor =
+        isSquire ? const Color(0xFF64B5F6) : const Color(0xFFCE93D8);
+    final String assetPath = isSquire
+        ? 'assets/sprites/heroes/squire_body.png'
+        : 'assets/sprites/heroes/apprentice_body.png';
+    final String firstName = occupant.name.split(' ').first;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 60,
+          height: 64,
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 3),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2D241C),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: roleColor.withValues(alpha: 0.75),
+              width: 1.3,
+            ),
+          ),
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Center(
+                      child: Image.asset(
+                        assetPath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (
+                          BuildContext context,
+                          Object error,
+                          StackTrace? stackTrace,
+                        ) {
+                          return Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: roleColor.withValues(alpha: 0.2),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: roleColor),
+                            ),
+                            child: Text(
+                              isSquire ? 'S' : 'A',
+                              style: TextStyle(
+                                color: roleColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Positioned(
+                      right: -1,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 0.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE617120E),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: const Color(0xFFD4A037),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          '${occupant.level}',
+                          style: const TextStyle(
+                            color: Color(0xFFFFE082),
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                firstName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFFFF8E1),
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                height: 3,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF17120E),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: occupant.hpFraction,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF66BB6A),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

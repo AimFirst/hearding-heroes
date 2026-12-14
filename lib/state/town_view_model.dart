@@ -32,6 +32,37 @@ class SkillResearchSnapshot {
   final bool canAfford;
 }
 
+/// Read-only snapshot of a hero currently inside a town building.
+class BuildingOccupantSnapshot {
+  /// Creates a building occupant snapshot.
+  const BuildingOccupantSnapshot({
+    required this.heroId,
+    required this.name,
+    required this.role,
+    required this.level,
+    required this.hpFraction,
+    required this.statusText,
+  });
+
+  /// Unique hero identifier used to open their inspection card on tap.
+  final String heroId;
+
+  /// Hero display name.
+  final String name;
+
+  /// Hero class archetype (`squire` or `apprentice`).
+  final HeroRole role;
+
+  /// Current hero level.
+  final int level;
+
+  /// HP ratio in `[0.0, 1.0]`.
+  final double hpFraction;
+
+  /// Current activity inside the building.
+  final String statusText;
+}
+
 /// Read-only snapshot of a town building and its micro-upgrade state.
 class BuildingSnapshot {
   /// Creates a building snapshot.
@@ -46,6 +77,7 @@ class BuildingSnapshot {
     required this.nextBonusPercent,
     required this.canAffordUpgrade,
     required this.skills,
+    required this.occupants,
   });
 
   final String id;
@@ -58,6 +90,7 @@ class BuildingSnapshot {
   final double nextBonusPercent;
   final bool canAffordUpgrade;
   final List<SkillResearchSnapshot> skills;
+  final List<BuildingOccupantSnapshot> occupants;
 }
 
 /// Read-only snapshot of an active status effect impacting a hero.
@@ -326,6 +359,20 @@ class TownViewModel extends ChangeNotifier {
       );
     }).toList(growable: false);
 
+    final List<BuildingOccupantSnapshot> occupants = _engine.heroes
+        .where((HeroEntity h) => h.insideBuildingId == b.id)
+        .map(
+          (HeroEntity h) => BuildingOccupantSnapshot(
+            heroId: h.id,
+            name: h.name,
+            role: h.role,
+            level: h.level,
+            hpFraction: h.hpRatio,
+            statusText: h.statusText,
+          ),
+        )
+        .toList(growable: false);
+
     return BuildingSnapshot(
       id: b.id,
       name: b.name,
@@ -337,6 +384,7 @@ class TownViewModel extends ChangeNotifier {
       nextBonusPercent: b.nextBonus * 100.0,
       canAffordUpgrade: _engine.treasuryGold >= b.nextUpgradeCost,
       skills: skills,
+      occupants: occupants,
     );
   }
 

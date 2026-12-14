@@ -123,12 +123,18 @@ class HeroAiStateMachine {
   }
 
   void _tickRestAtInn(HeroEntity hero, BuildingState? inn, double dt) {
-    if (inn != null && hero.position.distanceTo(inn.position) > 8.0) {
+    if (inn != null &&
+        hero.insideBuildingId != inn.id &&
+        hero.position.distanceTo(inn.position) > 14.0) {
+      hero.insideBuildingId = null;
       _moveWithTownGates(hero, inn.position, dt);
       hero.statusText = 'Heading to Inn';
       return;
     }
 
+    if (inn != null) {
+      hero.insideBuildingId = inn.id;
+    }
     hero.velocity = Vector2.zero();
 
     if (hero.recoveryNapRemaining > 0.0) {
@@ -151,10 +157,15 @@ class HeroAiStateMachine {
     );
     hero.statusText = 'Resting at Inn';
 
-    if (hero.currentHp >= hero.maxHp - 0.5 &&
+    if (hero.buildingVisitRemaining <= 0.0 &&
+        hero.currentHp >= hero.maxHp - 0.5 &&
         hero.currentMp >= hero.maxMp - 0.5) {
       hero.currentHp = hero.maxHp.toDouble();
       hero.currentMp = hero.maxMp.toDouble();
+      hero.insideBuildingId = null;
+      if (inn != null) {
+        hero.position = Vector2(inn.position.x, inn.position.y + 44.0);
+      }
       hero.shopSubStep = 0;
       hero.state = HeroState.shopTown;
       hero.statusText = 'Browsing town shops';
@@ -174,7 +185,37 @@ class HeroAiStateMachine {
 
     // Sub-step 0: Visit Apothecary if potions are needed & affordable.
     if (hero.shopSubStep == 0) {
-      if (potionItem != null &&
+      if (apothecary != null && hero.insideBuildingId == apothecary.id) {
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Shopping at Apothecary';
+        if (hero.buildingVisitRemaining > 0.0) {
+          return;
+        }
+        if (potionItem != null && economy.needsPotions(hero, potionItem)) {
+          final int bought = economy.buyPotions(
+            hero: hero,
+            potionItem: potionItem,
+            smithy: smithy,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          );
+          if (bought > 0) {
+            events.add(
+              SimulationEvent(
+                type: SimulationEventType.townPurchase,
+                position: apothecary.position.clone(),
+                value: bought * potionItem.price,
+                text: '+$bought Vial',
+                entityId: hero.id,
+              ),
+            );
+          }
+        }
+        hero.insideBuildingId = null;
+        hero.position =
+            Vector2(apothecary.position.x, apothecary.position.y + 36.0);
+        hero.shopSubStep = 1;
+      } else if (potionItem != null &&
           apothecary != null &&
           economy.needsPotions(hero, potionItem)) {
         if (hero.position.distanceTo(apothecary.position) > 18.0) {
@@ -182,44 +223,33 @@ class HeroAiStateMachine {
           hero.statusText = 'Visiting Apothecary';
           return;
         }
-        final int bought = economy.buyPotions(
-          hero: hero,
-          potionItem: potionItem,
-          smithy: smithy,
-          getTreasury: getTreasury,
-          setTreasury: setTreasury,
-        );
-        if (bought > 0) {
-          events.add(
-            SimulationEvent(
-              type: SimulationEventType.townPurchase,
-              position: apothecary.position.clone(),
-              value: bought * potionItem.price,
-              text: '+$bought Vial',
-              entityId: hero.id,
-            ),
-          );
-        }
+        hero.insideBuildingId = apothecary.id;
+        hero.buildingVisitRemaining = 2.0;
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Shopping at Apothecary';
+        return;
+      } else {
+        hero.shopSubStep = 1;
       }
-      hero.shopSubStep = 1;
     }
 
     // Sub-step 1: Visit Smithy for upgraded weapon/armor if affordable.
     final ItemDefinition? upgrade =
         economy.findBestAffordableEquipment(hero, config.items);
-    if (upgrade != null && smithy != null) {
-      if (hero.position.distanceTo(smithy.position) > 18.0) {
-        _moveWithTownGates(hero, smithy.position, dt);
-        hero.statusText = 'Shopping at Smithy';
+    if (smithy != null && hero.insideBuildingId == smithy.id) {
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Fitting gear at Smithy';
+      if (hero.buildingVisitRemaining > 0.0) {
         return;
       }
-      if (economy.buyAndEquipItem(
-        hero: hero,
-        item: upgrade,
-        smithy: smithy,
-        getTreasury: getTreasury,
-        setTreasury: setTreasury,
-      )) {
+      if (upgrade != null &&
+          economy.buyAndEquipItem(
+            hero: hero,
+            item: upgrade,
+            smithy: smithy,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          )) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.townPurchase,
@@ -230,6 +260,19 @@ class HeroAiStateMachine {
           ),
         );
       }
+      hero.insideBuildingId = null;
+      hero.position = Vector2(smithy.position.x, smithy.position.y + 36.0);
+    } else if (upgrade != null && smithy != null) {
+      if (hero.position.distanceTo(smithy.position) > 18.0) {
+        _moveWithTownGates(hero, smithy.position, dt);
+        hero.statusText = 'Shopping at Smithy';
+        return;
+      }
+      hero.insideBuildingId = smithy.id;
+      hero.buildingVisitRemaining = 2.5;
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Fitting gear at Smithy';
+      return;
     }
 
     hero.state = HeroState.trainGuild;
@@ -251,20 +294,21 @@ class HeroAiStateMachine {
       config.skills,
       researchedSkillIds,
     );
-    if (skill != null && guild != null) {
-      if (hero.position.distanceTo(guild.position) > 18.0) {
-        _moveWithTownGates(hero, guild.position, dt);
-        hero.statusText = 'Training at ${guild.name}';
+    if (guild != null && hero.insideBuildingId == guild.id) {
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Training at ${guild.name}';
+      if (hero.buildingVisitRemaining > 0.0) {
         return;
       }
-      if (economy.buySkill(
-        hero: hero,
-        skill: skill,
-        researchedSkillIds: researchedSkillIds,
-        smithy: smithy,
-        getTreasury: getTreasury,
-        setTreasury: setTreasury,
-      )) {
+      if (skill != null &&
+          economy.buySkill(
+            hero: hero,
+            skill: skill,
+            researchedSkillIds: researchedSkillIds,
+            smithy: smithy,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          )) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.townPurchase,
@@ -275,6 +319,19 @@ class HeroAiStateMachine {
           ),
         );
       }
+      hero.insideBuildingId = null;
+      hero.position = Vector2(guild.position.x, guild.position.y + 36.0);
+    } else if (skill != null && guild != null) {
+      if (hero.position.distanceTo(guild.position) > 18.0) {
+        _moveWithTownGates(hero, guild.position, dt);
+        hero.statusText = 'Heading to ${guild.name}';
+        return;
+      }
+      hero.insideBuildingId = guild.id;
+      hero.buildingVisitRemaining = 3.0;
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Training at ${guild.name}';
+      return;
     }
 
     hero.goldEarnedThisTrip = 0;
@@ -413,6 +470,8 @@ class HeroAiStateMachine {
     if (hero.position.distanceTo(dest) <= 14.0) {
       hero.velocity = Vector2.zero();
       hero.state = HeroState.restAtInn;
+      hero.insideBuildingId = inn?.id;
+      hero.buildingVisitRemaining = 2.0;
       hero.statusText = 'Resting at Inn';
       return;
     }

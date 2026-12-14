@@ -142,4 +142,20 @@ void main() {
     // 40 * 1.05 = 42 HP
     expect(geared.potionSlot.description, contains('42 HP'));
   });
+
+  test('BuildingSnapshot.occupants lists heroes currently inside the building',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    vm.selectBuilding('inn_cozy_tavern');
+    final BuildingSnapshot innSnap = vm.selectedBuilding!;
+    expect(innSnap.occupants.length, equals(4));
+
+    // Tick 3 seconds until starter heroes leave the Inn for town shops.
+    for (int i = 0; i < 30; i++) {
+      engine.tick(0.1);
+    }
+    expect(vm.selectedBuilding!.occupants, isEmpty);
+  });
 }

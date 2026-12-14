@@ -90,4 +90,44 @@ void main() {
       equals(cardBottomWithBuff),
     );
   });
+
+  testWidgets('Building drawer shows hero portraits inside and opens hero card on tap',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefault();
+    final TownViewModel vm = TownViewModel(engine);
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.insideBuildingId = 'weapon_smithy';
+    vm.selectBuilding('weapon_smithy');
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 420,
+              child: ContextualDrawer(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Weapon & Armor Smithy'), findsOneWidget);
+    expect(find.text('Heroes Inside'), findsOneWidget);
+    expect(find.text('Gerald'), findsOneWidget);
+
+    // Tapping the occupant hero portrait opens that hero's info card.
+    await tester.tap(find.text('Gerald'));
+    await tester.pumpAndSettle();
+
+    expect(vm.selectionType, equals(SelectionType.hero));
+    expect(vm.selectedId, equals(squire.id));
+    expect(find.text('Gerald the Bold'), findsOneWidget);
+  });
 }

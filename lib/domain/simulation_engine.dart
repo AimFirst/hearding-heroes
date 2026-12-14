@@ -70,6 +70,8 @@ class SimulationEngine {
           xpCurveBase: config.simulation.xpCurveBase,
           xpCurveExponent: config.simulation.xpCurveExponent,
           position: Vector2(innPos.x + offsetX, innPos.y + offsetY),
+          insideBuildingId: inn?.id,
+          buildingVisitRemaining: 0.8 + i * 0.4,
           barkCooldown: 3.0 + i * 2.5,
         ),
       );

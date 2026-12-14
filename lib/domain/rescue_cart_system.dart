@@ -118,6 +118,8 @@ class RescueCartSystem {
     hero.position = innBuilding.position.clone();
     hero.velocity = Vector2.zero();
     hero.state = HeroState.restAtInn;
+    hero.insideBuildingId = innBuilding.id;
+    hero.buildingVisitRemaining = 0.0;
     hero.targetMonsterId = null;
     hero.targetCampId = null;
     hero.cozyBedsBonus = innBuilding.totalBonus;

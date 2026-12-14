@@ -126,23 +126,26 @@ class CoinPopComponent extends PositionComponent {
   }
 }
 
-/// Level-Up Pillar: 32x200 golden beam + 16 rising star particles at 120 px/s
-/// + `"LEVEL UP!"` badge rising 24px over 1.2s.
+/// Level-Up Pillar: 36x220 golden beam + white-gold core + ground shockwaves
+/// + 16 rising 4-pointed star particles + `"LEVEL UP! Lv.X"` badge over 1.4s.
 class LevelUpPillarComponent extends PositionComponent {
   /// Creates a Level-Up Pillar effect centered on [position].
-  LevelUpPillarComponent({required Vector2 position})
-      : super(position: position, priority: 85) {
+  LevelUpPillarComponent({
+    required Vector2 position,
+    this.level = 0,
+  }) : super(position: position, priority: 85) {
     final math.Random rng = math.Random(7);
     for (int i = 0; i < 16; i++) {
-      _starX[i] = (rng.nextDouble() - 0.5) * 28.0;
+      _starX[i] = (rng.nextDouble() - 0.5) * 34.0;
       _starY[i] = rng.nextDouble() * -24.0;
     }
+    final String label = level > 0 ? 'LEVEL UP! Lv.$level' : 'LEVEL UP!';
     _textPainter = TextPainter(
-      text: const TextSpan(
-        text: 'LEVEL UP!',
-        style: TextStyle(
+      text: TextSpan(
+        text: label,
+        style: const TextStyle(
           color: Color(0xFFFFEA70),
-          fontSize: 13.0,
+          fontSize: 13.5,
           fontWeight: FontWeight.w900,
           shadows: <Shadow>[
             Shadow(
@@ -157,14 +160,24 @@ class LevelUpPillarComponent extends PositionComponent {
     )..layout();
   }
 
+  /// New hero level reached, or `0` if omitted.
+  final int level;
+
   final List<double> _starX = List<double>.filled(16, 0.0);
   final List<double> _starY = List<double>.filled(16, 0.0);
   late final TextPainter _textPainter;
   final Paint _beamPaint = Paint();
-  final Paint _starPaint = Paint();
+  final Paint _coreBeamPaint = Paint();
+  final Paint _ringPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.5;
+  final Paint _starPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 2.0;
   final Paint _layerPaint = Paint();
   double _elapsed = 0.0;
-  static const double _duration = 1.2;
+  static const double _duration = 1.4;
 
   @override
   void update(double dt) {
@@ -181,31 +194,83 @@ class LevelUpPillarComponent extends PositionComponent {
   @override
   void render(Canvas canvas) {
     final double progress = (_elapsed / _duration).clamp(0.0, 1.0);
-    final double alpha = progress < 0.25
-        ? progress / 0.25
-        : (1.0 - (progress - 0.25) / 0.75).clamp(0.0, 1.0);
+    final double alpha = progress < 0.20
+        ? progress / 0.20
+        : (1.0 - (progress - 0.20) / 0.80).clamp(0.0, 1.0);
 
-    const Rect beamRect = Rect.fromLTWH(-16.0, -200.0, 32.0, 200.0);
+    // Expanding ground shockwave rings at feet.
+    _ringPaint.color = const Color(0xFFFFD54F).withValues(alpha: alpha * 0.9);
+    final double r1 = 10.0 + 38.0 * progress;
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: r1 * 2.0, height: r1 * 0.95),
+      _ringPaint,
+    );
+    if (progress > 0.15) {
+      final double p2 = ((progress - 0.15) / 0.85).clamp(0.0, 1.0);
+      _ringPaint.color =
+          const Color(0xFFFFF59D).withValues(alpha: (1.0 - p2) * 0.75);
+      final double r2 = 8.0 + 30.0 * p2;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: r2 * 2.0,
+          height: r2 * 0.95,
+        ),
+        _ringPaint,
+      );
+    }
+
+    // Outer golden pillar + inner white-gold core.
+    const Rect beamRect = Rect.fromLTWH(-18.0, -220.0, 36.0, 220.0);
     _beamPaint.shader = ui.Gradient.linear(
-      const Offset(0, -200),
+      const Offset(0, -220),
       const Offset(0, 0),
       <Color>[
         const Color(0xFFFFE57F).withValues(alpha: 0.0),
-        const Color(0xFFFFD54F).withValues(alpha: 0.55 * alpha),
+        const Color(0xFFFFD54F).withValues(alpha: 0.58 * alpha),
       ],
     );
     canvas.drawRect(beamRect, _beamPaint);
 
-    _starPaint.color = const Color(0xFFFFF59D).withValues(alpha: alpha);
+    const Rect coreRect = Rect.fromLTWH(-5.0, -220.0, 10.0, 220.0);
+    _coreBeamPaint.shader = ui.Gradient.linear(
+      const Offset(0, -220),
+      const Offset(0, 0),
+      <Color>[
+        const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+        const Color(0xFFFFFDE7).withValues(alpha: 0.70 * alpha),
+      ],
+    );
+    canvas.drawRect(coreRect, _coreBeamPaint);
+
+    // 16 twinkling 4-pointed star sparkles rising upward.
     for (int i = 0; i < 16; i++) {
+      final double twinkle =
+          0.6 + 0.4 * math.sin(progress * 18.0 + i * 1.1);
+      _starPaint.color =
+          const Color(0xFFFFF59D).withValues(alpha: alpha * twinkle);
       final Offset p = Offset(_starX[i], _starY[i]);
-      canvas.drawCircle(p, 2.2, _starPaint);
+      final double ray = 3.2 * twinkle;
+      canvas.drawLine(p + Offset(-ray, 0), p + Offset(ray, 0), _starPaint);
+      canvas.drawLine(p + Offset(0, -ray), p + Offset(0, ray), _starPaint);
     }
 
-    final double textY = -44.0 - 24.0 * progress;
+    final double textY = -46.0 - 28.0 * progress;
+    final double popScale = progress < 0.18
+        ? (0.7 + 0.45 * (progress / 0.18))
+        : (progress < 0.30
+            ? (1.15 - 0.15 * ((progress - 0.18) / 0.12))
+            : 1.0);
     _layerPaint.color = Color.fromRGBO(255, 255, 255, alpha);
+    canvas.save();
+    canvas.translate(0.0, textY);
+    canvas.scale(popScale, popScale);
     canvas.saveLayer(null, _layerPaint);
-    _textPainter.paint(canvas, Offset(-_textPainter.width / 2, textY));
+    _textPainter.paint(
+      canvas,
+      Offset(-_textPainter.width / 2, -_textPainter.height / 2),
+    );
+    canvas.restore();
     canvas.restore();
   }
 }
@@ -899,7 +964,9 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.levelUp:
-        world.add(LevelUpPillarComponent(position: pos));
+        world.add(
+          LevelUpPillarComponent(position: pos, level: event.value),
+        );
       case dom.SimulationEventType.fireballCast:
         world.add(
           FireballSpellComponent(

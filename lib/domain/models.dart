@@ -436,6 +436,8 @@ class HeroEntity {
     this.equippedWeapon,
     this.equippedArmor,
     this.state = HeroState.restAtInn,
+    this.insideBuildingId,
+    this.buildingVisitRemaining = 0.0,
     this.cozyBedsBonus = 0.0,
     this.barkCooldown = 4.0,
     this.statusText = 'Resting at Inn',
@@ -618,6 +620,12 @@ class HeroEntity {
   /// Whether the hero is currently stowed inside the Inn Rescue Cart.
   bool isCarriedByCart = false;
 
+  /// Building ID the hero is currently inside (`null` when outdoors).
+  String? insideBuildingId;
+
+  /// Remaining time in seconds before the hero finishes using a building.
+  double buildingVisitRemaining;
+
   /// Current hunted monster ID, if locked on.
   String? targetMonsterId;
 
@@ -683,6 +691,9 @@ class HeroEntity {
   /// Whether this hero is currently knocked out.
   bool get isKnockedOut => state == HeroState.knockedOut;
 
+  /// Whether this hero is currently inside a town building.
+  bool get isInsideBuilding => insideBuildingId != null;
+
   /// Whether Aegis Aura buff is currently active.
   bool get hasAegisAura => aegisBuffRemaining > 0.0;
 
@@ -722,6 +733,8 @@ class HeroEntity {
     if (_currentHp <= 0.0) {
       _currentHp = 0.0;
       state = HeroState.knockedOut;
+      insideBuildingId = null;
+      buildingVisitRemaining = 0.0;
       targetMonsterId = null;
       velocity = Vector2.zero();
       aegisBuffRemaining = 0.0;
@@ -778,6 +791,9 @@ class HeroEntity {
     }
     if (levelUpPulseRemaining > 0.0) {
       levelUpPulseRemaining = math.max(0.0, levelUpPulseRemaining - dt);
+    }
+    if (buildingVisitRemaining > 0.0) {
+      buildingVisitRemaining = math.max(0.0, buildingVisitRemaining - dt);
     }
     if (barkCooldown > 0.0) {
       barkCooldown = math.max(0.0, barkCooldown - dt);
