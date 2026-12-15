@@ -253,14 +253,97 @@ class EconomySystem {
     return true;
   }
 
-  /// Finds the next affordable researched Guild Hall skill for [hero].
+  /// Returns `true` when [hero]'s assigned [hero.careerGoalClassId] has its
+  /// level, Specialization Hall, and Grandmaster Wing prerequisites satisfied.
+  bool isCareerGoalEligible(
+    HeroEntity hero,
+    Map<String, BuildingState> buildings,
+  ) {
+    final HeroClassId? goalId = hero.careerGoalClassId;
+    if (goalId == null) {
+      return false;
+    }
+    final ClassEvolutionDefinition def = ClassEvolutionCatalog.byId(goalId);
+    if (def.parentClassId != hero.classId || hero.level < def.minLevel) {
+      return false;
+    }
+    final String? reqHallId = def.requiredBuildingId;
+    if (reqHallId == null) {
+      return true;
+    }
+    final BuildingState? hall = buildings[reqHallId];
+    if (hall == null) {
+      return false;
+    }
+    if (def.requiresGrandmasterWing && !hall.hasGrandmasterWing) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Returns `true` when [hero] can currently afford and complete their assigned
+  /// Career Goal Promotion Crest at its Specialization Hall.
+  bool canPurchaseCareerGoal(
+    HeroEntity hero,
+    Map<String, BuildingState> buildings,
+  ) {
+    if (!isCareerGoalEligible(hero, buildings)) {
+      return false;
+    }
+    final ClassEvolutionDefinition def =
+        ClassEvolutionCatalog.byId(hero.careerGoalClassId!);
+    return hero.pocketGold >= def.crestCost;
+  }
+
+  /// Purchases the Promotion Crest for [hero]'s assigned [hero.careerGoalClassId],
+  /// advances `classId` + `aiRole`, deposits sales tax, restores full HP/MP,
+  /// and triggers the golden promotion pulse. Returns `true` on success.
+  bool buyPromotionCrest({
+    required HeroEntity hero,
+    required Map<String, BuildingState> buildings,
+    required BuildingState? smithy,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+  }) {
+    if (!canPurchaseCareerGoal(hero, buildings)) {
+      return false;
+    }
+    final ClassEvolutionDefinition def =
+        ClassEvolutionCatalog.byId(hero.careerGoalClassId!);
+    hero.pocketGold -= def.crestCost;
+    hero.classId = def.id;
+    hero.aiRole = def.aiRole;
+    hero.careerGoalClassId = null;
+    hero.currentHp = hero.maxHp.toDouble();
+    hero.currentMp = hero.maxMp.toDouble();
+    hero.promotionPulseRemaining = 2.2;
+    hero.statusText = 'Promoted to ${def.displayName}!';
+
+    final int tax = computeSalesTax(def.crestCost, smithy);
+    setTreasury(getTreasury() + tax);
+    return true;
+  }
+
+  /// Finds the next affordable researched Guild Hall or Specialization skill for [hero].
   SkillDefinition? findBestAffordableSkill(
     HeroEntity hero,
     List<SkillDefinition> catalog,
-    Set<String> researchedSkillIds,
-  ) {
+    Set<String> researchedSkillIds, {
+    Map<String, BuildingState> buildings = const <String, BuildingState>{},
+  }) {
     for (final SkillDefinition skill in catalog) {
       if (skill.classReq != hero.role) {
+        continue;
+      }
+      if (skill.requiredClassId != null &&
+          !ClassEvolutionCatalog.matchesOrDescendsFrom(
+            hero.classId,
+            skill.requiredClassId!,
+          )) {
+        continue;
+      }
+      if (skill.requiresGrandmasterWing &&
+          !(buildings[skill.buildingId]?.hasGrandmasterWing ?? false)) {
         continue;
       }
       if (!researchedSkillIds.contains(skill.id)) {
@@ -285,10 +368,20 @@ class EconomySystem {
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    Map<String, BuildingState> buildings = const <String, BuildingState>{},
   }) {
+    final bool classAllowed = skill.requiredClassId == null ||
+        ClassEvolutionCatalog.matchesOrDescendsFrom(
+          hero.classId,
+          skill.requiredClassId!,
+        );
+    final bool wingAllowed = !skill.requiresGrandmasterWing ||
+        (buildings[skill.buildingId]?.hasGrandmasterWing ?? false);
     if (!researchedSkillIds.contains(skill.id) ||
         hero.hasSkill(skill.id) ||
         skill.classReq != hero.role ||
+        !classAllowed ||
+        !wingAllowed ||
         hero.level < skill.minLevel ||
         hero.pocketGold < skill.heroBuyCost) {
       return false;
@@ -306,9 +399,13 @@ class EconomySystem {
     required List<ItemDefinition> items,
     required List<SkillDefinition> skills,
     required Set<String> researchedSkillIds,
+    Map<String, BuildingState> buildings = const <String, BuildingState>{},
     int charterStarRank = 1,
     bool hasBakery = false,
   }) {
+    if (canPurchaseCareerGoal(hero, buildings)) {
+      return true;
+    }
     final ItemDefinition? potion = findBestAffordablePotion(
       hero,
       items,
@@ -317,24 +414,33 @@ class EconomySystem {
     if (potion != null && needsPotions(hero, potion)) {
       return true;
     }
-    if (findBestAffordableEquipment(
+    final bool savingForCrest = isCareerGoalEligible(hero, buildings);
+    if (!savingForCrest) {
+      if (findBestAffordableEquipment(
+            hero,
+            items,
+            charterStarRank: charterStarRank,
+          ) !=
+          null) {
+        return true;
+      }
+      if (hasBakery &&
+          findBestAffordablePastry(
+                hero,
+                items,
+                charterStarRank: charterStarRank,
+              ) !=
+              null) {
+        return true;
+      }
+    }
+    if (findBestAffordableSkill(
           hero,
-          items,
-          charterStarRank: charterStarRank,
+          skills,
+          researchedSkillIds,
+          buildings: buildings,
         ) !=
         null) {
-      return true;
-    }
-    if (hasBakery &&
-        findBestAffordablePastry(
-              hero,
-              items,
-              charterStarRank: charterStarRank,
-            ) !=
-            null) {
-      return true;
-    }
-    if (findBestAffordableSkill(hero, skills, researchedSkillIds) != null) {
       return true;
     }
     return false;

@@ -4,9 +4,10 @@ import 'package:flame/game.dart';
 import '../domain/domain.dart' as dom;
 import '../state/town_view_model.dart';
 import 'asset_registry.dart';
+import 'audio_service.dart';
 import 'diorama_world.dart';
 
-/// Top-level Flame game managing the `1600 x 1600` unified world, camera rig,
+/// Top-level Flame game managing the unified world, camera rig,
 /// touch/mouse pan & zoom, simulation ticking, and entity selection.
 class HerdingHeroesGame extends FlameGame
     with DragCallbacks, ScaleCallbacks, ScrollCallbacks, TapCallbacks {
@@ -14,13 +15,17 @@ class HerdingHeroesGame extends FlameGame
   HerdingHeroesGame({
     required this.engine,
     required this.viewModel,
-  });
+    GameAudioService? audioService,
+  }) : audioService = audioService ?? FlameGameAudioService();
 
   /// Pure-Dart domain simulation engine.
   final dom.SimulationEngine engine;
 
   /// Reactive UI state bridge.
   final TownViewModel viewModel;
+
+  /// Tactile SFX and town music service.
+  final GameAudioService audioService;
 
   /// Preloaded sprites and compiled GLSL shaders.
   final GameAssetRegistry assetRegistry = GameAssetRegistry();
@@ -29,22 +34,36 @@ class HerdingHeroesGame extends FlameGame
 
   double _scaleGestureStartZoom = _initialZoom;
   int _lastResetSeq = 0;
+  int _lastFocusSeq = 0;
+  bool _lastBgmMuted = false;
+  bool _lastSfxMuted = false;
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
     await assetRegistry.loadAll();
+    await audioService.init();
 
     world = DioramaWorld(
       engine: engine,
       viewModel: viewModel,
       assets: assetRegistry,
+      audioService: audioService,
     );
 
     final dom.WorldConfig w = engine.config.world;
     camera.viewfinder.position = Vector2(w.cameraStart.x, w.cameraStart.y);
     camera.viewfinder.zoom = _initialZoom.clamp(w.minZoom, w.maxZoom);
     _lastResetSeq = viewModel.cameraResetSeq;
+    _lastFocusSeq = viewModel.cameraFocusSeq;
+    _lastBgmMuted = viewModel.isBgmMuted;
+    _lastSfxMuted = viewModel.isSfxMuted;
+  }
+
+  @override
+  void onRemove() {
+    audioService.dispose();
+    super.onRemove();
   }
 
   @override
@@ -58,6 +77,22 @@ class HerdingHeroesGame extends FlameGame
       final dom.WorldConfig w = engine.config.world;
       camera.viewfinder.position = Vector2(w.cameraStart.x, w.cameraStart.y);
       camera.viewfinder.zoom = _initialZoom.clamp(w.minZoom, w.maxZoom);
+    }
+    if (viewModel.cameraFocusSeq != _lastFocusSeq) {
+      _lastFocusSeq = viewModel.cameraFocusSeq;
+      final dom.Vector2? target = viewModel.cameraFocusTarget;
+      if (target != null) {
+        camera.viewfinder.position =
+            _clampCameraPos(Vector2(target.x, target.y), engine.config.world);
+      }
+    }
+    if (viewModel.isBgmMuted != _lastBgmMuted) {
+      _lastBgmMuted = viewModel.isBgmMuted;
+      audioService.setBgmMuted(_lastBgmMuted);
+    }
+    if (viewModel.isSfxMuted != _lastSfxMuted) {
+      _lastSfxMuted = viewModel.isSfxMuted;
+      audioService.setSfxMuted(_lastSfxMuted);
     }
   }
 

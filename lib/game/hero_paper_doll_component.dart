@@ -97,7 +97,7 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
 
   @override
   bool containsLocalPoint(Vector2 point) {
-    if (hero.isCarriedByCart || hero.isInsideBuilding) {
+    if (hero.isCarriedByCart || hero.isInsideBuilding || hero.isInDungeon) {
       return false;
     }
     return super.containsLocalPoint(point);
@@ -105,8 +105,8 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
 
   @override
   void render(Canvas canvas) {
-    if (hero.isCarriedByCart || hero.isInsideBuilding) {
-      // Drawn inside RescueCartComponent or hidden inside a building.
+    if (hero.isCarriedByCart || hero.isInsideBuilding || hero.isInDungeon) {
+      // Drawn inside RescueCartComponent or hidden inside a building/dungeon.
       return;
     }
 
@@ -131,7 +131,19 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       _shadowPaint,
     );
 
-    // Aegis Aura rotating cyan rune ring beneath hero.
+    // Barrier Shield azure dome & Aegis Aura rotating cyan rune ring.
+    if (hero.hasBarrierShield) {
+      canvas.drawCircle(
+        Offset(center.dx, center.dy + 2.0),
+        22.0,
+        _auraDomePaint,
+      );
+      canvas.drawCircle(
+        Offset(center.dx, center.dy + 2.0),
+        22.0,
+        _auraRingPaint,
+      );
+    }
     if (hero.hasAegisAura) {
       _renderAegisRing(canvas, Offset(center.dx, size.y - 8.0));
     }
@@ -165,12 +177,13 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       }
     }
 
-    // Level-Up golden outline pulse + dual golden halo for 1.2s.
-    if (hero.levelUpPulseRemaining > 0.0) {
+    // Level-Up or Class Promotion golden outline pulse + dual golden halo.
+    if (hero.levelUpPulseRemaining > 0.0 || hero.promotionPulseRemaining > 0.0) {
       final double pulse =
           0.55 + 0.45 * math.sin(_animTime * 14.0);
-      _levelUpRingPaint.color =
-          const Color(0xFFFFD54F).withValues(alpha: pulse);
+      _levelUpRingPaint.color = hero.promotionPulseRemaining > 0.0
+          ? const Color(0xFFFFB300).withValues(alpha: pulse)
+          : const Color(0xFFFFD54F).withValues(alpha: pulse);
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(center.dx, size.y - 8.0),
@@ -262,10 +275,36 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     final Paint activePaint =
         hero.hitFlashRemaining > 0.0 ? _flashPaint : _spritePaint;
 
+    // Layer 0 (behind body): Tier 2 / Tier 3 Hero Evolution Cape.
+    if (!hero.isKnockedOut && hero.classTier >= 2) {
+      _fillPaint.color = hero.classTier >= 3
+          ? const Color(0xFFFFB300)
+          : const Color(0xFF8E24AA);
+      final Path cape = Path()
+        ..moveTo(-9.0, -2.0)
+        ..lineTo(9.0, -2.0)
+        ..lineTo(13.0, 20.0)
+        ..lineTo(-13.0, 20.0)
+        ..close();
+      canvas.drawPath(cape, _fillPaint);
+      canvas.drawPath(cape, _outlinePaint);
+    }
+
     // Layer 1: Body
     _drawBodyLayer(canvas, activePaint);
     // Layer 2: Headgear
     _drawHeadgearLayer(canvas, activePaint);
+    // Tier 2 / 3 Sovereign Crest Halo / Crown above headgear.
+    if (!hero.isKnockedOut && hero.classTier >= 2) {
+      _fillPaint.color = hero.classTier >= 3
+          ? const Color(0xFFFFEA00)
+          : const Color(0xFFB2FF59);
+      canvas.drawCircle(const Offset(-5.0, -29.0), 2.5, _fillPaint);
+      canvas.drawCircle(const Offset(5.0, -29.0), 2.5, _fillPaint);
+      if (hero.classTier >= 3) {
+        canvas.drawCircle(const Offset(0.0, -32.0), 3.2, _fillPaint);
+      }
+    }
     // Layer 3: Weapon with +45° to -45° slash arc over 120ms
     _drawWeaponLayer(canvas, activePaint);
 

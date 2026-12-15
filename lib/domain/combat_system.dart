@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'dungeon_system.dart';
 import 'models.dart';
 
 /// Decision output produced by [CombatSystem.evaluateHeroAction].
@@ -44,7 +45,39 @@ abstract class CombatRoleStrategy {
     List<MonsterEntity> livingEnemies,
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
   });
+
+  /// Returns the first ready non-ally skill whose required range reaches [dist],
+  /// prioritizing higher-tier ultimates and specialization skills cleanly.
+  SkillDefinition? selectReadyOffensiveSkill(
+    HeroEntity hero,
+    double distToTarget,
+  ) {
+    SkillDefinition? best;
+    for (final SkillDefinition skill in hero.learnedSkills) {
+      if (skill.targetsAlly || !hero.isSkillReady(skill.id)) {
+        continue;
+      }
+      if (skill.id == SkillCatalog.aegisAura.id ||
+          skill.id == SkillCatalog.evasiveRoll.id) {
+        continue;
+      }
+      final double maxCastDist = math.max(
+        hero.effectiveAttackRange,
+        skill.aoeRadiusPx > 0.0 ? skill.aoeRadiusPx : hero.effectiveAttackRange,
+      );
+      if (distToTarget > maxCastDist + 8.0) {
+        continue;
+      }
+      if (best == null ||
+          (skill.isUltimate && !best.isUltimate) ||
+          skill.atkMultiplier > best.atkMultiplier) {
+        best = skill;
+      }
+    }
+    return best;
+  }
 
   /// Picks the nearest living enemy (prioritizing [hero.targetMonsterId] if valid).
   MonsterEntity selectNearestEnemy(
@@ -72,7 +105,7 @@ abstract class CombatRoleStrategy {
   }
 }
 
-/// Tactical combat AI for frontline vanguards (Squires).
+/// Tactical combat AI for frontline vanguards (Squire, Paladin, Templar, Spellblade, Arcane Knight).
 class FrontlineVanguardStrategy extends CombatRoleStrategy {
   /// Creates the frontline vanguard strategy.
   const FrontlineVanguardStrategy();
@@ -83,6 +116,7 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
     List<MonsterEntity> livingEnemies,
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -90,8 +124,17 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
     if (hero.hpRatio < hero.potionHpThreshold && hero.potions > 0) {
       return const CombatAction(type: CombatActionType.drinkPotion);
     }
-    if (hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
+    if (allowFlee && hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
       return const CombatAction(type: CombatActionType.flee);
+    }
+    if (hero.isSkillReady(SkillCatalog.holyBastion.id) &&
+        !hero.hasBarrierShield &&
+        dist <= 150.0) {
+      return CombatAction(
+        type: CombatActionType.castSkill,
+        targetMonsterId: target.id,
+        skillId: SkillCatalog.holyBastion.id,
+      );
     }
     if (hero.isSkillReady(SkillCatalog.aegisAura.id) &&
         !hero.hasAegisAura &&
@@ -102,7 +145,15 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
         skillId: SkillCatalog.aegisAura.id,
       );
     }
-    if (dist <= hero.attackRange) {
+    final SkillDefinition? offensive = selectReadyOffensiveSkill(hero, dist);
+    if (offensive != null) {
+      return CombatAction(
+        type: CombatActionType.castSkill,
+        targetMonsterId: target.id,
+        skillId: offensive.id,
+      );
+    }
+    if (dist <= hero.effectiveAttackRange) {
       return CombatAction(
         type: CombatActionType.basicAttack,
         targetMonsterId: target.id,
@@ -117,7 +168,77 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
   }
 }
 
-/// Tactical combat AI for backline kiting strikers (Apprentices & Scouts).
+/// Tactical combat AI for close-range flanking DPS & off-healers
+/// (Berserker, Juggernaut Marauder, Treasure Hunter, Shadow Assassin, Battle Monk, Divine Brawler).
+class MeleeBruiserStrategy extends CombatRoleStrategy {
+  /// Creates the melee bruiser strategy.
+  const MeleeBruiserStrategy();
+
+  @override
+  CombatAction evaluate(
+    HeroEntity hero,
+    List<MonsterEntity> livingEnemies,
+    double dt, {
+    List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
+  }) {
+    final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
+    final double dist = hero.position.distanceTo(target.position);
+
+    if (hero.hpRatio < hero.potionHpThreshold && hero.potions > 0) {
+      return const CombatAction(type: CombatActionType.drinkPotion);
+    }
+    if (allowFlee && hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
+      return const CombatAction(type: CombatActionType.flee);
+    }
+
+    // Off-healer Monk / Brawler checks Sunbeam Heal when an ally drops low.
+    if (hero.isSkillReady(SkillCatalog.sunbeamHeal.id)) {
+      final List<HeroEntity> pool = allies.isNotEmpty ? allies : <HeroEntity>[hero];
+      HeroEntity? injured;
+      double lowest = 0.55;
+      for (final HeroEntity ally in pool) {
+        if (!ally.isKnockedOut &&
+            !ally.isDungeonDowned &&
+            ally.hpRatio < lowest &&
+            hero.position.distanceTo(ally.position) <= 200.0) {
+          lowest = ally.hpRatio;
+          injured = ally;
+        }
+      }
+      if (injured != null) {
+        return CombatAction(
+          type: CombatActionType.castAllySkill,
+          targetHeroId: injured.id,
+          skillId: SkillCatalog.sunbeamHeal.id,
+        );
+      }
+    }
+
+    final SkillDefinition? offensive = selectReadyOffensiveSkill(hero, dist);
+    if (offensive != null) {
+      return CombatAction(
+        type: CombatActionType.castSkill,
+        targetMonsterId: target.id,
+        skillId: offensive.id,
+      );
+    }
+    if (dist <= hero.effectiveAttackRange) {
+      return CombatAction(
+        type: CombatActionType.basicAttack,
+        targetMonsterId: target.id,
+      );
+    }
+    final Vector2 dir = (target.position - hero.position).normalized();
+    return CombatAction(
+      type: CombatActionType.moveToTarget,
+      targetMonsterId: target.id,
+      moveDirection: dir,
+    );
+  }
+}
+
+/// Tactical combat AI for backline kiting strikers (Apprentice, Archmage, Elementalist, Scout, Sharpshooter, Hawkeye).
 class BacklineStrikerStrategy extends CombatRoleStrategy {
   /// Creates the backline striker strategy.
   const BacklineStrikerStrategy();
@@ -128,6 +249,7 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
     List<MonsterEntity> livingEnemies,
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -135,7 +257,7 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
     if (hero.hpRatio < hero.potionHpThreshold && hero.potions > 0) {
       return const CombatAction(type: CombatActionType.drinkPotion);
     }
-    if (hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
+    if (allowFlee && hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
       return const CombatAction(type: CombatActionType.flee);
     }
 
@@ -149,7 +271,8 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
         closestDist = d;
       }
     }
-    if (hero.kiteMinDistance > 0.0 && closestDist < hero.kiteMinDistance) {
+    final double kiteDist = hero.effectiveKiteMinDistance;
+    if (kiteDist > 0.0 && closestDist < kiteDist) {
       Vector2 away = (hero.position - closest.position).normalized();
       if (away.length <= 1e-6) {
         away = Vector2(0.0, -1.0);
@@ -169,10 +292,10 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
       );
     }
 
-    if (dist <= hero.attackRange) {
+    if (dist <= hero.effectiveAttackRange) {
       int nearbyCount = 0;
       for (final MonsterEntity enemy in livingEnemies) {
-        if (hero.position.distanceTo(enemy.position) <= hero.attackRange) {
+        if (hero.position.distanceTo(enemy.position) <= hero.effectiveAttackRange) {
           nearbyCount++;
         }
       }
@@ -184,13 +307,6 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
           skillId: SkillCatalog.frostNova.id,
         );
       }
-      if (hero.isSkillReady(SkillCatalog.fireball.id)) {
-        return CombatAction(
-          type: CombatActionType.castSkill,
-          targetMonsterId: target.id,
-          skillId: SkillCatalog.fireball.id,
-        );
-      }
       if (hero.isSkillReady(SkillCatalog.markedTarget.id) && !target.isMarked) {
         return CombatAction(
           type: CombatActionType.castSkill,
@@ -198,11 +314,12 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
           skillId: SkillCatalog.markedTarget.id,
         );
       }
-      if (hero.isSkillReady(SkillCatalog.piercingVolley.id)) {
+      final SkillDefinition? offensive = selectReadyOffensiveSkill(hero, dist);
+      if (offensive != null) {
         return CombatAction(
           type: CombatActionType.castSkill,
           targetMonsterId: target.id,
-          skillId: SkillCatalog.piercingVolley.id,
+          skillId: offensive.id,
         );
       }
       return CombatAction(
@@ -220,7 +337,7 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
   }
 }
 
-/// Tactical combat AI for backline healers and buffers (Acolytes).
+/// Tactical combat AI for backline healers and buffers (Acolyte, High Cleric, Saint of Dawn).
 class BacklineSupportStrategy extends CombatRoleStrategy {
   /// Creates the backline support strategy.
   const BacklineSupportStrategy();
@@ -231,6 +348,7 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
     List<MonsterEntity> livingEnemies,
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -238,38 +356,45 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
     if (hero.hpRatio < hero.potionHpThreshold && hero.potions > 0) {
       return const CombatAction(type: CombatActionType.drinkPotion);
     }
-    if (hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
+    if (allowFlee && hero.hpRatio < hero.fleeHpThreshold && hero.potions == 0) {
       return const CombatAction(type: CombatActionType.flee);
     }
 
-    // 1. Prioritize Sunbeam Heal for any active ally (including self) below 65% HP.
+    // 1. Prioritize healing skills (Dawn Benediction, Radiant Revival, Sunbeam Heal).
     final List<HeroEntity> nearbyAllies = allies
         .where(
           (HeroEntity a) =>
               !a.isKnockedOut &&
+              !a.isDungeonDowned &&
               !a.isInsideBuilding &&
               !a.isCarriedByCart &&
-              hero.position.distanceTo(a.position) <= 230.0,
+              hero.position.distanceTo(a.position) <= 260.0,
         )
         .toList(growable: false);
     final List<HeroEntity> healPool =
         nearbyAllies.isNotEmpty ? nearbyAllies : <HeroEntity>[hero];
 
-    if (hero.isSkillReady(SkillCatalog.sunbeamHeal.id)) {
-      HeroEntity? mostInjured;
-      double lowestRatio = 0.65;
-      for (final HeroEntity ally in healPool) {
-        if (ally.hpRatio < lowestRatio) {
-          lowestRatio = ally.hpRatio;
-          mostInjured = ally;
-        }
+    HeroEntity? mostInjured;
+    double lowestRatio = 0.65;
+    for (final HeroEntity ally in healPool) {
+      if (ally.hpRatio < lowestRatio) {
+        lowestRatio = ally.hpRatio;
+        mostInjured = ally;
       }
-      if (mostInjured != null) {
-        return CombatAction(
-          type: CombatActionType.castAllySkill,
-          targetHeroId: mostInjured.id,
-          skillId: SkillCatalog.sunbeamHeal.id,
-        );
+    }
+    if (mostInjured != null) {
+      for (final String healId in <String>[
+        SkillCatalog.dawnBenediction.id,
+        SkillCatalog.radiantCleanse.id,
+        SkillCatalog.sunbeamHeal.id,
+      ]) {
+        if (hero.isSkillReady(healId)) {
+          return CombatAction(
+            type: CombatActionType.castAllySkill,
+            targetHeroId: mostInjured.id,
+            skillId: healId,
+          );
+        }
       }
     }
 
@@ -283,7 +408,8 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
         closestDist = d;
       }
     }
-    if (hero.kiteMinDistance > 0.0 && closestDist < hero.kiteMinDistance) {
+    final double kiteDist = hero.effectiveKiteMinDistance;
+    if (kiteDist > 0.0 && closestDist < kiteDist) {
       Vector2 away = (hero.position - closest.position).normalized();
       if (away.length <= 1e-6) {
         away = Vector2(0.0, -1.0);
@@ -333,7 +459,8 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
     // 4. Trail a frontline companion if far behind, else smite nearest enemy.
     HeroEntity? vanguard;
     for (final HeroEntity a in nearbyAllies) {
-      if (a.id != hero.id && a.state == HeroState.patrolHunt) {
+      if (a.id != hero.id &&
+          (a.state == HeroState.patrolHunt || a.state == HeroState.dungeonCombat)) {
         vanguard = a;
         break;
       }
@@ -348,7 +475,7 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
       );
     }
 
-    if (dist <= hero.attackRange) {
+    if (dist <= hero.effectiveAttackRange) {
       return CombatAction(
         type: CombatActionType.basicAttack,
         targetMonsterId: target.id,
@@ -374,6 +501,7 @@ class CombatSystem {
   static const Map<CombatAiRole, CombatRoleStrategy> _strategies =
       <CombatAiRole, CombatRoleStrategy>{
     CombatAiRole.frontlineVanguard: FrontlineVanguardStrategy(),
+    CombatAiRole.meleeBruiser: MeleeBruiserStrategy(),
     CombatAiRole.backlineStriker: BacklineStrikerStrategy(),
     CombatAiRole.backlineSupport: BacklineSupportStrategy(),
   };
@@ -384,8 +512,9 @@ class CombatSystem {
     List<MonsterEntity> enemies,
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
+    bool allowFlee = true,
   }) {
-    if (hero.isKnockedOut) {
+    if (hero.isKnockedOut || hero.isDungeonDowned || hero.isStunned) {
       return CombatAction.idle();
     }
     final List<MonsterEntity> living =
@@ -395,7 +524,13 @@ class CombatSystem {
     }
     final CombatRoleStrategy strategy =
         _strategies[hero.aiRole] ?? const FrontlineVanguardStrategy();
-    return strategy.evaluate(hero, living, dt, allies: allies);
+    return strategy.evaluate(
+      hero,
+      living,
+      dt,
+      allies: allies,
+      allowFlee: allowFlee,
+    );
   }
 
   /// Executes a hero's basic attack or skill action and emits visual events.
@@ -462,6 +597,7 @@ class CombatSystem {
           caster: hero,
           skill: skill,
           targetHero: _findHero(allHeroes, action.targetHeroId) ?? hero,
+          allHeroes: allHeroes,
           acolyteSkillBonus: acolyteSkillBonus,
           events: events,
         );
@@ -477,11 +613,13 @@ class CombatSystem {
           skill: skill,
           action: action,
           allMonsters: allMonsters,
+          allHeroes: allHeroes,
           worldWidth: worldWidth,
           worldHeight: worldHeight,
           warriorSkillBonus: warriorSkillBonus,
           mageSpellBonus: mageSpellBonus,
           scoutSkillBonus: scoutSkillBonus,
+          acolyteSkillBonus: acolyteSkillBonus,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
@@ -526,7 +664,8 @@ class CombatSystem {
         attacker: hero,
         target: target,
         rawDamage: hero.effectiveAtk.toDouble(),
-        extraCritChance: hero.role == HeroRole.scout ? scoutSkillBonus * 0.5 : 0.0,
+        extraCritChance: hero.critChanceBonus +
+            (hero.role == HeroRole.scout ? scoutSkillBonus * 0.5 : 0.0),
         events: events,
         onMonsterDefeated: onMonsterDefeated,
         onHeroKnockedOut: onHeroKnockedOut,
@@ -654,6 +793,221 @@ class CombatSystem {
     }
   }
 
+  /// Updates living monsters inside an active Set-Piece Dungeon room against
+  /// [standingParty], including Boss signature mechanics.
+  void tickDungeonEnemies({
+    required DungeonPortalState portal,
+    required List<MonsterEntity> enemies,
+    required List<HeroEntity> standingParty,
+    required MonsterEntity? Function(String archetypeId, Vector2 pos)
+        summonBuilder,
+    required double dt,
+    required List<SimulationEvent> events,
+  }) {
+    if (standingParty.isEmpty) {
+      return;
+    }
+    const double monsterAttackRange = 48.0;
+    final List<MonsterEntity> addedSummons = <MonsterEntity>[];
+
+    for (final MonsterEntity monster in enemies) {
+      if (!monster.isAlive) {
+        continue;
+      }
+      monster.tickTimers(dt);
+
+      HeroEntity? target = _findHero(standingParty, monster.targetHeroId);
+      if (target == null || target.isDungeonDowned || target.isKnockedOut) {
+        double bestDist = double.infinity;
+        for (final HeroEntity candidate in standingParty) {
+          if (candidate.isDungeonDowned || candidate.isKnockedOut) {
+            continue;
+          }
+          final double d = monster.position.distanceTo(candidate.position);
+          if (d < bestDist) {
+            bestDist = d;
+            target = candidate;
+          }
+        }
+        monster.targetHeroId = target?.id;
+      }
+      if (target == null) {
+        continue;
+      }
+
+      final double distToHero = monster.position.distanceTo(target.position);
+      if (monster.signatureSkillId != null &&
+          monster.signatureCooldown <= 0.0 &&
+          distToHero <= 160.0) {
+        final bool handledBoss = _executeDungeonBossSkill(
+          portal: portal,
+          boss: monster,
+          primaryTarget: target,
+          standingParty: standingParty,
+          enemies: enemies,
+          addedSummons: addedSummons,
+          summonBuilder: summonBuilder,
+          events: events,
+        );
+        if (handledBoss) {
+          continue;
+        }
+        _executeMonsterSignatureSkill(
+          monster: monster,
+          primaryTarget: target,
+          monsters: enemies,
+          heroes: standingParty,
+          events: events,
+          onHeroKnockedOut: (_) {},
+        );
+        continue;
+      }
+
+      if (distToHero > monsterAttackRange) {
+        monster.position.moveToward(
+          target.position,
+          monster.effectiveMoveSpeed * dt,
+        );
+      } else if (monster.attackCooldown <= 0.0) {
+        monster.attackCooldown = monster.attackInterval;
+        monster.attackLungeRemaining = 0.20;
+        _dealMonsterDamage(
+          monster: monster,
+          target: target,
+          atkMultiplier: 1.0,
+          events: events,
+          onHeroKnockedOut: (_) {},
+        );
+      }
+    }
+
+    if (addedSummons.isNotEmpty) {
+      enemies.addAll(addedSummons);
+    }
+  }
+
+  bool _executeDungeonBossSkill({
+    required DungeonPortalState portal,
+    required MonsterEntity boss,
+    required HeroEntity primaryTarget,
+    required List<HeroEntity> standingParty,
+    required List<MonsterEntity> enemies,
+    required List<MonsterEntity> addedSummons,
+    required MonsterEntity? Function(String archetypeId, Vector2 pos)
+        summonBuilder,
+    required List<SimulationEvent> events,
+  }) {
+    final String skillId = boss.signatureSkillId ?? '';
+    switch (skillId) {
+      case 'wild_charge':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        boss.attackCooldown = boss.attackInterval * 0.9;
+        boss.position.moveToward(primaryTarget.position, 44.0);
+        primaryTarget.stunRemaining = math.max(primaryTarget.stunRemaining, 1.5);
+        _dealMonsterDamage(
+          monster: boss,
+          target: primaryTarget,
+          atkMultiplier: 1.35,
+          events: events,
+          onHeroKnockedOut: (_) {},
+        );
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: 'WILD CHARGE!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      case 'toxic_cauldron':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        boss.attackCooldown = boss.attackInterval;
+        for (final HeroEntity h in standingParty) {
+          if (!h.isDungeonDowned && !h.isKnockedOut) {
+            h.applySlow(0.30, 3.0);
+            _dealMonsterDamage(
+              monster: boss,
+              target: h,
+              atkMultiplier: 0.85,
+              events: events,
+              onHeroKnockedOut: (_) {},
+            );
+          }
+        }
+        if (enemies.length + addedSummons.length < 4) {
+          final MonsterEntity? add = summonBuilder(
+            'forest_slime',
+            Vector2(boss.position.x - 24.0, boss.position.y + 24.0),
+          );
+          if (add != null) {
+            addedSummons.add(add);
+          }
+        }
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: 'TOXIC CAULDRON!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      case 'cleave_swipe':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        boss.attackCooldown = boss.attackInterval;
+        boss.applyThorns(0.20, 4.0);
+        for (final HeroEntity h in standingParty) {
+          if (!h.isDungeonDowned &&
+              !h.isKnockedOut &&
+              boss.position.distanceTo(h.position) <= 105.0) {
+            _dealMonsterDamage(
+              monster: boss,
+              target: h,
+              atkMultiplier: 1.25,
+              events: events,
+              onHeroKnockedOut: (_) {},
+            );
+          }
+        }
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: 'CLEAVE & MOLTEN SCALES!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      case 'shadow_nova':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        boss.attackCooldown = boss.attackInterval;
+        for (final HeroEntity h in standingParty) {
+          if (!h.isDungeonDowned && !h.isKnockedOut) {
+            h.applySlow(0.45, 2.5);
+            _dealMonsterDamage(
+              monster: boss,
+              target: h,
+              atkMultiplier: 1.15,
+              events: events,
+              onHeroKnockedOut: (_) {},
+            );
+          }
+        }
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: 'SHADOW NOVA!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      default:
+        return false;
+    }
+  }
+
   void _dealMonsterDamage({
     required MonsterEntity monster,
     required HeroEntity target,
@@ -661,7 +1015,7 @@ class CombatSystem {
     required List<SimulationEvent> events,
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
   }) {
-    if (target.isKnockedOut) {
+    if (target.isKnockedOut || target.isDungeonDowned) {
       return;
     }
     double dmg = math.max(
@@ -676,20 +1030,24 @@ class CombatSystem {
     }
     final int roundedDmg = math.max(1, dmg.round());
     target.applyDamage(roundedDmg.toDouble());
-    events.add(
-      SimulationEvent(
-        type: SimulationEventType.damageNumber,
-        position: target.position.clone(),
-        value: roundedDmg,
-        text: '$roundedDmg',
-        entityId: target.id,
-      ),
-    );
+    if (!target.isInDungeon) {
+      events.add(
+        SimulationEvent(
+          type: SimulationEventType.damageNumber,
+          position: target.position.clone(),
+          value: roundedDmg,
+          text: '$roundedDmg',
+          entityId: target.id,
+        ),
+      );
+    }
     if (target.isKnockedOut) {
       if (monster.targetHeroId == target.id) {
         monster.clearAggro();
       }
       onHeroKnockedOut(target);
+    } else if (target.isDungeonDowned && monster.targetHeroId == target.id) {
+      monster.clearAggro();
     }
   }
 
@@ -724,7 +1082,9 @@ class CombatSystem {
         );
         for (final HeroEntity hero in heroes) {
           if (!hero.isKnockedOut &&
-              hero.state == HeroState.patrolHunt &&
+              !hero.isDungeonDowned &&
+              (hero.state == HeroState.patrolHunt ||
+                  hero.state == HeroState.dungeonCombat) &&
               monster.position.distanceTo(hero.position) <= slamRadius) {
             _dealMonsterDamage(
               monster: monster,
@@ -776,7 +1136,9 @@ class CombatSystem {
         int hits = 0;
         for (final HeroEntity hero in heroes) {
           if (!hero.isKnockedOut &&
-              hero.state == HeroState.patrolHunt &&
+              !hero.isDungeonDowned &&
+              (hero.state == HeroState.patrolHunt ||
+                  hero.state == HeroState.dungeonCombat) &&
               monster.position.distanceTo(hero.position) <= cleaveRadius) {
             _dealMonsterDamage(
               monster: monster,
@@ -814,7 +1176,9 @@ class CombatSystem {
         );
         for (final HeroEntity hero in heroes) {
           if (!hero.isKnockedOut &&
-              hero.state == HeroState.patrolHunt &&
+              !hero.isDungeonDowned &&
+              (hero.state == HeroState.patrolHunt ||
+                  hero.state == HeroState.dungeonCombat) &&
               monster.position.distanceTo(hero.position) <= breathRadius) {
             hero.applySlow(0.35, 3.0);
             _dealMonsterDamage(
@@ -833,6 +1197,7 @@ class CombatSystem {
     required HeroEntity caster,
     required SkillDefinition skill,
     required HeroEntity targetHero,
+    required List<HeroEntity> allHeroes,
     required double acolyteSkillBonus,
     required List<SimulationEvent> events,
   }) {
@@ -846,47 +1211,81 @@ class CombatSystem {
       caster.attackDirection = dir;
     }
 
-    if (skill.id == SkillCatalog.sunbeamHeal.id) {
+    if (skill.healAmount > 0) {
       final int healAmt = (skill.healAmount * (1.0 + acolyteSkillBonus)).round();
-      targetHero.heal(healAmt.toDouble());
-      events.add(
-        SimulationEvent(
-          type: SimulationEventType.sunbeamHealCast,
-          position: caster.position.clone(),
-          targetPosition: targetHero.position.clone(),
-          value: healAmt,
-          text: '+$healAmt',
-          entityId: targetHero.id,
-        ),
-      );
+      final List<HeroEntity> recipients = skill.isPartyAoe
+          ? allHeroes
+              .where(
+                (HeroEntity a) =>
+                    !a.isKnockedOut &&
+                    !a.isDungeonDowned &&
+                    !a.isInsideBuilding &&
+                    caster.position.distanceTo(a.position) <= 260.0,
+              )
+              .toList(growable: false)
+          : <HeroEntity>[targetHero];
+      for (final HeroEntity recipient in recipients) {
+        recipient.heal(healAmt.toDouble());
+        if (skill.cleansesDebuffs) {
+          recipient.slowRemaining = 0.0;
+          recipient.slowMultiplier = 0.0;
+          recipient.stunRemaining = 0.0;
+        }
+        if (skill.damageReduction > 0.0 && skill.durationSec > 0.0) {
+          recipient.sanctuaryBuffRemaining = math.max(
+            recipient.sanctuaryBuffRemaining,
+            skill.durationSec * (1.0 + acolyteSkillBonus),
+          );
+        }
+      }
+      if (!caster.isInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: skill.requiredClassId != null
+                ? (skill.isUltimate
+                    ? SimulationEventType.t3UltimateCast
+                    : SimulationEventType.t2SkillCast)
+                : SimulationEventType.sunbeamHealCast,
+            position: caster.position.clone(),
+            targetPosition: targetHero.position.clone(),
+            value: healAmt,
+            text: skill.isPartyAoe ? 'PARTY +$healAmt' : '+$healAmt',
+            entityId: targetHero.id,
+          ),
+        );
+      }
       return;
     }
 
     if (skill.id == SkillCatalog.blessingOfHaste.id) {
       targetHero.hasteBuffRemaining = skill.durationSec * (1.0 + acolyteSkillBonus);
       targetHero.hasteMultiplier = skill.hasteBonus;
-      events.add(
-        SimulationEvent(
-          type: SimulationEventType.hasteBlessingCast,
-          position: caster.position.clone(),
-          targetPosition: targetHero.position.clone(),
-          entityId: targetHero.id,
-        ),
-      );
+      if (!caster.isInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.hasteBlessingCast,
+            position: caster.position.clone(),
+            targetPosition: targetHero.position.clone(),
+            entityId: targetHero.id,
+          ),
+        );
+      }
       return;
     }
 
     if (skill.id == SkillCatalog.sanctuaryWard.id) {
       targetHero.sanctuaryBuffRemaining =
           skill.durationSec * (1.0 + acolyteSkillBonus);
-      events.add(
-        SimulationEvent(
-          type: SimulationEventType.sanctuaryWardCast,
-          position: caster.position.clone(),
-          targetPosition: targetHero.position.clone(),
-          entityId: targetHero.id,
-        ),
-      );
+      if (!caster.isInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.sanctuaryWardCast,
+            position: caster.position.clone(),
+            targetPosition: targetHero.position.clone(),
+            entityId: targetHero.id,
+          ),
+        );
+      }
     }
   }
 
@@ -895,11 +1294,13 @@ class CombatSystem {
     required SkillDefinition skill,
     required CombatAction action,
     required List<MonsterEntity> allMonsters,
+    required List<HeroEntity> allHeroes,
     required double worldWidth,
     required double worldHeight,
     required double warriorSkillBonus,
     required double mageSpellBonus,
     required double scoutSkillBonus,
+    required double acolyteSkillBonus,
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
@@ -908,16 +1309,45 @@ class CombatSystem {
     hero.velocity = Vector2.zero();
     hero.skillCooldowns[skill.id] = skill.cooldownSec;
 
+    if (skill.shieldRatio > 0.0) {
+      hero.barrierShieldHp = math.max(
+        hero.barrierShieldHp,
+        hero.maxHp * skill.shieldRatio,
+      );
+      if (skill.damageReduction > 0.0 && skill.durationSec > 0.0) {
+        hero.sanctuaryBuffRemaining = math.max(
+          hero.sanctuaryBuffRemaining,
+          skill.durationSec * (1.0 + warriorSkillBonus),
+        );
+      }
+      if (skill.atkMultiplier <= 0.0) {
+        hero.attackLungeRemaining = 0.20;
+        if (!hero.isInDungeon) {
+          events.add(
+            SimulationEvent(
+              type: SimulationEventType.t2SkillCast,
+              position: hero.position.clone(),
+              text: skill.name,
+              entityId: hero.id,
+            ),
+          );
+        }
+        return;
+      }
+    }
+
     if (skill.id == SkillCatalog.aegisAura.id) {
       hero.aegisBuffRemaining = skill.durationSec * (1.0 + warriorSkillBonus);
       hero.attackLungeRemaining = 0.20;
-      events.add(
-        SimulationEvent(
-          type: SimulationEventType.aegisCast,
-          position: hero.position.clone(),
-          entityId: hero.id,
-        ),
-      );
+      if (!hero.isInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.aegisCast,
+            position: hero.position.clone(),
+            entityId: hero.id,
+          ),
+        );
+      }
       return;
     }
 
@@ -930,13 +1360,15 @@ class CombatSystem {
           (hero.position.y + away.y * tumbleDist).clamp(24.0, worldHeight - 24.0);
       hero.evasiveBuffRemaining = skill.durationSec * (1.0 + scoutSkillBonus);
       hero.attackLungeRemaining = 0.18;
-      events.add(
-        SimulationEvent(
-          type: SimulationEventType.evasiveRollCast,
-          position: hero.position.clone(),
-          entityId: hero.id,
-        ),
-      );
+      if (!hero.isInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.evasiveRollCast,
+            position: hero.position.clone(),
+            entityId: hero.id,
+          ),
+        );
+      }
       return;
     }
 
@@ -956,55 +1388,104 @@ class CombatSystem {
     }
 
     final Vector2 epicenter = anchor.position;
-    final double roleScale = hero.role == HeroRole.scout
-        ? (1.0 + scoutSkillBonus)
-        : (1.0 + mageSpellBonus);
+    final double roleScale = switch (hero.role) {
+      HeroRole.squire => 1.0 + warriorSkillBonus,
+      HeroRole.scout => 1.0 + scoutSkillBonus,
+      HeroRole.apprentice => 1.0 + mageSpellBonus,
+      HeroRole.acolyte => 1.0 + acolyteSkillBonus,
+    };
     final double spellDamage = hero.effectiveAtk * skill.atkMultiplier * roleScale;
 
-    if (skill.id == SkillCatalog.markedTarget.id) {
+    if (skill.bonusGoldOnHit > 0) {
+      hero.pocketGold += skill.bonusGoldOnHit;
+      hero.goldEarnedThisTrip += skill.bonusGoldOnHit;
+    }
+
+    if (skill.damageAmp > 0.0 && skill.durationSec > 0.0) {
       anchor.applyMarked(skill.damageAmp, skill.durationSec);
+    }
+
+    // Ki Palm Strike & Celestial Flurry also restore HP to caster/party.
+    if (skill.healAmount > 0) {
+      final int healAmt = (skill.healAmount * (1.0 + acolyteSkillBonus)).round();
+      if (skill.isPartyAoe) {
+        for (final HeroEntity ally in allHeroes) {
+          if (!ally.isKnockedOut &&
+              !ally.isDungeonDowned &&
+              !ally.isInsideBuilding &&
+              hero.position.distanceTo(ally.position) <= 220.0) {
+            ally.heal(healAmt.toDouble());
+          }
+        }
+      } else {
+        hero.heal(healAmt.toDouble());
+      }
+    }
+
+    final SimulationEventType castType;
+    if (skill.id == SkillCatalog.markedTarget.id) {
+      castType = SimulationEventType.markedTargetCast;
+    } else if (skill.id == SkillCatalog.frostNova.id) {
+      castType = SimulationEventType.frostNovaCast;
+    } else if (skill.id == SkillCatalog.piercingVolley.id) {
+      castType = SimulationEventType.piercingVolleyCast;
+    } else if (skill.isUltimate) {
+      castType = SimulationEventType.t3UltimateCast;
+    } else if (skill.requiredClassId != null) {
+      castType = SimulationEventType.t2SkillCast;
+    } else {
+      castType = SimulationEventType.fireballCast;
+    }
+
+    if (!hero.isInDungeon) {
       events.add(
         SimulationEvent(
-          type: SimulationEventType.markedTargetCast,
+          type: castType,
           position: hero.position.clone(),
           targetPosition: epicenter.clone(),
-          entityId: anchor.id,
+          radius: skill.aoeRadiusPx,
+          text: skill.name,
+          entityId: hero.id,
         ),
       );
-      _dealHeroDamage(
-        attacker: hero,
-        target: anchor,
-        rawDamage: spellDamage,
-        extraCritChance: scoutSkillBonus * 0.5,
-        events: events,
-        onMonsterDefeated: onMonsterDefeated,
-        onHeroKnockedOut: onHeroKnockedOut,
-      );
+    }
+
+    final double extraCrit = hero.critChanceBonus +
+        (hero.role == HeroRole.scout ? scoutSkillBonus * 0.5 : 0.0);
+
+    // Chain Lightning targets up to `chainTargets` enemies near epicenter.
+    if (skill.chainTargets > 0) {
+      final List<MonsterEntity> targets = allMonsters
+          .where(
+            (MonsterEntity e) =>
+                e.isAlive && epicenter.distanceTo(e.position) <= skill.aoeRadiusPx + 8.0,
+          )
+          .toList()
+        ..sort(
+          (MonsterEntity a, MonsterEntity b) => epicenter
+              .distanceTo(a.position)
+              .compareTo(epicenter.distanceTo(b.position)),
+        );
+      for (final MonsterEntity enemy in targets.take(skill.chainTargets)) {
+        _dealHeroDamage(
+          attacker: hero,
+          target: enemy,
+          rawDamage: spellDamage,
+          extraCritChance: extraCrit,
+          events: events,
+          onMonsterDefeated: onMonsterDefeated,
+          onHeroKnockedOut: onHeroKnockedOut,
+        );
+      }
       return;
     }
 
-    final SimulationEventType castType = switch (skill.id) {
-      'frost_nova' => SimulationEventType.frostNovaCast,
-      'piercing_volley' => SimulationEventType.piercingVolleyCast,
-      _ => SimulationEventType.fireballCast,
-    };
-
-    events.add(
-      SimulationEvent(
-        type: castType,
-        position: hero.position.clone(),
-        targetPosition: epicenter.clone(),
-        radius: skill.aoeRadiusPx,
-        entityId: hero.id,
-      ),
-    );
-
+    final double radius = math.max(24.0, skill.aoeRadiusPx + 8.0);
     for (final MonsterEntity enemy in allMonsters.toList()) {
       if (!enemy.isAlive) {
         continue;
       }
-      final double dist = epicenter.distanceTo(enemy.position);
-      if (dist <= skill.aoeRadiusPx + 8.0) {
+      if (epicenter.distanceTo(enemy.position) <= radius || enemy.id == anchor.id) {
         if (skill.slowMultiplier > 0.0 && skill.durationSec > 0.0) {
           enemy.applySlow(skill.slowMultiplier, skill.durationSec);
         }
@@ -1012,8 +1493,7 @@ class CombatSystem {
           attacker: hero,
           target: enemy,
           rawDamage: spellDamage,
-          extraCritChance:
-              hero.role == HeroRole.scout ? scoutSkillBonus * 0.5 : 0.0,
+          extraCritChance: extraCrit,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
@@ -1041,17 +1521,19 @@ class CombatSystem {
     final int finalDamage = math.max(1, mitigated.round());
     target.applyDamage(finalDamage.toDouble());
 
-    events.add(
-      SimulationEvent(
-        type: isCrit
-            ? SimulationEventType.critNumber
-            : SimulationEventType.damageNumber,
-        position: target.position.clone(),
-        value: finalDamage,
-        text: isCrit ? '$finalDamage!' : '$finalDamage',
-        entityId: target.id,
-      ),
-    );
+    if (!attacker.isInDungeon) {
+      events.add(
+        SimulationEvent(
+          type: isCrit
+              ? SimulationEventType.critNumber
+              : SimulationEventType.damageNumber,
+          position: target.position.clone(),
+          value: finalDamage,
+          text: isCrit ? '$finalDamage!' : '$finalDamage',
+          entityId: target.id,
+        ),
+      );
+    }
 
     // Thorny Bulwark reflects a portion of damage back at close attackers.
     if (target.isAlive && target.hasThorns && !attacker.isKnockedOut) {

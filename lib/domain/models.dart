@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+import 'class_evolution.dart';
+
+export 'class_evolution.dart';
+
 /// Pure-Dart 2D vector used by the headless simulation layer.
 class Vector2 {
   /// Creates a 2D vector at ([x], [y]).
@@ -81,21 +85,6 @@ class Vector2 {
   String toString() => 'Vector2(${x.toStringAsFixed(1)}, ${y.toStringAsFixed(1)})';
 }
 
-/// Starter hero class archetype.
-enum HeroRole {
-  squire,
-  apprentice,
-  scout,
-  acolyte,
-}
-
-/// Combat tactical role derived from hero class.
-enum CombatAiRole {
-  frontlineVanguard,
-  backlineStriker,
-  backlineSupport,
-}
-
 /// Deterministic daily finite-state-machine states for autonomous heroes.
 enum HeroState {
   restAtInn,
@@ -104,6 +93,8 @@ enum HeroState {
   patrolHunt,
   returnTown,
   knockedOut,
+  dungeonMuster,
+  dungeonCombat,
 }
 
 /// Cosmetic hero personality traits driving floating speech barks.
@@ -140,6 +131,15 @@ enum BuildingKind {
   service,
   guild,
   residentialLot,
+  specializationHall,
+}
+
+/// Lifecycle states for a Set-Piece Dungeon Portal.
+enum DungeonStatus {
+  idle,
+  mustering,
+  inProgress,
+  cooldown,
 }
 
 /// Upgrade state of a hero residential lot.
@@ -200,6 +200,16 @@ enum SimulationEventType {
   skillResearched,
   heroKnockedOut,
   heroRecovered,
+  heroPromoted,
+  grandmasterWingBuilt,
+  dungeonHornSounded,
+  dungeonRoomCleared,
+  dungeonClericRevive,
+  dungeonCleared,
+  dungeonFailed,
+  dungeonBossSkill,
+  t2SkillCast,
+  t3UltimateCast,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -293,6 +303,15 @@ class SkillDefinition {
     this.hasteBonus = 0.0,
     this.damageAmp = 0.0,
     this.targetsAlly = false,
+    this.requiredClassId,
+    this.requiresGrandmasterWing = false,
+    this.minCharterStar = 1,
+    this.shieldRatio = 0.0,
+    this.cleansesDebuffs = false,
+    this.chainTargets = 0,
+    this.isPartyAoe = false,
+    this.bonusGoldOnHit = 0,
+    this.isUltimate = false,
   });
 
   /// Unique skill identifier.
@@ -345,6 +364,33 @@ class SkillDefinition {
 
   /// Whether this skill targets an injured or active ally instead of a monster.
   final bool targetsAlly;
+
+  /// Optional Tier 2/3 class restriction (`null` allows any hero of [classReq]).
+  final HeroClassId? requiredClassId;
+
+  /// Whether the Specialization Hall's Grandmaster Wing must be built first.
+  final bool requiresGrandmasterWing;
+
+  /// Minimum Town Charter star rank required to research this tome.
+  final int minCharterStar;
+
+  /// Fraction of caster `maxHp` converted into a barrier shield.
+  final double shieldRatio;
+
+  /// Whether this ally skill cleanses movement slows & stuns.
+  final bool cleansesDebuffs;
+
+  /// Maximum chained targets for bouncing spells (e.g. Chain Lightning).
+  final int chainTargets;
+
+  /// Whether this heal/ward affects all active nearby allies instead of one.
+  final bool isPartyAoe;
+
+  /// Bonus pocket gold plundered immediately on cast (Treasure Hunter).
+  final int bonusGoldOnHit;
+
+  /// Whether this is a Tier-3 Capstone Grandmaster ultimate ability.
+  final bool isUltimate;
 }
 
 /// Built-in v0.1 skill catalog constants for tests and defaults.
@@ -485,6 +531,297 @@ class SkillCatalog {
     targetsAlly: true,
   );
 
+  // ---------------- Tier 2 & Tier 3 Specialization Skills ----------------
+
+  static const SkillDefinition holyBastion = SkillDefinition(
+    id: 'holy_bastion',
+    name: 'Holy Bastion',
+    buildingId: 'paladin_barracks',
+    classReq: HeroRole.squire,
+    requiredClassId: HeroClassId.paladin,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 12.0,
+    durationSec: 6.0,
+    damageReduction: 0.40,
+    shieldRatio: 0.25,
+  );
+
+  static const SkillDefinition templarVerdict = SkillDefinition(
+    id: 'templar_verdict',
+    name: 'Templar Verdict',
+    buildingId: 'paladin_barracks',
+    classReq: HeroRole.squire,
+    requiredClassId: HeroClassId.templarVanguard,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 11.0,
+    durationSec: 6.0,
+    atkMultiplier: 2.30,
+    aoeRadiusPx: 76.0,
+    shieldRatio: 0.30,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition bloodWhirlwind = SkillDefinition(
+    id: 'blood_whirlwind',
+    name: 'Whirlwind Cleave',
+    buildingId: 'berserker_pit',
+    classReq: HeroRole.squire,
+    requiredClassId: HeroClassId.berserker,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 8.0,
+    durationSec: 0.0,
+    atkMultiplier: 1.85,
+    aoeRadiusPx: 72.0,
+  );
+
+  static const SkillDefinition juggernautRampage = SkillDefinition(
+    id: 'juggernaut_rampage',
+    name: 'Juggernaut Slam',
+    buildingId: 'berserker_pit',
+    classReq: HeroRole.squire,
+    requiredClassId: HeroClassId.juggernautMarauder,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 10.0,
+    durationSec: 3.0,
+    atkMultiplier: 2.60,
+    aoeRadiusPx: 88.0,
+    slowMultiplier: 0.50,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition deadeyeSnipe = SkillDefinition(
+    id: 'deadeye_snipe',
+    name: 'Deadeye Snipe',
+    buildingId: 'archery_range',
+    classReq: HeroRole.scout,
+    requiredClassId: HeroClassId.sharpshooter,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 8.5,
+    durationSec: 5.0,
+    atkMultiplier: 2.25,
+    aoeRadiusPx: 24.0,
+    damageAmp: 0.20,
+  );
+
+  static const SkillDefinition hawkeyeBarrage = SkillDefinition(
+    id: 'hawkeye_barrage',
+    name: 'Hawkeye Rain',
+    buildingId: 'archery_range',
+    classReq: HeroRole.scout,
+    requiredClassId: HeroClassId.hawkeyeRanger,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 11.0,
+    durationSec: 0.0,
+    atkMultiplier: 2.15,
+    aoeRadiusPx: 92.0,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition goldenAmbush = SkillDefinition(
+    id: 'golden_ambush',
+    name: 'Golden Ambush',
+    buildingId: 'shadow_guild',
+    classReq: HeroRole.scout,
+    requiredClassId: HeroClassId.treasureHunter,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 7.5,
+    durationSec: 0.0,
+    atkMultiplier: 1.95,
+    aoeRadiusPx: 28.0,
+    bonusGoldOnHit: 18,
+  );
+
+  static const SkillDefinition shadowExecution = SkillDefinition(
+    id: 'shadow_execution',
+    name: 'Shadow Execution',
+    buildingId: 'shadow_guild',
+    classReq: HeroRole.scout,
+    requiredClassId: HeroClassId.shadowAssassin,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 10.0,
+    durationSec: 5.0,
+    atkMultiplier: 2.75,
+    aoeRadiusPx: 36.0,
+    damageAmp: 0.30,
+    bonusGoldOnHit: 32,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition chainLightning = SkillDefinition(
+    id: 'chain_lightning',
+    name: 'Chain Lightning',
+    buildingId: 'arcane_observatory',
+    classReq: HeroRole.apprentice,
+    requiredClassId: HeroClassId.archmage,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 8.5,
+    durationSec: 0.0,
+    atkMultiplier: 1.85,
+    aoeRadiusPx: 140.0,
+    chainTargets: 4,
+  );
+
+  static const SkillDefinition arcaneMeteor = SkillDefinition(
+    id: 'arcane_meteor',
+    name: 'Elemental Meteor',
+    buildingId: 'arcane_observatory',
+    classReq: HeroRole.apprentice,
+    requiredClassId: HeroClassId.elementalistSovereign,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 12.0,
+    durationSec: 3.0,
+    atkMultiplier: 2.55,
+    aoeRadiusPx: 104.0,
+    slowMultiplier: 0.45,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition runicAegis = SkillDefinition(
+    id: 'runic_aegis',
+    name: 'Runic Barrier',
+    buildingId: 'runic_forge',
+    classReq: HeroRole.apprentice,
+    requiredClassId: HeroClassId.spellblade,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 10.0,
+    durationSec: 6.0,
+    atkMultiplier: 1.45,
+    aoeRadiusPx: 64.0,
+    shieldRatio: 0.30,
+  );
+
+  static const SkillDefinition arcaneNovaSlash = SkillDefinition(
+    id: 'arcane_nova_slash',
+    name: 'Aethernova Slash',
+    buildingId: 'runic_forge',
+    classReq: HeroRole.apprentice,
+    requiredClassId: HeroClassId.arcaneKnight,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 11.0,
+    durationSec: 6.0,
+    atkMultiplier: 2.35,
+    aoeRadiusPx: 86.0,
+    shieldRatio: 0.35,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition radiantCleanse = SkillDefinition(
+    id: 'radiant_cleanse',
+    name: 'Radiant Revival',
+    buildingId: 'grand_cathedral',
+    classReq: HeroRole.acolyte,
+    requiredClassId: HeroClassId.highCleric,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 9.0,
+    durationSec: 0.0,
+    healAmount: 115,
+    cleansesDebuffs: true,
+    targetsAlly: true,
+  );
+
+  static const SkillDefinition dawnBenediction = SkillDefinition(
+    id: 'dawn_benediction',
+    name: 'Dawn Benediction',
+    buildingId: 'grand_cathedral',
+    classReq: HeroRole.acolyte,
+    requiredClassId: HeroClassId.saintOfDawn,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 12.0,
+    durationSec: 5.0,
+    healAmount: 160,
+    damageReduction: 0.25,
+    cleansesDebuffs: true,
+    isPartyAoe: true,
+    targetsAlly: true,
+    isUltimate: true,
+  );
+
+  static const SkillDefinition kiPalmStrike = SkillDefinition(
+    id: 'ki_palm_strike',
+    name: 'Ki Palm Strike',
+    buildingId: 'monastery',
+    classReq: HeroRole.acolyte,
+    requiredClassId: HeroClassId.battleMonk,
+    minCharterStar: 3,
+    researchCost: 260,
+    heroBuyCost: 140,
+    minLevel: 10,
+    cooldownSec: 7.5,
+    durationSec: 0.0,
+    atkMultiplier: 1.80,
+    aoeRadiusPx: 54.0,
+    healAmount: 45,
+  );
+
+  static const SkillDefinition celestialFlurry = SkillDefinition(
+    id: 'celestial_flurry',
+    name: 'Celestial Flurry',
+    buildingId: 'monastery',
+    classReq: HeroRole.acolyte,
+    requiredClassId: HeroClassId.divineBrawler,
+    requiresGrandmasterWing: true,
+    minCharterStar: 4,
+    researchCost: 520,
+    heroBuyCost: 280,
+    minLevel: 20,
+    cooldownSec: 10.0,
+    durationSec: 0.0,
+    atkMultiplier: 2.45,
+    aoeRadiusPx: 72.0,
+    healAmount: 85,
+    isPartyAoe: true,
+    isUltimate: true,
+  );
+
   /// All v0.1 skills in catalog order.
   static const List<SkillDefinition> all = <SkillDefinition>[
     aegisAura,
@@ -503,6 +840,27 @@ class SkillCatalog {
     sunbeamHeal,
     blessingOfHaste,
     sanctuaryWard,
+  ];
+
+  /// Full v0.3 skill catalog including all Tier-2 & Tier-3 specialization tomes.
+  static const List<SkillDefinition> allV03 = <SkillDefinition>[
+    ...allV02,
+    holyBastion,
+    templarVerdict,
+    bloodWhirlwind,
+    juggernautRampage,
+    deadeyeSnipe,
+    hawkeyeBarrage,
+    goldenAmbush,
+    shadowExecution,
+    chainLightning,
+    arcaneMeteor,
+    runicAegis,
+    arcaneNovaSlash,
+    radiantCleanse,
+    dawnBenediction,
+    kiPalmStrike,
+    celestialFlurry,
   ];
 }
 
@@ -529,6 +887,10 @@ class BuildingState {
     this.passiveIncomeTimerSec = 10.0,
     this.guildClass,
     this.upgradeLevel = 0,
+    this.hasGrandmasterWing = false,
+    this.grandmasterWingCost = 0,
+    this.tier2ClassId,
+    this.tier3ClassId,
   });
 
   /// Building identifier (e.g., `inn_cozy_tavern`).
@@ -588,6 +950,19 @@ class BuildingState {
   /// Current micro-upgrade tier.
   int upgradeLevel;
 
+  /// Whether this Class Specialization Hall has constructed its 4-Star
+  /// Grandmaster Wing (enables Level 20 Tier-3 promotions & ultimate tomes).
+  bool hasGrandmasterWing;
+
+  /// Treasury gold cost to construct the 4-Star Grandmaster Wing.
+  final int grandmasterWingCost;
+
+  /// Tier-2 class enabled by this Specialization Hall, if applicable.
+  final HeroClassId? tier2ClassId;
+
+  /// Tier-3 capstone class enabled once the Grandmaster Wing is built.
+  final HeroClassId? tier3ClassId;
+
   /// Knockout recovery speed bonus granted to the resident homeowner.
   double get housingRecoveryBonus => switch (housingTier) {
         HousingTier.emptyLot => 0.0,
@@ -611,6 +986,7 @@ class BuildingState {
 
   double _passiveRateForLevel(int level) {
     final double upgradeScale = 1.0 + level * 0.25;
+    final double wingScale = hasGrandmasterWing ? 1.5 : 1.0;
     if (kind == BuildingKind.residentialLot) {
       final int houseBase = switch (housingTier) {
         HousingTier.emptyLot => 0,
@@ -621,7 +997,7 @@ class BuildingState {
       };
       return houseBase * upgradeScale;
     }
-    return basePassiveGoldPerMin * upgradeScale;
+    return basePassiveGoldPerMin * upgradeScale * wingScale;
   }
 
   /// Gold cost to purchase the next upgrade tier.
@@ -675,8 +1051,10 @@ class HeroEntity {
     this.cozyBedsBonus = 0.0,
     this.barkCooldown = 4.0,
     this.statusText = 'Resting at Inn',
+    HeroClassId? classId,
   })  : position = position.clone(),
-        velocity = Vector2.zero() {
+        velocity = Vector2.zero(),
+        classId = classId ?? ClassEvolutionCatalog.starterForRole(role).id {
     _currentHp = maxHp.toDouble();
     _currentMp = maxMp.toDouble();
   }
@@ -818,8 +1196,20 @@ class HeroEntity {
   /// Class archetype.
   final HeroRole role;
 
-  /// Tactical AI role.
-  final CombatAiRole aiRole;
+  /// Active Tier 1–3 class evolution identifier.
+  HeroClassId classId;
+
+  /// Player-assigned Tier-2/3 promotion goal saved toward via Promotion Crests.
+  HeroClassId? careerGoalClassId;
+
+  /// Tactical AI role (updates dynamically on class promotions like Spellblade).
+  CombatAiRole aiRole;
+
+  /// Active Set-Piece Dungeon ID while mustering or raiding inside a portal.
+  String? activeDungeonId;
+
+  /// Whether this hero is downed inside the current Set-Piece Dungeon room.
+  bool isDungeonDowned = false;
 
   /// Cosmetic personality trait.
   final PersonalityTrait trait;
@@ -930,6 +1320,15 @@ class HeroEntity {
   /// Remaining golden level-up outline pulse timer in seconds.
   double levelUpPulseRemaining = 0.0;
 
+  /// Remaining radiant fanfare pulse timer after purchasing a Class Promotion.
+  double promotionPulseRemaining = 0.0;
+
+  /// Temporary barrier shield HP absorbed before actual HP damage.
+  double barrierShieldHp = 0.0;
+
+  /// Remaining boss stun duration in seconds.
+  double stunRemaining = 0.0;
+
   /// Remaining knockout recovery nap duration in seconds.
   double recoveryNapRemaining = 0.0;
 
@@ -988,7 +1387,30 @@ class HeroEntity {
     _currentMp = value.clamp(0.0, maxMp.toDouble());
   }
 
-  /// Effective maximum HP including level growth, armor, and Cozy Beds bonus.
+  /// Immutable evolution metadata for [classId].
+  ClassEvolutionDefinition get classDef => ClassEvolutionCatalog.byId(classId);
+
+  /// Current evolution tier (`1`, `2`, or `3`).
+  int get classTier => classDef.tier;
+
+  /// Display title of the hero's current evolved class (e.g. `Paladin`).
+  String get classDisplayName => classDef.displayName;
+
+  /// Additive crit bonus granted by the hero's current class evolution.
+  double get critChanceBonus => classDef.critChanceBonus;
+
+  /// Bonus kill gold multiplier granted by Treasure Hunter / Shadow Assassin.
+  double get bonusGoldMultiplier => classDef.bonusGoldMultiplier;
+
+  /// Effective combat attack reach (incorporates Melee evolved branches).
+  double get effectiveAttackRange =>
+      classDef.attackRangeOverridePx ?? attackRange;
+
+  /// Effective kiting standoff distance (`0.0` for Melee evolved branches).
+  double get effectiveKiteMinDistance =>
+      classDef.kiteMinDistanceOverridePx ?? kiteMinDistance;
+
+  /// Effective maximum HP including level growth, armor, class tier & Cozy Beds.
   int get maxHp {
     final int perLevel = switch (role) {
       HeroRole.squire => 14,
@@ -997,10 +1419,13 @@ class HeroEntity {
       HeroRole.apprentice => 9,
     };
     final int raw = baseHp + (level - 1) * perLevel + (equippedArmor?.hpBonus ?? 0);
-    return math.max(1, (raw * (1.0 + cozyBedsBonus)).round());
+    return math.max(
+      1,
+      (raw * classDef.hpMult * (1.0 + cozyBedsBonus)).round(),
+    );
   }
 
-  /// Effective maximum MP including level growth, armor, and Cozy Beds bonus.
+  /// Effective maximum MP including level growth, armor, class tier & Cozy Beds.
   int get maxMp {
     final int perLevel = switch (role) {
       HeroRole.squire => 3,
@@ -1009,10 +1434,13 @@ class HeroEntity {
       HeroRole.apprentice => 6,
     };
     final int raw = baseMp + (level - 1) * perLevel + (equippedArmor?.mpBonus ?? 0);
-    return math.max(1, (raw * (1.0 + cozyBedsBonus)).round());
+    return math.max(
+      1,
+      (raw * classDef.mpMult * (1.0 + cozyBedsBonus)).round(),
+    );
   }
 
-  /// Effective attack power including level growth and equipped weapon.
+  /// Effective attack power including level growth, weapon & class evolution.
   int get effectiveAtk {
     final int perLevel = switch (role) {
       HeroRole.squire => 2,
@@ -1020,17 +1448,19 @@ class HeroEntity {
       HeroRole.scout => 3,
       HeroRole.apprentice => 3,
     };
-    return baseAtk + (level - 1) * perLevel + (equippedWeapon?.atkBonus ?? 0);
+    final int raw = baseAtk + (level - 1) * perLevel + (equippedWeapon?.atkBonus ?? 0);
+    return math.max(1, (raw * classDef.atkMult).round());
   }
 
-  /// Effective defense including level growth and equipped armor.
+  /// Effective defense including level growth, armor & class evolution.
   int get effectiveDef {
-    return baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
+    final int raw = baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
+    return math.max(0, (raw * classDef.defMult).round());
   }
 
-  /// Effective movement speed accounting for haste, pastry, evasive roll & slow.
+  /// Effective movement speed accounting for class tier, haste, pastry, evasive roll & slow.
   double get effectiveMoveSpeed {
-    double mult = 1.0;
+    double mult = classDef.moveSpeedMult;
     if (hasteBuffRemaining > 0.0) {
       mult += hasteMultiplier;
     }
@@ -1043,10 +1473,10 @@ class HeroEntity {
     if (slowRemaining > 0.0) {
       mult *= (1.0 - slowMultiplier).clamp(0.2, 1.0);
     }
-    return moveSpeed * mult.clamp(0.25, 2.2);
+    return moveSpeed * mult.clamp(0.25, 2.5);
   }
 
-  /// Effective attack cooldown interval accounting for haste & pastry buffs.
+  /// Effective attack cooldown interval accounting for class tier, haste & pastry buffs.
   double get effectiveAttackInterval {
     double speedMult = 1.0;
     if (hasteBuffRemaining > 0.0) {
@@ -1055,7 +1485,8 @@ class HeroEntity {
     if (pastryBuffRemaining > 0.0) {
       speedMult += pastryHasteBonus;
     }
-    return (attackInterval / speedMult).clamp(0.35, 5.0);
+    return ((attackInterval * classDef.attackIntervalMult) / speedMult)
+        .clamp(0.28, 5.0);
   }
 
   /// HP ratio in `[0.0, 1.0]`.
@@ -1066,6 +1497,15 @@ class HeroEntity {
 
   /// Whether this hero is currently inside a town building.
   bool get isInsideBuilding => insideBuildingId != null;
+
+  /// Whether this hero is actively fighting inside a Set-Piece Dungeon.
+  bool get isInDungeon => state == HeroState.dungeonCombat;
+
+  /// Whether this hero is currently stunned.
+  bool get isStunned => stunRemaining > 0.0;
+
+  /// Whether this hero holds an active Barrier Shield.
+  bool get hasBarrierShield => barrierShieldHp > 0.5;
 
   /// Whether Aegis Aura buff is currently active.
   bool get hasAegisAura => aegisBuffRemaining > 0.0;
@@ -1115,22 +1555,27 @@ class HeroEntity {
     return hasSkill(skillId) && (skillCooldowns[skillId] ?? 0.0) <= 0.0;
   }
 
-  /// Applies [amount] damage, triggers hit flash, and transitions to
-  /// [HeroState.knockedOut] if HP drops to `0`.
+  /// Applies [amount] damage, absorbs with Barrier Shield first, triggers hit
+  /// flash, and marks knockout/dungeon-downed if HP drops to `0`.
   void applyDamage(double amount) {
-    if (state == HeroState.knockedOut || amount <= 0.0) {
+    if (state == HeroState.knockedOut || isDungeonDowned || amount <= 0.0) {
       return;
     }
-    _currentHp = math.max(0.0, _currentHp - amount);
+    double remainingDamage = amount;
+    if (barrierShieldHp > 0.0) {
+      final double absorbed = math.min(barrierShieldHp, remainingDamage);
+      barrierShieldHp -= absorbed;
+      remainingDamage -= absorbed;
+    }
+    if (remainingDamage > 0.0) {
+      _currentHp = math.max(0.0, _currentHp - remainingDamage);
+    }
     hitFlashRemaining = 0.08;
     hitRecoilRemaining = 0.14;
     if (_currentHp <= 0.0) {
       _currentHp = 0.0;
-      state = HeroState.knockedOut;
-      insideBuildingId = null;
-      buildingVisitRemaining = 0.0;
-      targetMonsterId = null;
-      velocity = Vector2.zero();
+      barrierShieldHp = 0.0;
+      stunRemaining = 0.0;
       aegisBuffRemaining = 0.0;
       sanctuaryBuffRemaining = 0.0;
       hasteBuffRemaining = 0.0;
@@ -1138,7 +1583,18 @@ class HeroEntity {
       evasiveBuffRemaining = 0.0;
       slowRemaining = 0.0;
       slowMultiplier = 0.0;
-      statusText = 'Knocked out — awaiting Rescue Cart';
+      targetMonsterId = null;
+      velocity = Vector2.zero();
+      if (state == HeroState.dungeonCombat) {
+        isDungeonDowned = true;
+        statusText = 'Downed in dungeon — awaiting Cleric';
+      } else {
+        state = HeroState.knockedOut;
+        activeDungeonId = null;
+        insideBuildingId = null;
+        buildingVisitRemaining = 0.0;
+        statusText = 'Knocked out — awaiting Rescue Cart';
+      }
     }
   }
 
@@ -1215,6 +1671,12 @@ class HeroEntity {
     }
     if (levelUpPulseRemaining > 0.0) {
       levelUpPulseRemaining = math.max(0.0, levelUpPulseRemaining - dt);
+    }
+    if (promotionPulseRemaining > 0.0) {
+      promotionPulseRemaining = math.max(0.0, promotionPulseRemaining - dt);
+    }
+    if (stunRemaining > 0.0) {
+      stunRemaining = math.max(0.0, stunRemaining - dt);
     }
     if (buildingVisitRemaining > 0.0) {
       buildingVisitRemaining = math.max(0.0, buildingVisitRemaining - dt);

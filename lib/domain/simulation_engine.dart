@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'combat_system.dart';
 import 'config.dart';
+import 'dungeon_system.dart';
 import 'economy_system.dart';
 import 'hero_ai_state_machine.dart';
 import 'models.dart';
@@ -57,6 +58,10 @@ class SimulationEngine {
       combat: combat,
       economy: economy,
       random: random,
+    );
+    dungeonSystem = DungeonSystem(
+      config: config,
+      combat: combat,
     );
 
     for (int i = 0; i < config.buildings.length; i++) {
@@ -128,6 +133,15 @@ class SimulationEngine {
         _spawnCampWave(camp);
       }
     }
+
+    for (final DungeonConfig d in config.dungeons) {
+      dungeonPortals.add(
+        DungeonPortalState(
+          config: d,
+          isUnlocked: d.requiredCharterStar <= charterStarRank,
+        ),
+      );
+    }
   }
 
   /// Creates a simulation engine from a parsed [GameConfig].
@@ -157,6 +171,15 @@ class SimulationEngine {
     );
   }
 
+  /// Creates a simulation engine with built-in default v0.3 tuning
+  /// (Class Evolutions + Set-Piece Dungeons).
+  factory SimulationEngine.createDefaultV03({int seed = 42}) {
+    return SimulationEngine.fromConfig(
+      GameConfig.defaultV03(),
+      seed: seed,
+    );
+  }
+
   /// Immutable configuration driving this simulation.
   final GameConfig config;
 
@@ -177,11 +200,17 @@ class SimulationEngine {
   /// Hero AI state machine.
   late final HeroAiStateMachine heroAi;
 
+  /// Set-Piece Dungeon raid coordinator.
+  late final DungeonSystem dungeonSystem;
+
   /// Player's Town Treasury gold (`>= 0`).
   int treasuryGold;
 
-  /// Player's Boss Shards earned from Ring 2/3 elites & future dungeons.
+  /// Player's Boss Shards earned from Set-Piece Dungeons & rare Perimeter Elites.
   int bossShards = 0;
+
+  /// Cumulative number of victorious Set-Piece Dungeon expeditions.
+  int totalDungeonsCleared = 0;
 
   /// Current Town Charter star rank (`1..5`).
   int charterStarRank = 1;
@@ -216,6 +245,9 @@ class SimulationEngine {
 
   /// Active monsters currently alive on the field.
   final List<MonsterEntity> monsters = <MonsterEntity>[];
+
+  /// Set-Piece Dungeon Portals situated across the Perimeter Wilds.
+  final List<DungeonPortalState> dungeonPortals = <DungeonPortalState>[];
 
   /// Invulnerable Inn Rescue Cart state.
   late final RescueCartEntity rescueCart;
@@ -311,7 +343,26 @@ class SimulationEngine {
         activeTownGridSize: activeTownGridSize,
         charterStarRank: charterStarRank,
         allHeroes: heroes,
+        dungeonPortals: dungeonPortals,
         onHeroKnockedOut: _handleHeroKnockedOut,
+      );
+    }
+
+    // 1b. Advance Set-Piece Dungeon musters & multi-room combat.
+    if (dungeonPortals.isNotEmpty) {
+      dungeonSystem.tick(
+        portals: dungeonPortals,
+        heroes: heroes,
+        buildings: buildings,
+        charterStarRank: charterStarRank,
+        dt: dt,
+        getTreasury: () => treasuryGold,
+        setTreasury: (int val) => treasuryGold = math.max(0, val),
+        onShardsEarned: (int gained) => bossShards += math.max(0, gained),
+        onDungeonCleared: () => totalDungeonsCleared += 1,
+        onHeroKnockedOut: _handleHeroKnockedOut,
+        events: _pendingEvents,
+        isWellRested: isWellRested,
       );
     }
 
@@ -402,6 +453,12 @@ class SimulationEngine {
       if (!camp.isUnlocked && camp.requiredCharterStar <= charterStarRank) {
         camp.isUnlocked = true;
         _spawnCampWave(camp);
+      }
+    }
+    for (final DungeonPortalState portal in dungeonPortals) {
+      if (!portal.isUnlocked &&
+          portal.config.requiredCharterStar <= charterStarRank) {
+        portal.isUnlocked = true;
       }
     }
 
@@ -722,7 +779,96 @@ class SimulationEngine {
     return true;
   }
 
-  /// Researches a Guild Hall skill tome using Treasury gold.
+  /// Assigns a Tier-2 or Tier-3 [targetClassId] Career Goal for [heroId].
+  /// The hero saves their pocket gold to purchase the Promotion Crest once
+  /// level and Specialization Hall prerequisites are met.
+  bool setHeroCareerGoal(String heroId, HeroClassId targetClassId) {
+    HeroEntity? hero;
+    for (final HeroEntity h in heroes) {
+      if (h.id == heroId) {
+        hero = h;
+        break;
+      }
+    }
+    if (hero == null) {
+      return false;
+    }
+    final ClassEvolutionDefinition def =
+        ClassEvolutionCatalog.byId(targetClassId);
+    if (def.parentClassId != hero.classId) {
+      return false;
+    }
+    hero.careerGoalClassId = targetClassId;
+    return true;
+  }
+
+  /// Constructs the 4-Star Grandmaster Wing on a Class Specialization Hall,
+  /// enabling Level 20 Tier-3 Capstone promotions and ultimate skill tomes.
+  bool upgradeToGrandmasterWing(String buildingId) {
+    if (charterStarRank < 4) {
+      return false;
+    }
+    final BuildingState? b = buildings[buildingId];
+    if (b == null ||
+        b.kind != BuildingKind.specializationHall ||
+        b.hasGrandmasterWing ||
+        treasuryGold < b.grandmasterWingCost) {
+      return false;
+    }
+    treasuryGold -= b.grandmasterWingCost;
+    b.hasGrandmasterWing = true;
+    layoutVersion += 1;
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.grandmasterWingBuilt,
+        position: b.position.clone(),
+        value: b.grandmasterWingCost,
+        text: '${b.name}: Grandmaster Wing!',
+        entityId: b.id,
+      ),
+    );
+    return true;
+  }
+
+  /// Sounds the Expedition Horn for Set-Piece Dungeon [dungeonId] with an
+  /// optional [bonusIncentiveGold] Treasury reward pool.
+  bool soundExpeditionHorn(
+    String dungeonId, {
+    int bonusIncentiveGold = 0,
+  }) {
+    for (final DungeonPortalState portal in dungeonPortals) {
+      if (portal.config.id == dungeonId) {
+        return dungeonSystem.soundExpeditionHorn(
+          portal: portal,
+          allPortals: dungeonPortals,
+          heroes: heroes,
+          charterStarRank: charterStarRank,
+          getTreasury: () => treasuryGold,
+          setTreasury: (int val) => treasuryGold = math.max(0, val),
+          events: _pendingEvents,
+          bonusIncentiveGold: bonusIncentiveGold,
+        );
+      }
+    }
+    return false;
+  }
+
+  /// Cancels an active dungeon muster before entry and refunds incentive gold.
+  bool cancelDungeonMuster(String dungeonId) {
+    for (final DungeonPortalState portal in dungeonPortals) {
+      if (portal.config.id == dungeonId) {
+        return dungeonSystem.cancelMuster(
+          portal: portal,
+          heroes: heroes,
+          getTreasury: () => treasuryGold,
+          setTreasury: (int val) => treasuryGold = math.max(0, val),
+        );
+      }
+    }
+    return false;
+  }
+
+  /// Researches a Guild Hall or Specialization Hall skill tome using Treasury gold.
   bool researchSkill(String skillId) {
     if (researchedSkillIds.contains(skillId)) {
       return false;
@@ -734,13 +880,21 @@ class SimulationEngine {
         break;
       }
     }
-    if (skill == null || treasuryGold < skill.researchCost) {
+    if (skill == null ||
+        charterStarRank < skill.minCharterStar ||
+        treasuryGold < skill.researchCost) {
+      return false;
+    }
+    final BuildingState? guild = buildings[skill.buildingId];
+    if (skill.requiredClassId != null && guild == null) {
+      return false;
+    }
+    if (skill.requiresGrandmasterWing && !(guild?.hasGrandmasterWing ?? false)) {
       return false;
     }
     treasuryGold -= skill.researchCost;
     researchedSkillIds.add(skill.id);
 
-    final BuildingState? guild = buildings[skill.buildingId];
     _pendingEvents.add(
       SimulationEvent(
         type: SimulationEventType.skillResearched,
@@ -786,7 +940,8 @@ class SimulationEngine {
     final double wrMult = isWellRested
         ? (1.0 + OfflineCatchUpSystem.wellRestedBonusMultiplier)
         : 1.0;
-    final int adjustedDrop = (defeated.goldDrop * wrMult).round();
+    final double goldMult = wrMult * (1.0 + killer.bonusGoldMultiplier);
+    final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
     killer.pocketGold += totalGold;
@@ -815,9 +970,7 @@ class SimulationEngine {
       );
     }
 
-    final double shardChance = (defeated.bossShardDropChance +
-            (defeated.hasBountyFlag && defeated.level >= 5 ? 0.35 : 0.0))
-        .clamp(0.0, 1.0);
+    final double shardChance = defeated.bossShardDropChance.clamp(0.0, 1.0);
     if (shardChance > 0.0 && _random.nextDouble() < shardChance) {
       final int gained = math.max(1, defeated.bossShardDropCount);
       bossShards += gained;
@@ -915,6 +1068,26 @@ class SimulationEngine {
               m.position.y = camp.position.y;
             }
           }
+        }
+      }
+    }
+
+    for (final DungeonPortalState portal in dungeonPortals) {
+      final double dx = portal.position.x - w.townCenter.x;
+      final double dy = portal.position.y - w.townCenter.y;
+      final double maxAbs = math.max(dx.abs(), dy.abs());
+      if (maxAbs < requiredExtent + 40.0) {
+        final double pushExtent = requiredExtent + 40.0;
+        if (maxAbs <= 1e-3) {
+          portal.position.x = w.townCenter.x;
+          portal.position.y =
+              (w.townCenter.y + pushExtent).clamp(96.0, w.height - 96.0);
+        } else {
+          final double scale = pushExtent / maxAbs;
+          portal.position.x =
+              (w.townCenter.x + dx * scale).clamp(96.0, w.width - 96.0);
+          portal.position.y =
+              (w.townCenter.y + dy * scale).clamp(96.0, w.height - 96.0);
         }
       }
     }
@@ -1076,7 +1249,10 @@ class SimulationEngine {
     final double maxPush = 180.0 * dt;
 
     final List<HeroEntity> outdoorHeroes = heroes
-        .where((HeroEntity h) => !h.isInsideBuilding && !h.isCarriedByCart)
+        .where(
+          (HeroEntity h) =>
+              !h.isInsideBuilding && !h.isCarriedByCart && !h.isInDungeon,
+        )
         .toList(growable: false);
     final List<MonsterEntity> livingMonsters =
         monsters.where((MonsterEntity m) => m.isAlive).toList(growable: false);

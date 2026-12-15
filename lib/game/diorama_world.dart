@@ -8,21 +8,24 @@ import 'package:flutter/painting.dart';
 import '../domain/domain.dart' as dom;
 import '../state/town_view_model.dart';
 import 'asset_registry.dart';
+import 'audio_service.dart';
 import 'building_component.dart';
+import 'dungeon_portal_component.dart';
 import 'hero_paper_doll_component.dart';
 import 'monster_component.dart';
 import 'rescue_cart_component.dart';
 import 'vfx_factory.dart';
 
-/// Unified `1600 x 1600` Flame diorama world rendering the walled cobblestone
-/// town, corner watchtowers, curved wilds trails, lush meadow, storybook trees,
-/// monster camps, buildings, heroes, Rescue Cart, and bounded VFX.
+/// Unified Flame diorama world rendering the walled cobblestone town,
+/// corner watchtowers, curved wilds trails, lush meadow, storybook trees,
+/// monster camps, dungeon portals, buildings, heroes, Rescue Cart, and VFX.
 class DioramaWorld extends World {
   /// Creates the diorama world backed by [engine] and [viewModel].
   DioramaWorld({
     required this.engine,
     required this.viewModel,
     required this.assets,
+    this.audioService,
   });
 
   /// Pure-Dart domain simulation engine.
@@ -34,10 +37,14 @@ class DioramaWorld extends World {
   /// Preloaded sprite and shader registry.
   final GameAssetRegistry assets;
 
+  /// Optional audio player triggered on discrete simulation events.
+  final GameAudioService? audioService;
+
   late final VfxFactory _vfx;
   final Map<String, BuildingComponent> _buildingComponents =
       <String, BuildingComponent>{};
   final Set<String> _heroComponentIds = <String>{};
+  final Set<String> _portalComponentIds = <String>{};
   final Map<String, MonsterComponent> _monsterComponents =
       <String, MonsterComponent>{};
   ui.Picture? _worldPicture;
@@ -49,6 +56,7 @@ class DioramaWorld extends World {
     _vfx = VfxFactory(this);
 
     await _syncBuildingComponents();
+    await _syncDungeonPortalComponents();
     await _syncHeroComponents();
 
     // Add invulnerable Inn Rescue Cart.
@@ -90,6 +98,7 @@ class DioramaWorld extends World {
   void update(double dt) {
     super.update(dt);
     _syncBuildingComponents();
+    _syncDungeonPortalComponents();
     _syncHeroComponents();
     _syncMonsterComponents();
     if (_bakedLayoutVersion != engine.layoutVersion) {
@@ -100,6 +109,25 @@ class DioramaWorld extends World {
     final List<dom.SimulationEvent> events = engine.drainEvents();
     for (final dom.SimulationEvent ev in events) {
       _vfx.emitForEvent(ev);
+      audioService?.playEvent(ev);
+    }
+  }
+
+  Future<void> _syncDungeonPortalComponents() async {
+    for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
+      if (_portalComponentIds.contains(portal.config.id)) {
+        continue;
+      }
+      _portalComponentIds.add(portal.config.id);
+      await add(
+        DungeonPortalComponent(
+          portal: portal,
+          onTapDungeon: viewModel.selectDungeon,
+          isSelectedCallback: (String id) =>
+              viewModel.selectionType == SelectionType.dungeon &&
+              viewModel.selectedId == id,
+        ),
+      );
     }
   }
 

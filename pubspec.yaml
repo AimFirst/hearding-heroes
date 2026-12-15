@@ -13,6 +13,7 @@ dependencies:
   flame: ^1.38.2
   flame_svg: ^2.0.0
   provider: ^6.1.6
+  flame_audio: ^2.12.2
 
 dev_dependencies:
   flutter_test:
@@ -25,6 +26,8 @@ flutter:
   assets:
     - assets/data/v01_config.json
     - assets/data/v02_config.json
+    - assets/data/v03_config.json
+    - assets/audio/
     - assets/sprites/heroes/
     - assets/sprites/monsters/
     - assets/sprites/buildings/

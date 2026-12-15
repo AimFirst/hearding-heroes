@@ -295,6 +295,14 @@ class BuildingComponent extends PositionComponent
       'mages_tower' => (const Color(0xFF7B4EC2), const Color(0xFF53318A)),
       'apothecary' => (const Color(0xFF2E8B8B), const Color(0xFF1D5C5C)),
       'weapon_smithy' => (const Color(0xFF66788A), const Color(0xFF45525E)),
+      'paladin_barracks' => (const Color(0xFF2E78D2), const Color(0xFF1C4F91)),
+      'berserker_pit' => (const Color(0xFFC63B33), const Color(0xFF8C251F)),
+      'archery_range' => (const Color(0xFF2F8A47), const Color(0xFF1D5E2F)),
+      'shadow_guild' => (const Color(0xFF5D4687), const Color(0xFF3E2D5E)),
+      'arcane_observatory' => (const Color(0xFF5E52C4), const Color(0xFF3D348C)),
+      'runic_forge' => (const Color(0xFF357C96), const Color(0xFF205366)),
+      'grand_cathedral' => (const Color(0xFFE6B53C), const Color(0xFFB5861D)),
+      'monastery' => (const Color(0xFFD97E2E), const Color(0xFF9C5418)),
       _ => (const Color(0xFFD85A3A), const Color(0xFFA13C24)),
     };
 
@@ -304,7 +312,8 @@ class BuildingComponent extends PositionComponent
       variant: buildingState.id,
       roofLight: roofLight,
       roofDark: roofDark,
-      tallTwoStory: buildingState.id == 'cozy_bakery',
+      tallTwoStory: buildingState.id == 'cozy_bakery' ||
+          buildingState.kind == dom.BuildingKind.specializationHall,
     );
   }
 
@@ -611,6 +620,47 @@ class BuildingComponent extends PositionComponent
         Rect.fromLTWH(doorRect.right + 3, doorRect.top, 4.0, 15),
         _roofPaint,
       );
+    }
+
+    // 9. Specialization Hall Grandmaster Wing: twin golden-bannered towers & crest.
+    if (buildingState.kind == dom.BuildingKind.specializationHall) {
+      final Offset crestCenter = Offset(
+        (gablePeak.dx + frontEave.dx) * 0.5,
+        gablePeak.dy + 14.0,
+      );
+      _roofPaint.color = roofLight;
+      canvas.drawCircle(crestCenter, 7.0, _roofPaint);
+      canvas.drawCircle(crestCenter, 7.0, _thinInkPaint);
+
+      if (buildingState.hasGrandmasterWing) {
+        final List<Offset> towers = <Offset>[
+          Offset(leftEave.dx + 4.0, leftEave.dy - 14.0),
+          Offset(rightEave.dx - 4.0, rightEave.dy - 14.0),
+        ];
+        for (final Offset tBase in towers) {
+          final Rect shaft = Rect.fromCenter(
+            center: tBase,
+            width: 14.0,
+            height: 26.0,
+          );
+          canvas.drawRect(shaft, _wallShadePaint);
+          canvas.drawRect(shaft, _thinInkPaint);
+          final Path spire = Path()
+            ..moveTo(shaft.left - 2.0, shaft.top)
+            ..lineTo(shaft.center.dx, shaft.top - 16.0)
+            ..lineTo(shaft.right + 2.0, shaft.top)
+            ..close();
+          _roofPaint.color = const Color(0xFFFFCA28);
+          canvas.drawPath(spire, _roofPaint);
+          canvas.drawPath(spire, _thinInkPaint);
+          // Hanging crimson-gold pennant banner.
+          _roofPaint.color = const Color(0xFFD84315);
+          canvas.drawRect(
+            Rect.fromLTWH(shaft.center.dx - 3.0, shaft.top + 3.0, 6.0, 11.0),
+            _roofPaint,
+          );
+        }
+      }
     }
   }
 

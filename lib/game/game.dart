@@ -1,6 +1,8 @@
 export 'asset_registry.dart';
+export 'audio_service.dart';
 export 'building_component.dart';
 export 'diorama_world.dart';
+export 'dungeon_portal_component.dart';
 export 'floating_bark_component.dart';
 export 'hero_paper_doll_component.dart';
 export 'herding_heroes_game.dart';

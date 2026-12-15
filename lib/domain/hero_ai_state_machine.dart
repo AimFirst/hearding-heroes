@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'combat_system.dart';
 import 'config.dart';
+import 'dungeon_system.dart';
 import 'economy_system.dart';
 import 'models.dart';
 
@@ -62,8 +63,14 @@ class HeroAiStateMachine {
     int? activeTownGridSize,
     int charterStarRank = 1,
     List<HeroEntity> allHeroes = const <HeroEntity>[],
+    List<DungeonPortalState> dungeonPortals = const <DungeonPortalState>[],
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
+    if (hero.state == HeroState.dungeonCombat) {
+      // Driven deterministically inside DungeonSystem chamber combat.
+      return;
+    }
+
     hero.tickTimers(dt);
 
     if (hero.state == HeroState.knockedOut) {
@@ -114,7 +121,8 @@ class HeroAiStateMachine {
       case HeroState.trainGuild:
         _tickTrainGuild(
           hero: hero,
-          guild: guild,
+          buildings: buildings,
+          fallbackGuild: guild,
           smithy: smithy,
           researchedSkillIds: researchedSkillIds,
           gridSize: gridSize,
@@ -140,6 +148,9 @@ class HeroAiStateMachine {
         );
       case HeroState.returnTown:
         _tickReturnTown(hero, home ?? inn, gridSize, dt);
+      case HeroState.dungeonMuster:
+        _tickDungeonMuster(hero, dungeonPortals, gridSize, dt);
+      case HeroState.dungeonCombat:
       case HeroState.knockedOut:
         hero.velocity = Vector2.zero();
     }
@@ -270,13 +281,16 @@ class HeroAiStateMachine {
       }
     }
 
-    // Sub-step 1: Visit Smithy for upgraded weapon/armor if affordable.
+    // Sub-step 1: Visit Smithy for upgraded weapon/armor unless saving for a Promotion Crest.
+    final bool savingForCrest = economy.isCareerGoalEligible(hero, buildings);
     if (hero.shopSubStep == 1) {
-      final ItemDefinition? upgrade = economy.findBestAffordableEquipment(
-        hero,
-        config.items,
-        charterStarRank: charterStarRank,
-      );
+      final ItemDefinition? upgrade = savingForCrest
+          ? null
+          : economy.findBestAffordableEquipment(
+              hero,
+              config.items,
+              charterStarRank: charterStarRank,
+            );
       if (smithy != null && hero.insideBuildingId == smithy.id) {
         hero.velocity = Vector2.zero();
         hero.statusText = 'Fitting gear at Smithy';
@@ -320,8 +334,8 @@ class HeroAiStateMachine {
       }
     }
 
-    // Sub-step 2: Visit Cozy Bakery for haste pastry & claim/upgrade residential lot.
-    final ItemDefinition? pastry = bakery != null
+    // Sub-step 2: Visit Cozy Bakery for haste pastry (skipped if saving for Crest).
+    final ItemDefinition? pastry = bakery != null && !savingForCrest
         ? economy.findBestAffordablePastry(
             hero,
             config.items,
@@ -446,7 +460,8 @@ class HeroAiStateMachine {
 
   void _tickTrainGuild({
     required HeroEntity hero,
-    required BuildingState? guild,
+    required Map<String, BuildingState> buildings,
+    required BuildingState? fallbackGuild,
     required BuildingState? smithy,
     required Set<String> researchedSkillIds,
     required int gridSize,
@@ -455,14 +470,64 @@ class HeroAiStateMachine {
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
   }) {
+    // 1. Prioritize Career Promotion Crest if hero met all requirements & gold.
+    if (economy.canPurchaseCareerGoal(hero, buildings)) {
+      final ClassEvolutionDefinition targetDef =
+          ClassEvolutionCatalog.byId(hero.careerGoalClassId!);
+      final BuildingState? specHall = targetDef.requiredBuildingId != null
+          ? buildings[targetDef.requiredBuildingId!]
+          : fallbackGuild;
+      if (specHall != null && hero.insideBuildingId == specHall.id) {
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Promoting to ${targetDef.displayName}';
+        if (hero.buildingVisitRemaining > 0.0) {
+          return;
+        }
+        if (economy.buyPromotionCrest(
+          hero: hero,
+          buildings: buildings,
+          smithy: smithy,
+          getTreasury: getTreasury,
+          setTreasury: setTreasury,
+        )) {
+          events.add(
+            SimulationEvent(
+              type: SimulationEventType.heroPromoted,
+              position: specHall.position.clone(),
+              value: targetDef.tier,
+              text: 'PROMOTED: ${targetDef.displayName}!',
+              entityId: hero.id,
+            ),
+          );
+        }
+        hero.insideBuildingId = null;
+        hero.position = Vector2(specHall.position.x, specHall.position.y + 36.0);
+      } else if (specHall != null) {
+        if (hero.position.distanceTo(specHall.position) > 18.0) {
+          _moveWithTownGates(hero, specHall.position, gridSize, dt);
+          hero.statusText = 'Heading to ${specHall.name}';
+          return;
+        }
+        hero.insideBuildingId = specHall.id;
+        hero.buildingVisitRemaining = 2.4;
+        hero.velocity = Vector2.zero();
+        hero.statusText = 'Promoting to ${targetDef.displayName}';
+        return;
+      }
+    }
+
+    // 2. Otherwise check Guild Hall or Specialization Hall for unlearned skills.
     final SkillDefinition? skill = economy.findBestAffordableSkill(
       hero,
       config.skills,
       researchedSkillIds,
+      buildings: buildings,
     );
-    if (guild != null && hero.insideBuildingId == guild.id) {
+    final BuildingState? skillHall =
+        skill != null ? (buildings[skill.buildingId] ?? fallbackGuild) : fallbackGuild;
+    if (skillHall != null && hero.insideBuildingId == skillHall.id) {
       hero.velocity = Vector2.zero();
-      hero.statusText = 'Training at ${guild.name}';
+      hero.statusText = 'Training at ${skillHall.name}';
       if (hero.buildingVisitRemaining > 0.0) {
         return;
       }
@@ -474,11 +539,12 @@ class HeroAiStateMachine {
             smithy: smithy,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
+            buildings: buildings,
           )) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.townPurchase,
-            position: guild.position.clone(),
+            position: skillHall.position.clone(),
             value: skill.heroBuyCost,
             text: 'Learned ${skill.name}',
             entityId: hero.id,
@@ -486,17 +552,17 @@ class HeroAiStateMachine {
         );
       }
       hero.insideBuildingId = null;
-      hero.position = Vector2(guild.position.x, guild.position.y + 36.0);
-    } else if (skill != null && guild != null) {
-      if (hero.position.distanceTo(guild.position) > 18.0) {
-        _moveWithTownGates(hero, guild.position, gridSize, dt);
-        hero.statusText = 'Heading to ${guild.name}';
+      hero.position = Vector2(skillHall.position.x, skillHall.position.y + 36.0);
+    } else if (skill != null && skillHall != null) {
+      if (hero.position.distanceTo(skillHall.position) > 18.0) {
+        _moveWithTownGates(hero, skillHall.position, gridSize, dt);
+        hero.statusText = 'Heading to ${skillHall.name}';
         return;
       }
-      hero.insideBuildingId = guild.id;
+      hero.insideBuildingId = skillHall.id;
       hero.buildingVisitRemaining = 3.0;
       hero.velocity = Vector2.zero();
-      hero.statusText = 'Training at ${guild.name}';
+      hero.statusText = 'Training at ${skillHall.name}';
       return;
     }
 
@@ -539,6 +605,7 @@ class HeroAiStateMachine {
           items: config.items,
           skills: config.skills,
           researchedSkillIds: researchedSkillIds,
+          buildings: buildings,
           charterStarRank: charterStarRank,
           hasBakery: buildings.containsKey('cozy_bakery'),
         );
@@ -654,6 +721,33 @@ class HeroAiStateMachine {
       onMonsterDefeated: onMonsterDefeated,
       onHeroKnockedOut: onHeroKnockedOut,
     );
+  }
+
+  void _tickDungeonMuster(
+    HeroEntity hero,
+    List<DungeonPortalState> dungeonPortals,
+    int gridSize,
+    double dt,
+  ) {
+    DungeonPortalState? targetPortal;
+    for (final DungeonPortalState p in dungeonPortals) {
+      if (p.config.id == hero.activeDungeonId) {
+        targetPortal = p;
+        break;
+      }
+    }
+    if (targetPortal == null || targetPortal.status != DungeonStatus.mustering) {
+      hero.activeDungeonId = null;
+      hero.state = HeroState.returnTown;
+      return;
+    }
+    if (hero.position.distanceTo(targetPortal.position) <= 44.0) {
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Ready at ${targetPortal.config.name}';
+      return;
+    }
+    _moveWithTownGates(hero, targetPortal.position, gridSize, dt);
+    hero.statusText = 'Muster: ${targetPortal.config.name}';
   }
 
   void _tickReturnTown(

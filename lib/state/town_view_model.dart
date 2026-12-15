@@ -10,6 +10,139 @@ enum SelectionType {
   monster,
   charter,
   buildCatalog,
+  dungeon,
+  dungeonList,
+}
+
+/// Read-only snapshot of a Hero's Tier-2/3 Career Evolution option.
+class CareerOptionSnapshot {
+  /// Creates a Career Evolution snapshot.
+  const CareerOptionSnapshot({
+    required this.classId,
+    required this.displayName,
+    required this.tier,
+    required this.roleSummary,
+    required this.crestCost,
+    required this.minLevel,
+    required this.requiredBuildingName,
+    required this.requiresGrandmasterWing,
+    required this.isSelected,
+    required this.isLevelMet,
+    required this.isBuildingMet,
+    required this.isWingMet,
+    required this.canPromoteNow,
+    this.lockReason,
+  });
+
+  final HeroClassId classId;
+  final String displayName;
+  final int tier;
+  final String roleSummary;
+  final int crestCost;
+  final int minLevel;
+  final String requiredBuildingName;
+  final bool requiresGrandmasterWing;
+  final bool isSelected;
+  final bool isLevelMet;
+  final bool isBuildingMet;
+  final bool isWingMet;
+  final bool canPromoteNow;
+  final String? lockReason;
+
+  /// Whether all town/level prerequisites are met for the hero to save & promote.
+  bool get isUnlocked => isLevelMet && isBuildingMet && isWingMet;
+}
+
+/// Read-only snapshot of an expedition hero inside a Set-Piece Dungeon.
+class DungeonPartyMemberSnapshot {
+  /// Creates a dungeon party member snapshot.
+  const DungeonPartyMemberSnapshot({
+    required this.heroId,
+    required this.name,
+    required this.classDisplayName,
+    required this.role,
+    required this.level,
+    required this.hpFraction,
+    required this.isDowned,
+  });
+
+  final String heroId;
+  final String name;
+  final String classDisplayName;
+  final HeroRole role;
+  final int level;
+  final double hpFraction;
+  final bool isDowned;
+}
+
+/// Read-only snapshot of an enemy inside an active Set-Piece Dungeon chamber.
+class DungeonEnemySnapshot {
+  /// Creates a dungeon room enemy snapshot.
+  const DungeonEnemySnapshot({
+    required this.id,
+    required this.name,
+    required this.level,
+    required this.currentHp,
+    required this.maxHp,
+    required this.isBoss,
+  });
+
+  final String id;
+  final String name;
+  final int level;
+  final int currentHp;
+  final int maxHp;
+  final bool isBoss;
+}
+
+/// Read-only snapshot of a Set-Piece Dungeon Portal and live expedition state.
+class DungeonPortalSnapshot {
+  /// Creates a dungeon portal snapshot.
+  const DungeonPortalSnapshot({
+    required this.id,
+    required this.name,
+    required this.bossName,
+    required this.bossMechanicSummary,
+    required this.recommendedLevel,
+    required this.requiredCharterStar,
+    required this.bossShardReward,
+    required this.partyGoldReward,
+    required this.isUnlocked,
+    required this.status,
+    required this.timerSec,
+    required this.clearCount,
+    required this.bonusIncentiveGold,
+    required this.currentRoomNumber,
+    required this.totalRooms,
+    required this.statusSummary,
+    required this.party,
+    required this.roomEnemies,
+    required this.canSoundHorn,
+    required this.worldPosition,
+    required this.accentColorHex,
+  });
+
+  final String id;
+  final String name;
+  final String bossName;
+  final String bossMechanicSummary;
+  final int recommendedLevel;
+  final int requiredCharterStar;
+  final int bossShardReward;
+  final int partyGoldReward;
+  final bool isUnlocked;
+  final DungeonStatus status;
+  final double timerSec;
+  final int clearCount;
+  final int bonusIncentiveGold;
+  final int currentRoomNumber;
+  final int totalRooms;
+  final String statusSummary;
+  final List<DungeonPartyMemberSnapshot> party;
+  final List<DungeonEnemySnapshot> roomEnemies;
+  final bool canSoundHorn;
+  final Vector2 worldPosition;
+  final int accentColorHex;
 }
 
 /// Read-only snapshot of Town Charter promotion status & prerequisites.
@@ -115,6 +248,8 @@ class SkillResearchSnapshot {
     required this.heroBuyCost,
     required this.isResearched,
     required this.canAfford,
+    this.requiresGrandmasterWing = false,
+    this.isLockedByWing = false,
   });
 
   final String id;
@@ -124,6 +259,8 @@ class SkillResearchSnapshot {
   final int heroBuyCost;
   final bool isResearched;
   final bool canAfford;
+  final bool requiresGrandmasterWing;
+  final bool isLockedByWing;
 }
 
 /// Read-only snapshot of a hero currently inside a town building.
@@ -180,6 +317,12 @@ class BuildingSnapshot {
     this.passiveGoldPerMin = 0,
     this.nextPassiveGoldPerMin = 0,
     this.canUpgradeManor = false,
+    this.isSpecializationHall = false,
+    this.hasGrandmasterWing = false,
+    this.grandmasterWingCost = 0,
+    this.canUpgradeGrandmasterWing = false,
+    this.tier2ClassName,
+    this.tier3ClassName,
   });
 
   final String id;
@@ -192,6 +335,12 @@ class BuildingSnapshot {
   final int passiveGoldPerMin;
   final int nextPassiveGoldPerMin;
   final bool canUpgradeManor;
+  final bool isSpecializationHall;
+  final bool hasGrandmasterWing;
+  final int grandmasterWingCost;
+  final bool canUpgradeGrandmasterWing;
+  final String? tier2ClassName;
+  final String? tier3ClassName;
   final String upgradeName;
   final String upgradeDescription;
   final int upgradeLevel;
@@ -335,11 +484,27 @@ class HeroSnapshot {
     required this.state,
     required this.statusText,
     this.homeName,
+    this.classId = HeroClassId.squire,
+    this.classDisplayName = 'Squire',
+    this.classTier = 1,
+    this.careerGoalClassId,
+    this.careerGoalName,
+    this.careerOptions = const <CareerOptionSnapshot>[],
+    this.crestCost = 0,
+    this.isInDungeon = false,
   });
 
   final String id;
   final String name;
   final HeroRole role;
+  final HeroClassId classId;
+  final String classDisplayName;
+  final int classTier;
+  final HeroClassId? careerGoalClassId;
+  final String? careerGoalName;
+  final List<CareerOptionSnapshot> careerOptions;
+  final int crestCost;
+  final bool isInDungeon;
   final String traitLabel;
   final int level;
   final int xp;
@@ -424,6 +589,10 @@ class TownViewModel extends ChangeNotifier {
   String? _pendingBuildBlueprintId;
   double _notifyAccumulator = 0.0;
   int _cameraResetSeq = 0;
+  int _cameraFocusSeq = 0;
+  Vector2? _cameraFocusTarget;
+  bool _isBgmMuted = false;
+  bool _isSfxMuted = false;
 
   static const double _notifyIntervalSec = 0.1; // ~10 Hz UI refresh rate
   static const double _heroInspectIntervalSec = 0.05; // ~20 Hz smooth clock sweep
@@ -573,6 +742,48 @@ class TownViewModel extends ChangeNotifier {
   /// Monotonically increasing token observed by the Flame camera for recentering.
   int get cameraResetSeq => _cameraResetSeq;
 
+  /// Monotonically increasing token observed by the Flame camera to focus a portal.
+  int get cameraFocusSeq => _cameraFocusSeq;
+
+  /// Target world position requested by [focusWorldPosition], if any.
+  Vector2? get cameraFocusTarget => _cameraFocusTarget;
+
+  /// Whether town background music is muted.
+  bool get isBgmMuted => _isBgmMuted;
+
+  /// Whether tactile SFX are muted.
+  bool get isSfxMuted => _isSfxMuted;
+
+  /// Cumulative victorious Set-Piece Dungeon clears.
+  int get totalDungeonsCleared => _engine.totalDungeonsCleared;
+
+  /// Whether any Set-Piece Dungeon is currently mustering or in combat.
+  bool get hasActiveDungeon => _engine.dungeonPortals.any(
+        (DungeonPortalState p) =>
+            p.status == DungeonStatus.mustering ||
+            p.status == DungeonStatus.inProgress,
+      );
+
+  /// Read-only list of all Set-Piece Dungeon Portals on the Perimeter Wilds.
+  List<DungeonPortalSnapshot> get dungeonPortals {
+    return _engine.dungeonPortals
+        .map(_snapshotForDungeon)
+        .toList(growable: false);
+  }
+
+  /// Read-only snapshot of the currently selected Set-Piece Dungeon Portal.
+  DungeonPortalSnapshot? get selectedDungeon {
+    if (_selectionType != SelectionType.dungeon || _selectedId == null) {
+      return null;
+    }
+    for (final DungeonPortalState p in _engine.dungeonPortals) {
+      if (p.config.id == _selectedId) {
+        return _snapshotForDungeon(p);
+      }
+    }
+    return null;
+  }
+
   /// Returns a read-only snapshot of the currently selected building, if any.
   BuildingSnapshot? get selectedBuilding {
     if (_selectionType != SelectionType.building || _selectedId == null) {
@@ -586,6 +797,9 @@ class TownViewModel extends ChangeNotifier {
         .where((SkillDefinition s) => s.buildingId == b.id)
         .map((SkillDefinition s) {
       final bool researched = _engine.researchedSkillIds.contains(s.id);
+      final bool lockedByWing =
+          s.requiresGrandmasterWing && !b.hasGrandmasterWing;
+      final bool starMet = _engine.charterStarRank >= s.minCharterStar;
       return SkillResearchSnapshot(
         id: s.id,
         name: s.name,
@@ -593,7 +807,12 @@ class TownViewModel extends ChangeNotifier {
         researchCost: s.researchCost,
         heroBuyCost: s.heroBuyCost,
         isResearched: researched,
-        canAfford: !researched && _engine.treasuryGold >= s.researchCost,
+        canAfford: !researched &&
+            !lockedByWing &&
+            starMet &&
+            _engine.treasuryGold >= s.researchCost,
+        requiresGrandmasterWing: s.requiresGrandmasterWing,
+        isLockedByWing: lockedByWing,
       );
     }).toList(growable: false);
 
@@ -626,6 +845,7 @@ class TownViewModel extends ChangeNotifier {
       }
     }
 
+    final bool isSpecHall = b.kind == BuildingKind.specializationHall;
     return BuildingSnapshot(
       id: b.id,
       name: b.name,
@@ -637,6 +857,19 @@ class TownViewModel extends ChangeNotifier {
       passiveGoldPerMin: b.effectivePassiveGoldPerMin.round(),
       nextPassiveGoldPerMin: b.nextPassiveGoldPerMin.round(),
       canUpgradeManor: canUpgradeManor,
+      isSpecializationHall: isSpecHall,
+      hasGrandmasterWing: b.hasGrandmasterWing,
+      grandmasterWingCost: b.grandmasterWingCost,
+      canUpgradeGrandmasterWing: isSpecHall &&
+          !b.hasGrandmasterWing &&
+          _engine.charterStarRank >= 4 &&
+          _engine.treasuryGold >= b.grandmasterWingCost,
+      tier2ClassName: b.tier2ClassId != null
+          ? ClassEvolutionCatalog.byId(b.tier2ClassId!).displayName
+          : null,
+      tier3ClassName: b.tier3ClassId != null
+          ? ClassEvolutionCatalog.byId(b.tier3ClassId!).displayName
+          : null,
       upgradeName: b.upgradeName,
       upgradeDescription: b.upgradeDescription,
       upgradeLevel: b.upgradeLevel,
@@ -686,11 +919,25 @@ class TownViewModel extends ChangeNotifier {
     final String? homeName = resolvedHero.homeBuildingId != null
         ? _engine.buildings[resolvedHero.homeBuildingId!]?.name
         : null;
+    final List<CareerOptionSnapshot> careerOptions =
+        _collectCareerOptions(resolvedHero);
+    final ClassEvolutionDefinition? goalDef =
+        resolvedHero.careerGoalClassId != null
+            ? ClassEvolutionCatalog.byId(resolvedHero.careerGoalClassId!)
+            : null;
 
     return HeroSnapshot(
       id: hero.id,
       name: hero.name,
       role: hero.role,
+      classId: hero.classId,
+      classDisplayName: hero.classDisplayName,
+      classTier: hero.classTier,
+      careerGoalClassId: hero.careerGoalClassId,
+      careerGoalName: goalDef?.displayName,
+      careerOptions: careerOptions,
+      crestCost: goalDef?.crestCost ?? 0,
+      isInDungeon: hero.isInDungeon,
       traitLabel: _formatTrait(hero.trait),
       level: hero.level,
       xp: hero.xp,
@@ -773,7 +1020,8 @@ class TownViewModel extends ChangeNotifier {
     _notifyAccumulator += rawDt;
     final double interval =
         (_selectionType == SelectionType.hero ||
-                _selectionType == SelectionType.monster)
+                _selectionType == SelectionType.monster ||
+                _selectionType == SelectionType.dungeon)
             ? _heroInspectIntervalSec
             : _notifyIntervalSec;
     if (_notifyAccumulator >= interval) {
@@ -832,6 +1080,92 @@ class TownViewModel extends ChangeNotifier {
     _pendingBuildBlueprintId = null;
     _selectionType = SelectionType.buildCatalog;
     _selectedId = 'build_catalog';
+    notifyListeners();
+  }
+
+  /// Opens the Set-Piece Dungeons list drawer.
+  void openDungeonList() {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.dungeonList;
+    _selectedId = 'dungeon_list';
+    notifyListeners();
+  }
+
+  /// Selects a Set-Piece Dungeon Portal by [dungeonId] and pans camera if [focusCamera] is set.
+  void selectDungeon(String dungeonId, {bool focusCamera = false}) {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.dungeon;
+    _selectedId = dungeonId;
+    if (focusCamera) {
+      for (final DungeonPortalState p in _engine.dungeonPortals) {
+        if (p.config.id == dungeonId) {
+          _cameraFocusTarget = p.position.clone();
+          _cameraFocusSeq += 1;
+          break;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Sounds the Expedition Horn for [dungeonId] with optional Treasury gold incentive.
+  bool soundExpeditionHorn(
+    String dungeonId, {
+    int bonusIncentiveGold = 0,
+  }) {
+    final bool ok = _engine.soundExpeditionHorn(
+      dungeonId,
+      bonusIncentiveGold: bonusIncentiveGold,
+    );
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Cancels an active dungeon muster before room entry.
+  bool cancelDungeonMuster(String dungeonId) {
+    final bool ok = _engine.cancelDungeonMuster(dungeonId);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Assigns a Tier-2/3 Career Evolution goal to [heroId].
+  bool setHeroCareerGoal(String heroId, HeroClassId targetClassId) {
+    final bool ok = _engine.setHeroCareerGoal(heroId, targetClassId);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Constructs the 4-Star Grandmaster Wing on the currently selected Specialization Hall.
+  bool upgradeSelectedBuildingGrandmasterWing() {
+    if (_selectionType != SelectionType.building || _selectedId == null) {
+      return false;
+    }
+    final bool ok = _engine.upgradeToGrandmasterWing(_selectedId!);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Toggles looping background music mute state.
+  void toggleBgmMute() {
+    _isBgmMuted = !_isBgmMuted;
+    notifyListeners();
+  }
+
+  /// Toggles tactile SFX mute state.
+  void toggleSfxMute() {
+    _isSfxMuted = !_isSfxMuted;
     notifyListeners();
   }
 
@@ -1371,6 +1705,130 @@ class TownViewModel extends ChangeNotifier {
     );
   }
 
+  DungeonPortalSnapshot _snapshotForDungeon(DungeonPortalState portal) {
+    final List<DungeonPartyMemberSnapshot> party = <DungeonPartyMemberSnapshot>[];
+    for (final String heroId in portal.partyHeroIds) {
+      for (final HeroEntity h in _engine.heroes) {
+        if (h.id == heroId) {
+          party.add(
+            DungeonPartyMemberSnapshot(
+              heroId: h.id,
+              name: h.name,
+              classDisplayName: h.classDisplayName,
+              role: h.role,
+              level: h.level,
+              hpFraction: h.hpRatio,
+              isDowned: h.isDungeonDowned || h.isKnockedOut,
+            ),
+          );
+          break;
+        }
+      }
+    }
+
+    final List<DungeonEnemySnapshot> enemies = portal.roomEnemies
+        .map(
+          (MonsterEntity m) => DungeonEnemySnapshot(
+            id: m.id,
+            name: m.name,
+            level: m.level,
+            currentHp: m.currentHp.round(),
+            maxHp: m.maxHp,
+            isBoss: m.archetypeId == portal.config.bossId,
+          ),
+        )
+        .toList(growable: false);
+
+    final bool anotherActive = _engine.dungeonPortals.any(
+      (DungeonPortalState other) =>
+          other.config.id != portal.config.id &&
+          (other.status == DungeonStatus.mustering ||
+              other.status == DungeonStatus.inProgress),
+    );
+    final bool hasReadyHero = _engine.heroes.any(
+      (HeroEntity h) =>
+          !h.isKnockedOut && !h.isCarriedByCart && h.activeDungeonId == null,
+    );
+
+    return DungeonPortalSnapshot(
+      id: portal.config.id,
+      name: portal.config.name,
+      bossName: portal.config.bossName,
+      bossMechanicSummary: portal.config.bossMechanicSummary,
+      recommendedLevel: portal.config.recommendedLevel,
+      requiredCharterStar: portal.config.requiredCharterStar,
+      bossShardReward: portal.config.bossShardReward,
+      partyGoldReward: portal.config.partyGoldReward,
+      isUnlocked: portal.isUnlocked,
+      status: portal.status,
+      timerSec: portal.timerSec,
+      clearCount: portal.clearCount,
+      bonusIncentiveGold: portal.bonusIncentiveGold,
+      currentRoomNumber: portal.currentRoomNumber,
+      totalRooms: portal.config.rooms.length,
+      statusSummary: portal.statusSummary,
+      party: party,
+      roomEnemies: enemies,
+      canSoundHorn: portal.isUnlocked &&
+          portal.status == DungeonStatus.idle &&
+          !anotherActive &&
+          hasReadyHero,
+      worldPosition: portal.position.clone(),
+      accentColorHex: portal.config.accentColorHex,
+    );
+  }
+
+  List<CareerOptionSnapshot> _collectCareerOptions(HeroEntity hero) {
+    final List<ClassEvolutionDefinition> children =
+        ClassEvolutionCatalog.childrenOf(hero.classId);
+    return children.map((ClassEvolutionDefinition def) {
+      String reqBuildingName = 'Town Hall';
+      for (final BuildingBlueprintConfig bp
+          in _engine.config.buildableCatalog) {
+        if (bp.id == def.requiredBuildingId) {
+          reqBuildingName = bp.name;
+          break;
+        }
+      }
+      final BuildingState? hall = def.requiredBuildingId != null
+          ? _engine.buildings[def.requiredBuildingId!]
+          : null;
+      final bool levelMet = hero.level >= def.minLevel;
+      final bool buildingMet = def.requiredBuildingId == null || hall != null;
+      final bool wingMet =
+          !def.requiresGrandmasterWing || (hall?.hasGrandmasterWing ?? false);
+
+      String? lockReason;
+      if (!buildingMet) {
+        lockReason = 'Build $reqBuildingName (3★)';
+      } else if (!wingMet) {
+        lockReason = 'Build Grandmaster Wing (4★)';
+      } else if (!levelMet) {
+        lockReason = 'Requires Lv.${def.minLevel}';
+      }
+
+      return CareerOptionSnapshot(
+        classId: def.id,
+        displayName: def.displayName,
+        tier: def.tier,
+        roleSummary: def.roleSummary,
+        crestCost: def.crestCost,
+        minLevel: def.minLevel,
+        requiredBuildingName: reqBuildingName,
+        requiresGrandmasterWing: def.requiresGrandmasterWing,
+        isSelected: hero.careerGoalClassId == def.id,
+        isLevelMet: levelMet,
+        isBuildingMet: buildingMet,
+        isWingMet: wingMet,
+        canPromoteNow: levelMet &&
+            buildingMet &&
+            wingMet &&
+            hero.pocketGold >= def.crestCost,
+        lockReason: lockReason,
+      );
+    }).toList(growable: false);
+  }
+
   static String _describeSkill(SkillDefinition s) {
     if (s.id == SkillCatalog.aegisAura.id) {
       final int pct = (s.damageReduction * 100).round();
@@ -1421,6 +1879,27 @@ class TownViewModel extends ChangeNotifier {
       final int pct = (s.damageReduction * 100).round();
       return 'Shields an ally with golden light reducing incoming damage by '
           '$pct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.targetsAlly && s.healAmount > 0) {
+      final String scope = s.isPartyAoe ? 'the whole party' : 'an injured ally';
+      final String cleanse = s.cleansesDebuffs ? ' and cleanses slows/stuns' : '';
+      return 'Restores ${s.healAmount} HP to $scope$cleanse '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.atkMultiplier > 0.0) {
+      final int pct = (s.atkMultiplier * 100).round();
+      final String extra = s.shieldRatio > 0.0
+          ? ' + ${(s.shieldRatio * 100).round()}% HP Barrier'
+          : (s.bonusGoldOnHit > 0
+              ? ' + ${s.bonusGoldOnHit}g plunder'
+              : (s.chainTargets > 0 ? ' arcing across ${s.chainTargets} foes' : ''));
+      return 'Deals $pct% ATK damage$extra '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.shieldRatio > 0.0) {
+      final int shieldPct = (s.shieldRatio * 100).round();
+      return 'Raises a $shieldPct% Max HP Barrier for ${s.durationSec.toStringAsFixed(0)}s '
           '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
     }
     return 'Active class skill (${s.cooldownSec.toStringAsFixed(0)}s cooldown).';

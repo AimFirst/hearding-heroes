@@ -23,6 +23,7 @@ class ContextualDrawer extends StatelessWidget {
                 building: vm.selectedBuilding!,
                 onUpgrade: vm.upgradeSelectedBuilding,
                 onUpgradeManor: vm.upgradeSelectedCottageToManor,
+                onUpgradeGrandmasterWing: vm.upgradeSelectedBuildingGrandmasterWing,
                 onResearch: vm.researchSkill,
                 onSelectHero: vm.selectHero,
                 onClose: vm.clearSelection,
@@ -30,6 +31,8 @@ class ContextualDrawer extends StatelessWidget {
             ),
           SelectionType.hero when vm.selectedHero != null => _HeroSheet(
               hero: vm.selectedHero!,
+              onSetCareerGoal: (HeroClassId target) =>
+                  vm.setHeroCareerGoal(vm.selectedHero!.id, target),
               onClose: vm.clearSelection,
             ),
           SelectionType.monster when vm.selectedMonster != null =>
@@ -43,6 +46,7 @@ class ContextualDrawer extends StatelessWidget {
                 charter: vm.charterSnapshot,
                 treasuryGold: vm.treasuryGold,
                 onPromote: vm.promoteCharter,
+                onOpenDungeons: vm.openDungeonList,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -52,6 +56,32 @@ class ContextualDrawer extends StatelessWidget {
                 charterStarRank: vm.charterStarRank,
                 onPlace: vm.startPlacingBlueprint,
                 onAutoBuild: vm.autoConstructBlueprint,
+                onClose: vm.clearSelection,
+              ),
+            ),
+          SelectionType.dungeonList => _DrawerCard(
+              child: _DungeonListSheet(
+                dungeons: vm.dungeonPortals,
+                charterStarRank: vm.charterStarRank,
+                totalCleared: vm.totalDungeonsCleared,
+                onSelectDungeon: (String id) =>
+                    vm.selectDungeon(id, focusCamera: true),
+                onClose: vm.clearSelection,
+              ),
+            ),
+          SelectionType.dungeon when vm.selectedDungeon != null =>
+            _DrawerCard(
+              child: _DungeonSheet(
+                dungeon: vm.selectedDungeon!,
+                treasuryGold: vm.treasuryGold,
+                onSoundHorn: (int bonusGold) => vm.soundExpeditionHorn(
+                  vm.selectedDungeon!.id,
+                  bonusIncentiveGold: bonusGold,
+                ),
+                onCancelMuster: () =>
+                    vm.cancelDungeonMuster(vm.selectedDungeon!.id),
+                onSelectHero: vm.selectHero,
+                onOpenList: vm.openDungeonList,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -121,6 +151,7 @@ class _BuildingSheet extends StatelessWidget {
     required this.building,
     required this.onUpgrade,
     required this.onUpgradeManor,
+    required this.onUpgradeGrandmasterWing,
     required this.onResearch,
     required this.onSelectHero,
     required this.onClose,
@@ -129,6 +160,7 @@ class _BuildingSheet extends StatelessWidget {
   final BuildingSnapshot building;
   final VoidCallback onUpgrade;
   final VoidCallback onUpgradeManor;
+  final VoidCallback onUpgradeGrandmasterWing;
   final bool Function(String skillId) onResearch;
   final void Function(String heroId) onSelectHero;
   final VoidCallback onClose;
@@ -141,8 +173,12 @@ class _BuildingSheet extends StatelessWidget {
             : 'Homeowner: ${building.ownerHeroName ?? 'Resident'} • '
                 '+${building.housingRecoveryBonusPercent}% Recovery • '
                 '+${building.passiveGoldPerMin}g/m')
-        : '${building.upgradeName} • Lv.${building.upgradeLevel}'
-            '${building.passiveGoldPerMin > 0 ? ' • +${building.passiveGoldPerMin}g/m' : ''}';
+        : (building.isSpecializationHall
+            ? '${building.tier2ClassName ?? 'T2'} → ${building.tier3ClassName ?? 'T3'} '
+                '${building.hasGrandmasterWing ? '• Grandmaster Wing ★' : ''} '
+                '• +${building.passiveGoldPerMin}g/m'
+            : '${building.upgradeName} • Lv.${building.upgradeLevel}'
+                '${building.passiveGoldPerMin > 0 ? ' • +${building.passiveGoldPerMin}g/m' : ''}');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -191,16 +227,7 @@ class _BuildingSheet extends StatelessWidget {
                 ],
               ),
             ),
-            if (building.canUpgradeManor) ...<Widget>[
-              _ActionButton(
-                label: 'Manor (${EconomySystem.manorUpgradeCost}g)',
-                enabled: true,
-                activeColor: const Color(0xFF42A5F5),
-                activeTextColor: const Color(0xFFFFFFFF),
-                onTap: onUpgradeManor,
-              ),
-              const SizedBox(width: 6),
-            ],
+            const SizedBox(width: 8),
             _ActionButton(
               label: 'Upgrade (${building.nextUpgradeCost}g)',
               enabled: building.canAffordUpgrade,
@@ -210,6 +237,33 @@ class _BuildingSheet extends StatelessWidget {
             ),
           ],
         ),
+        if (building.canUpgradeManor ||
+            (building.isSpecializationHall && !building.hasGrandmasterWing)) ...<Widget>[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.end,
+            children: <Widget>[
+              if (building.canUpgradeManor)
+                _ActionButton(
+                  label: 'Manor (${EconomySystem.manorUpgradeCost}g)',
+                  enabled: true,
+                  activeColor: const Color(0xFF42A5F5),
+                  activeTextColor: const Color(0xFFFFFFFF),
+                  onTap: onUpgradeManor,
+                ),
+              if (building.isSpecializationHall && !building.hasGrandmasterWing)
+                _ActionButton(
+                  label: 'GM Wing (4★ • ${building.grandmasterWingCost}g)',
+                  enabled: building.canUpgradeGrandmasterWing,
+                  activeColor: const Color(0xFF7E57C2),
+                  activeTextColor: const Color(0xFFFFFFFF),
+                  onTap: onUpgradeGrandmasterWing,
+                ),
+            ],
+          ),
+        ],
         Container(
           height: 1,
           margin: const EdgeInsets.symmetric(vertical: 8),
@@ -276,9 +330,12 @@ class _BuildingSheet extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      '${skill.name} (Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g)',
-                      style: const TextStyle(
-                        color: Color(0xFFF5EFE6),
+                      '${skill.name} (Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g'
+                      '${skill.isLockedByWing ? ' • Needs GM Wing 4★' : ''})',
+                      style: TextStyle(
+                        color: skill.isLockedByWing
+                            ? const Color(0xFF9E8D7B)
+                            : const Color(0xFFF5EFE6),
                         fontSize: 11.5,
                       ),
                     ),
@@ -323,10 +380,12 @@ class _BuildingSheet extends StatelessWidget {
 class _HeroSheet extends StatefulWidget {
   const _HeroSheet({
     required this.hero,
+    required this.onSetCareerGoal,
     required this.onClose,
   });
 
   final HeroSnapshot hero;
+  final void Function(HeroClassId targetClassId) onSetCareerGoal;
   final VoidCallback onClose;
 
   @override
@@ -447,12 +506,6 @@ class _HeroSheetState extends State<_HeroSheet> {
   @override
   Widget build(BuildContext context) {
     final HeroSnapshot hero = widget.hero;
-    final String classLabel = switch (hero.role) {
-      HeroRole.squire => 'Squire',
-      HeroRole.apprentice => 'Apprentice',
-      HeroRole.scout => 'Scout',
-      HeroRole.acolyte => 'Acolyte',
-    };
     final String badgeCode = switch (hero.role) {
       HeroRole.squire => 'S',
       HeroRole.apprentice => 'A',
@@ -493,7 +546,9 @@ class _HeroSheetState extends State<_HeroSheet> {
                 badgeLabel: badgeCode,
                 badgeColor: badgeColor,
                 title: hero.name,
-                subtitle: 'Lv.${hero.level} $classLabel • ${hero.traitLabel}'
+                subtitle: 'Lv.${hero.level} ${hero.classDisplayName}'
+                    '${hero.classTier > 1 ? ' (T${hero.classTier})' : ''}'
+                    ' • ${hero.traitLabel}'
                     '${hero.homeName != null ? ' • ${hero.homeName}' : ''}',
                 onClose: widget.onClose,
               ),
@@ -685,6 +740,49 @@ class _HeroSheetState extends State<_HeroSheet> {
                   ],
                 ),
               ),
+              if (hero.careerOptions.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 36,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      const SizedBox(
+                        width: 46,
+                        child: Text(
+                          'Path:',
+                          style: TextStyle(
+                            color: Color(0xFFBCAAA4),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: <Widget>[
+                              for (int i = 0;
+                                  i < hero.careerOptions.length;
+                                  i++) ...<Widget>[
+                                if (i > 0) const SizedBox(width: 6),
+                                _CareerOptionChip(
+                                  option: hero.careerOptions[i],
+                                  pocketGold: hero.pocketGold,
+                                  onTap: () => widget.onSetCareerGoal(
+                                    hero.careerOptions[i].classId,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -2160,12 +2258,14 @@ class _CharterSheet extends StatelessWidget {
     required this.charter,
     required this.treasuryGold,
     required this.onPromote,
+    required this.onOpenDungeons,
     required this.onClose,
   });
 
   final CharterSnapshot charter;
   final int treasuryGold;
   final VoidCallback onPromote;
+  final VoidCallback onOpenDungeons;
   final VoidCallback onClose;
 
   @override
@@ -2214,6 +2314,31 @@ class _CharterSheet extends StatelessWidget {
                 'Boss Shards: ${charter.bossShards} / ${charter.nextBossShardCost}',
             met: charter.shardsReady,
           ),
+          if (!charter.shardsReady)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      "Earn Boss Shards by clearing Set-Piece Dungeons (e.g. Boar's Hollow).",
+                      style: TextStyle(
+                        color: Color(0xFFCE93D8),
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _ActionButton(
+                    label: 'Dungeons',
+                    enabled: true,
+                    activeColor: const Color(0xFF6A4C93),
+                    activeTextColor: const Color(0xFFFFFFFF),
+                    onTap: onOpenDungeons,
+                  ),
+                ],
+              ),
+            ),
           if ((charter.requiredHeroCount ?? 0) > 0)
             _ReqLine(
               label:
@@ -2282,91 +2407,106 @@ class _BuildCatalogSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _HeaderRow(
-          badgeLabel: 'B',
-          badgeColor: const Color(0xFF81C784),
-          title: 'Town Construction Catalog',
-          subtitle: 'Current Rank: $charterStarRank-Star Charter',
-          onClose: onClose,
-        ),
-        const SizedBox(height: 8),
-        for (final BuildableBlueprintSnapshot bp in blueprints)
-          Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2D241C),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: bp.canBuild
-                    ? const Color(0xFF66BB6A)
-                    : const Color(0xFF544333),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 330),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _HeaderRow(
+            badgeLabel: 'B',
+            badgeColor: const Color(0xFF81C784),
+            title: 'Town Construction Catalog',
+            subtitle: 'Current Rank: $charterStarRank-Star Charter',
+            onClose: onClose,
+          ),
+          const SizedBox(height: 8),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final BuildableBlueprintSnapshot bp in blueprints)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2D241C),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: bp.canBuild
+                              ? const Color(0xFF66BB6A)
+                              : const Color(0xFF544333),
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '${bp.name} (${bp.widthTiles}x${bp.heightTiles})'
+                                  '${bp.maxCount > 1 ? ' [${bp.builtCount}/${bp.maxCount}]' : ''}',
+                                  style: const TextStyle(
+                                    color: Color(0xFFFFF8E1),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  bp.isUnlocked
+                                      ? bp.description
+                                      : 'Unlocks at ${bp.requiredCharterStar}-Star Charter',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFFBCAAA4),
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (bp.builtCount >= bp.maxCount)
+                            const Text(
+                              'Built',
+                              style: TextStyle(
+                                color: Color(0xFF81C784),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            )
+                          else ...<Widget>[
+                            _ActionButton(
+                              label: 'Place (${bp.buildCost}g)',
+                              enabled: bp.canBuild,
+                              activeColor: const Color(0xFF4C86C6),
+                              activeTextColor: const Color(0xFFFFFFFF),
+                              onTap: () => onPlace(bp.id),
+                            ),
+                            const SizedBox(width: 4),
+                            _ActionButton(
+                              label: 'Auto',
+                              enabled: bp.canBuild,
+                              activeColor: const Color(0xFFD99335),
+                              activeTextColor: const Color(0xFF1F160D),
+                              onTap: () => onAutoBuild(bp.id),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        '${bp.name} (${bp.widthTiles}x${bp.heightTiles})'
-                        '${bp.maxCount > 1 ? ' [${bp.builtCount}/${bp.maxCount}]' : ''}',
-                        style: const TextStyle(
-                          color: Color(0xFFFFF8E1),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        bp.isUnlocked
-                            ? bp.description
-                            : 'Unlocks at ${bp.requiredCharterStar}-Star Charter',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFBCAAA4),
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (bp.builtCount >= bp.maxCount)
-                  const Text(
-                    'Built',
-                    style: TextStyle(
-                      color: Color(0xFF81C784),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  )
-                else ...<Widget>[
-                  _ActionButton(
-                    label: 'Place (${bp.buildCost}g)',
-                    enabled: bp.canBuild,
-                    activeColor: const Color(0xFF4C86C6),
-                    activeTextColor: const Color(0xFFFFFFFF),
-                    onTap: () => onPlace(bp.id),
-                  ),
-                  const SizedBox(width: 4),
-                  _ActionButton(
-                    label: 'Auto',
-                    enabled: bp.canBuild,
-                    activeColor: const Color(0xFFD99335),
-                    activeTextColor: const Color(0xFF1F160D),
-                    onTap: () => onAutoBuild(bp.id),
-                  ),
-                ],
-              ],
-            ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -2427,6 +2567,428 @@ class _PlacementModeSheet extends StatelessWidget {
           onTap: onCancel,
         ),
       ],
+    );
+  }
+}
+
+class _CareerOptionChip extends StatelessWidget {
+  const _CareerOptionChip({
+    required this.option,
+    required this.pocketGold,
+    required this.onTap,
+  });
+
+  final CareerOptionSnapshot option;
+  final int pocketGold;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool enabled = option.isBuildingMet && option.isWingMet;
+    final String sub = option.isSelected
+        ? (option.isUnlocked
+            ? 'Goal $pocketGold/${option.crestCost}g'
+            : (option.lockReason ?? 'Locked'))
+        : (option.lockReason ?? '${option.crestCost}g Crest');
+
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: option.isSelected
+                ? const Color(0xFF4A3712)
+                : (enabled
+                    ? const Color(0xFF2D241C)
+                    : const Color(0xFF201A14)),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: option.isSelected
+                  ? const Color(0xFFFFD54F)
+                  : (enabled
+                      ? const Color(0xFF7D6242)
+                      : const Color(0xFF453B31)),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'T${option.tier} ${option.displayName}',
+                style: TextStyle(
+                  color: enabled
+                      ? const Color(0xFFFFF8E1)
+                      : const Color(0xFF8C7B6B),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                sub,
+                style: TextStyle(
+                  color: option.isSelected
+                      ? const Color(0xFFFFE082)
+                      : const Color(0xFFBCAAA4),
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DungeonListSheet extends StatelessWidget {
+  const _DungeonListSheet({
+    required this.dungeons,
+    required this.charterStarRank,
+    required this.totalCleared,
+    required this.onSelectDungeon,
+    required this.onClose,
+  });
+
+  final List<DungeonPortalSnapshot> dungeons;
+  final int charterStarRank;
+  final int totalCleared;
+  final void Function(String dungeonId) onSelectDungeon;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 330),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _HeaderRow(
+            badgeLabel: 'D',
+            badgeColor: const Color(0xFFCE93D8),
+            title: 'Set-Piece Dungeons',
+            subtitle: '$charterStarRank★ Charter • $totalCleared Clears',
+            onClose: onClose,
+          ),
+          const SizedBox(height: 8),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final DungeonPortalSnapshot d in dungeons)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2D241C),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: d.isUnlocked
+                              ? Color(d.accentColorHex).withValues(alpha: 0.75)
+                              : const Color(0xFF473C32),
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '${d.name} (Lv.${d.recommendedLevel}+)',
+                                  style: const TextStyle(
+                                    color: Color(0xFFFFF8E1),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  d.isUnlocked
+                                      ? '${d.bossName} • +${d.bossShardReward}◆ • ${d.partyGoldReward}g split'
+                                      : 'Unlocks at ${d.requiredCharterStar}-Star Charter',
+                                  style: const TextStyle(
+                                    color: Color(0xFFD7CCC8),
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _ActionButton(
+                            label: d.status == DungeonStatus.inProgress
+                                ? 'Live'
+                                : (d.isUnlocked ? 'Inspect' : '${d.requiredCharterStar}★'),
+                            enabled: true,
+                            activeColor: Color(d.accentColorHex),
+                            activeTextColor: const Color(0xFF1F160D),
+                            onTap: () => onSelectDungeon(d.id),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DungeonSheet extends StatefulWidget {
+  const _DungeonSheet({
+    required this.dungeon,
+    required this.treasuryGold,
+    required this.onSoundHorn,
+    required this.onCancelMuster,
+    required this.onSelectHero,
+    required this.onOpenList,
+    required this.onClose,
+  });
+
+  final DungeonPortalSnapshot dungeon;
+  final int treasuryGold;
+  final void Function(int bonusGold) onSoundHorn;
+  final VoidCallback onCancelMuster;
+  final void Function(String heroId) onSelectHero;
+  final VoidCallback onOpenList;
+  final VoidCallback onClose;
+
+  @override
+  State<_DungeonSheet> createState() => _DungeonSheetState();
+}
+
+class _DungeonSheetState extends State<_DungeonSheet> {
+  int _selectedIncentive = 0;
+  static const List<int> _incentives = <int>[0, 50, 150, 300];
+
+  @override
+  Widget build(BuildContext context) {
+    final DungeonPortalSnapshot d = widget.dungeon;
+    final bool canAffordIncentive = widget.treasuryGold >= _selectedIncentive;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _HeaderRow(
+          badgeLabel: 'D',
+          badgeColor: Color(d.accentColorHex),
+          title: d.name,
+          subtitle:
+              'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • +${d.bossShardReward}◆ • ${d.clearCount} Clears',
+          onClose: widget.onClose,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Mechanic: ${d.bossMechanicSummary} • ${d.totalRooms} Rooms (No fleeing; Cleric revives 25% HP between rooms)',
+          style: const TextStyle(color: Color(0xFFD7CCC8), fontSize: 11),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          d.statusSummary,
+          style: const TextStyle(
+            color: Color(0xFFFFE082),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (d.status == DungeonStatus.inProgress && d.roomEnemies.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 6),
+          for (final DungeonEnemySnapshot e in d.roomEnemies.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: _StatBar(
+                label: '${e.isBoss ? 'BOSS ' : ''}${e.name} ${e.currentHp}/${e.maxHp}',
+                fraction: e.maxHp > 0 ? (e.currentHp / e.maxHp).clamp(0.0, 1.0) : 0.0,
+                color: e.isBoss
+                    ? const Color(0xFFFF7043)
+                    : const Color(0xFFEF5350),
+              ),
+            ),
+        ],
+        if (d.party.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <Widget>[
+                for (int i = 0; i < d.party.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: 6),
+                  _DungeonHeroChip(
+                    member: d.party[i],
+                    onTap: () => widget.onSelectHero(d.party[i].heroId),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        if (!d.isUnlocked)
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Requires ${d.requiredCharterStar}-Star Town Charter to enter.',
+                  style: const TextStyle(color: Color(0xFFBCAAA4), fontSize: 11),
+                ),
+              ),
+              _ActionButton(
+                label: 'All Dungeons',
+                enabled: true,
+                activeColor: const Color(0xFF6D4C41),
+                activeTextColor: const Color(0xFFFFF8E1),
+                onTap: widget.onOpenList,
+              ),
+            ],
+          )
+        else if (d.status == DungeonStatus.idle)
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: <Widget>[
+                    for (final int amt in _incentives)
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedIncentive = amt),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _selectedIncentive == amt
+                                  ? const Color(0xFF6A4C93)
+                                  : const Color(0xFF2D241C),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: _selectedIncentive == amt
+                                    ? const Color(0xFFE1BEE7)
+                                    : const Color(0xFF544333),
+                              ),
+                            ),
+                            child: Text(
+                              amt == 0 ? 'No Bonus' : '+${amt}g',
+                              style: const TextStyle(
+                                color: Color(0xFFFFF8E1),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              _ActionButton(
+                label: 'Sound Horn',
+                enabled: d.canSoundHorn && canAffordIncentive,
+                activeColor: const Color(0xFFD99335),
+                activeTextColor: const Color(0xFF1F160D),
+                onTap: () => widget.onSoundHorn(_selectedIncentive),
+              ),
+            ],
+          )
+        else if (d.status == DungeonStatus.mustering)
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ActionButton(
+              label: 'Cancel Muster (Refund)',
+              enabled: true,
+              activeColor: const Color(0xFF8D4030),
+              activeTextColor: const Color(0xFFFFF8E1),
+              onTap: widget.onCancelMuster,
+            ),
+          )
+        else
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ActionButton(
+              label: 'All Dungeons',
+              enabled: true,
+              activeColor: const Color(0xFF4E4034),
+              activeTextColor: const Color(0xFFFFF8E1),
+              onTap: widget.onOpenList,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DungeonHeroChip extends StatelessWidget {
+  const _DungeonHeroChip({
+    required this.member,
+    required this.onTap,
+  });
+
+  final DungeonPartyMemberSnapshot member;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: member.isDowned
+                ? const Color(0xFF3E2222)
+                : const Color(0xFF2D241C),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: member.isDowned
+                  ? const Color(0xFFEF5350)
+                  : const Color(0xFF66BB6A),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '${member.name.split(' ').first} (Lv.${member.level})',
+                style: const TextStyle(
+                  color: Color(0xFFFFF8E1),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                member.isDowned
+                    ? 'Downed'
+                    : '${(member.hpFraction * 100).round()}% HP',
+                style: TextStyle(
+                  color: member.isDowned
+                      ? const Color(0xFFEF9A9A)
+                      : const Color(0xFFA5D6A7),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

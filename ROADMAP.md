@@ -57,12 +57,12 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 
 ---
 
-## Milestone v0.3 — Class Evolutions & Set-Piece Dungeons (Planned)
-- [ ] Level 10 Tier-2 Class Evolutions (`Paladin`, `Berserker`, `Sharpshooter`, `Treasure Hunter`, `Archmage`, `Spellblade`, `High Cleric`, `Battle Monk`)
-- [ ] Level 20 Tier-3 Capstone Evolutions & Grandmaster Wing building upgrades
-- [ ] Player-assigned Career Goal selection UI & hero-funded Promotion Crests
-- [ ] Explicitly triggered Set-Piece Dungeon expeditions (`Forest Boar Alpha`, `Mire Witch Matron`, `Wyrmfang Lieutenant`, `Abyssal Gatekeeper`) with `Boss Shard` payouts & inter-room Cleric revives
-- [ ] Tactile SFX & background music integration (`flame_audio`)
+## Milestone v0.3 — Class Evolutions & Set-Piece Dungeons (Completed)
+- [x] Level 10 Tier-2 Class Evolutions (`Paladin`, `Berserker`, `Sharpshooter`, `Treasure Hunter`, `Archmage`, `Spellblade`, `High Cleric`, `Battle Monk`) — `lib/domain/class_evolution.dart`, `lib/domain/combat_system.dart` (`MeleeBruiserStrategy`), `lib/game/hero_paper_doll_component.dart`, & `test/domain/v03_evolutions_test.dart`
+- [x] Level 20 Tier-3 Capstone Evolutions & Grandmaster Wing building upgrades — `lib/domain/simulation_engine.dart` (`upgradeToGrandmasterWing`), `lib/game/building_component.dart`, `assets/data/v03_config.json`, & `test/domain/v03_evolutions_test.dart`
+- [x] Player-assigned Career Goal selection UI & hero-funded Promotion Crests — `lib/domain/economy_system.dart` (`buyPromotionCrest`), `lib/domain/hero_ai_state_machine.dart`, `lib/ui/contextual_drawer.dart` (`_CareerOptionChip`), & `test/ui/v03_ui_test.dart`
+- [x] Explicitly triggered Set-Piece Dungeon expeditions (`Forest Boar Alpha` at 1★, `Mire Witch Matron` at 2★, `Wyrmfang Lieutenant` at 3★, `Abyssal Gatekeeper` at 4★) with `Boss Shard` payouts & inter-room Cleric revives — `lib/domain/dungeon_system.dart`, `lib/game/dungeon_portal_component.dart`, `lib/ui/contextual_drawer.dart` (`_DungeonSheet`), & `test/domain/v03_dungeons_test.dart`
+- [x] Tactile SFX & background music integration (`flame_audio`) — `lib/game/audio_service.dart`, `assets/audio/*.wav`, `lib/ui/top_hud_bar.dart`, & `test/ui/v03_ui_test.dart`
 
 ---
 

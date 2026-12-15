@@ -72,61 +72,86 @@ class TopHudBar extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                child: Row(
-                  children: <Widget>[
-                    _ToolbarChip(
-                      label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
-                      active: vm.selectionType == SelectionType.charter,
-                      enabled: true,
-                      highlightReady: vm.canPromoteCharter,
-                      onTap: vm.openCharterSheet,
-                    ),
-                    const SizedBox(width: 6),
-                    _ToolbarChip(
-                      label: 'Build',
-                      active: vm.selectionType == SelectionType.buildCatalog ||
-                          vm.pendingBuildBlueprintId != null,
-                      enabled: true,
-                      onTap: vm.openBuildCatalog,
-                    ),
-                    const SizedBox(width: 6),
-                    _ToolbarChip(
-                      label: vm.canRearrangeLayout
-                          ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
-                          : 'Rearrange (2★)',
-                      active: vm.isRearrangeMode,
-                      enabled: vm.canRearrangeLayout,
-                      onTap: vm.toggleRearrangeMode,
-                    ),
-                    const SizedBox(width: 6),
-                    if (vm.totalPassiveGoldPerMin > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xDD1F2A1E),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFF81C784)),
-                        ),
-                        child: Text(
-                          '+${vm.totalPassiveGoldPerMin}g/m',
-                          style: const TextStyle(
-                            color: Color(0xFFA5D6A7),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      _ToolbarChip(
+                        label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
+                        active: vm.selectionType == SelectionType.charter,
+                        enabled: true,
+                        highlightReady: vm.canPromoteCharter,
+                        onTap: vm.openCharterSheet,
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: vm.hasActiveDungeon ? 'Dungeons!' : 'Dungeons',
+                        active: vm.selectionType == SelectionType.dungeonList ||
+                            vm.selectionType == SelectionType.dungeon,
+                        enabled: true,
+                        highlightReady: vm.hasActiveDungeon,
+                        onTap: vm.openDungeonList,
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: 'Build',
+                        active: vm.selectionType == SelectionType.buildCatalog ||
+                            vm.pendingBuildBlueprintId != null,
+                        enabled: true,
+                        onTap: vm.openBuildCatalog,
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: vm.canRearrangeLayout
+                            ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
+                            : 'Rearrange (2★)',
+                        active: vm.isRearrangeMode,
+                        enabled: vm.canRearrangeLayout,
+                        onTap: vm.toggleRearrangeMode,
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: vm.isBgmMuted ? '♪ Off' : '♪ On',
+                        active: !vm.isBgmMuted,
+                        enabled: true,
+                        onTap: vm.toggleBgmMute,
+                      ),
+                      const SizedBox(width: 5),
+                      _ToolbarChip(
+                        label: vm.isSfxMuted ? 'SFX Off' : 'SFX On',
+                        active: !vm.isSfxMuted,
+                        enabled: true,
+                        onTap: vm.toggleSfxMute,
+                      ),
+                      const SizedBox(width: 6),
+                      if (vm.totalPassiveGoldPerMin > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xDD1F2A1E),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF81C784)),
+                          ),
+                          child: Text(
+                            '+${vm.totalPassiveGoldPerMin}g/m',
+                            style: const TextStyle(
+                              color: Color(0xFFA5D6A7),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
-                      ),
-                    const SizedBox(width: 6),
-                    if (vm.wellRestedRemainingSec > 0)
-                      Flexible(
-                        child: _WellRestedBadge(
+                      if (vm.wellRestedRemainingSec > 0) ...<Widget>[
+                        const SizedBox(width: 6),
+                        _WellRestedBadge(
                           seconds: vm.wellRestedRemainingSec,
                         ),
-                      ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
               if (report != null)

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'dungeon_system.dart';
 import 'models.dart';
 
 /// Town Charter rank definition (`1-Star` through `5-Star`).
@@ -120,6 +121,9 @@ class BuildingBlueprintConfig {
     this.basePassiveGoldPerMin = 0,
     this.isRepeatable = false,
     this.maxCount = 1,
+    this.grandmasterWingCost = 0,
+    this.tier2ClassId,
+    this.tier3ClassId,
   });
 
   final String id;
@@ -134,6 +138,9 @@ class BuildingBlueprintConfig {
   final int basePassiveGoldPerMin;
   final bool isRepeatable;
   final int maxCount;
+  final int grandmasterWingCost;
+  final HeroClassId? tier2ClassId;
+  final HeroClassId? tier3ClassId;
   final String upgradeId;
   final String upgradeName;
   final String upgradeDescription;
@@ -162,6 +169,9 @@ class BuildingBlueprintConfig {
       upgradeBaseCost: upgradeBaseCost,
       upgradeCostMultiplier: upgradeCostMultiplier,
       upgradeBonusPerLevel: upgradeBonusPerLevel,
+      grandmasterWingCost: grandmasterWingCost,
+      tier2ClassId: tier2ClassId,
+      tier3ClassId: tier3ClassId,
     );
   }
 
@@ -238,6 +248,180 @@ class BuildingBlueprintConfig {
       upgradeName: 'Garden Upkeep',
       upgradeDescription: '+0.5% neighborhood charm & rent value per level',
       upgradeBaseCost: 45,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+  ];
+
+  /// Canonical v0.3 buildable catalog adding the 8 Class Specialization Halls.
+  static const List<BuildingBlueprintConfig> defaultV03Catalog =
+      <BuildingBlueprintConfig>[
+    ...defaultV02Catalog,
+    BuildingBlueprintConfig(
+      id: 'paladin_barracks',
+      name: 'Paladin Barracks',
+      description: 'Promotes Lv.10 Squires to Paladin (Lv.20 Templar Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.squire,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.paladin,
+      tier3ClassId: HeroClassId.templarVanguard,
+      upgradeId: 'bastion_drills',
+      upgradeName: 'Bastion Drills',
+      upgradeDescription: '+0.5% Paladin armor & shield potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'berserker_pit',
+      name: 'Berserker Pit',
+      description: 'Promotes Lv.10 Squires to Berserker (Lv.20 Juggernaut Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.squire,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.berserker,
+      tier3ClassId: HeroClassId.juggernautMarauder,
+      upgradeId: 'frenzy_sparring',
+      upgradeName: 'Frenzy Sparring',
+      upgradeDescription: '+0.5% Berserker cleave potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'archery_range',
+      name: 'Archery Range',
+      description: 'Promotes Lv.10 Scouts to Sharpshooter (Lv.20 Hawkeye Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.scout,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.sharpshooter,
+      tier3ClassId: HeroClassId.hawkeyeRanger,
+      upgradeId: 'wind_sighting',
+      upgradeName: 'Wind Sighting',
+      upgradeDescription: '+0.5% Sharpshooter precision per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'shadow_guild',
+      name: 'Shadow Guild',
+      description: 'Promotes Lv.10 Scouts to Treasure Hunter (Lv.20 Assassin Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.scout,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.treasureHunter,
+      tier3ClassId: HeroClassId.shadowAssassin,
+      upgradeId: 'vault_heists',
+      upgradeName: 'Vault Heists',
+      upgradeDescription: '+0.5% Shadow strike potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'arcane_observatory',
+      name: 'Arcane Observatory',
+      description: 'Promotes Lv.10 Apprentices to Archmage (Lv.20 Elementalist Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.apprentice,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.archmage,
+      tier3ClassId: HeroClassId.elementalistSovereign,
+      upgradeId: 'starlight_lens',
+      upgradeName: 'Starlight Lens',
+      upgradeDescription: '+0.5% Archmage spell potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'runic_forge',
+      name: 'Runic Forge',
+      description: 'Promotes Lv.10 Apprentices to Spellblade (Lv.20 Arcane Knight Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.apprentice,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.spellblade,
+      tier3ClassId: HeroClassId.arcaneKnight,
+      upgradeId: 'runic_quenching',
+      upgradeName: 'Runic Quenching',
+      upgradeDescription: '+0.5% Spellblade barrier & slash per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'grand_cathedral',
+      name: 'Grand Cathedral',
+      description: 'Promotes Lv.10 Acolytes to High Cleric (Lv.20 Saint of Dawn Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.acolyte,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.highCleric,
+      tier3ClassId: HeroClassId.saintOfDawn,
+      upgradeId: 'sunlit_relics',
+      upgradeName: 'Sunlit Relics',
+      upgradeDescription: '+0.5% Cathedral healing & cleanse per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'monastery',
+      name: 'Monastery',
+      description: 'Promotes Lv.10 Acolytes to Battle Monk (Lv.20 Divine Brawler Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.acolyte,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.battleMonk,
+      tier3ClassId: HeroClassId.divineBrawler,
+      upgradeId: 'iron_palm_katas',
+      upgradeName: 'Iron Palm Katas',
+      upgradeDescription: '+0.5% Monk strike & Ki potency per level',
+      upgradeBaseCost: 85,
       upgradeCostMultiplier: 1.12,
       upgradeBonusPerLevel: 0.005,
     ),
@@ -546,6 +730,7 @@ class GameConfig {
     required this.monsterCamps,
     this.charterTiers = CharterTierConfig.defaultTiers,
     this.buildableCatalog = BuildingBlueprintConfig.defaultV02Catalog,
+    this.dungeons = const <DungeonConfig>[],
   });
 
   final String version;
@@ -560,6 +745,7 @@ class GameConfig {
   final List<MonsterCampConfig> monsterCamps;
   final List<CharterTierConfig> charterTiers;
   final List<BuildingBlueprintConfig> buildableCatalog;
+  final List<DungeonConfig> dungeons;
 
   /// Parses and validates a JSON string from `assets/data/v01_config.json`.
   factory GameConfig.fromJsonString(String rawJson) {
@@ -743,6 +929,12 @@ class GameConfig {
                 .toList(growable: false)
             : BuildingBlueprintConfig.defaultV02Catalog;
 
+    final List<DungeonConfig> dungeons = json['dungeons'] is List<Object?>
+        ? (json['dungeons'] as List<Object?>)
+            .map((Object? item) => _parseDungeon(item, monsters))
+            .toList(growable: false)
+        : const <DungeonConfig>[];
+
     return GameConfig(
       version: version,
       simulation: simulation,
@@ -756,8 +948,297 @@ class GameConfig {
       monsterCamps: camps,
       charterTiers: charterTiers,
       buildableCatalog: buildableCatalog,
+      dungeons: dungeons,
     );
   }
+
+  /// Built-in default v0.3 configuration matching `assets/data/v03_config.json`.
+  factory GameConfig.defaultV03() {
+    final GameConfig base = GameConfig.defaultV02();
+    final Map<String, MonsterArchetypeConfig> v03Monsters =
+        <String, MonsterArchetypeConfig>{
+      for (final MapEntry<String, MonsterArchetypeConfig> entry
+          in base.monsters.entries)
+        entry.key: MonsterArchetypeConfig(
+          id: entry.value.id,
+          name: entry.value.name,
+          level: entry.value.level,
+          maxHp: entry.value.maxHp,
+          atk: entry.value.atk,
+          def: entry.value.def,
+          moveSpeedPxPerSec: entry.value.moveSpeedPxPerSec,
+          attackIntervalSec: entry.value.attackIntervalSec,
+          xpReward: entry.value.xpReward,
+          goldDrop: entry.value.goldDrop,
+          ring: entry.value.ring,
+          visualScale: entry.value.visualScale,
+          isElite: entry.value.isElite,
+          signatureSkillId: entry.value.signatureSkillId,
+          signatureCooldownSec: entry.value.signatureCooldownSec,
+          bossShardDropChance: switch (entry.key) {
+            'deep_swamp_hydra' => 0.10,
+            'glacial_wyrm' => 0.15,
+            _ => 0.0,
+          },
+          bossShardDropCount: entry.key == 'glacial_wyrm' ? 1 : 1,
+        ),
+      'forest_boar_alpha': const MonsterArchetypeConfig(
+        id: 'forest_boar_alpha',
+        name: 'Forest Boar Alpha',
+        level: 5,
+        maxHp: 560,
+        atk: 24,
+        def: 6,
+        moveSpeedPxPerSec: 68.0,
+        attackIntervalSec: 1.4,
+        xpReward: 220,
+        goldDrop: 80,
+        ring: 1,
+        visualScale: 1.85,
+        isElite: true,
+        signatureSkillId: 'wild_charge',
+        signatureCooldownSec: 6.5,
+      ),
+      'mire_witch_matron': const MonsterArchetypeConfig(
+        id: 'mire_witch_matron',
+        name: 'Mire Witch Matron',
+        level: 10,
+        maxHp: 1450,
+        atk: 38,
+        def: 10,
+        moveSpeedPxPerSec: 52.0,
+        attackIntervalSec: 1.5,
+        xpReward: 480,
+        goldDrop: 160,
+        ring: 2,
+        visualScale: 1.9,
+        isElite: true,
+        signatureSkillId: 'toxic_cauldron',
+        signatureCooldownSec: 7.5,
+      ),
+      'wyrmfang_lieutenant': const MonsterArchetypeConfig(
+        id: 'wyrmfang_lieutenant',
+        name: 'Wyrmfang Lieutenant',
+        level: 15,
+        maxHp: 3400,
+        atk: 64,
+        def: 18,
+        moveSpeedPxPerSec: 60.0,
+        attackIntervalSec: 1.4,
+        xpReward: 920,
+        goldDrop: 320,
+        ring: 3,
+        visualScale: 2.0,
+        isElite: true,
+        signatureSkillId: 'cleave_swipe',
+        signatureCooldownSec: 7.0,
+      ),
+      'abyssal_gatekeeper': const MonsterArchetypeConfig(
+        id: 'abyssal_gatekeeper',
+        name: 'Abyssal Gatekeeper',
+        level: 20,
+        maxHp: 6800,
+        atk: 92,
+        def: 24,
+        moveSpeedPxPerSec: 56.0,
+        attackIntervalSec: 1.45,
+        xpReward: 1600,
+        goldDrop: 600,
+        ring: 3,
+        visualScale: 2.15,
+        isElite: true,
+        signatureSkillId: 'shadow_nova',
+        signatureCooldownSec: 8.0,
+      ),
+    };
+
+    return GameConfig(
+      version: '0.3.0',
+      simulation: base.simulation,
+      world: base.world,
+      buildings: base.buildings,
+      classes: base.classes,
+      startingHeroes: base.startingHeroes,
+      items: base.items,
+      skills: SkillCatalog.allV03,
+      monsters: v03Monsters,
+      monsterCamps: base.monsterCamps,
+      charterTiers: base.charterTiers,
+      buildableCatalog: BuildingBlueprintConfig.defaultV03Catalog,
+      dungeons: defaultV03Dungeons,
+    );
+  }
+
+  /// Canonical 4 Set-Piece Dungeons spanning 1-Star through 4-Star gates.
+  static final List<DungeonConfig> defaultV03Dungeons = <DungeonConfig>[
+    DungeonConfig(
+      id: 'boar_alpha_den',
+      name: "Boar's Hollow",
+      bossId: 'forest_boar_alpha',
+      bossName: 'Forest Boar Alpha',
+      bossMechanicSummary: 'Wild Charge line dash with 1.5s stun',
+      recommendedLevel: 5,
+      requiredCharterStar: 1,
+      bossShardReward: 3,
+      partyGoldReward: 250,
+      position: Vector2(1600.0, 2240.0),
+      accentColorHex: 0xFFFFB74D,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Mossy Burrow Gate',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'forest_slime', count: 2),
+            DungeonEnemySpawnConfig(archetypeId: 'thorn_goblin', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Tusked Thicket',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'thorn_goblin', count: 2),
+            DungeonEnemySpawnConfig(archetypeId: 'timber_wolf', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: 'Alpha Wallow',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'forest_boar_alpha',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+    DungeonConfig(
+      id: 'mire_witch_sanctum',
+      name: 'Whispering Bog Crypt',
+      bossId: 'mire_witch_matron',
+      bossName: 'Mire Witch Matron',
+      bossMechanicSummary: 'Summons bog slimes & Toxic Cauldron AoE ring',
+      recommendedLevel: 10,
+      requiredCharterStar: 2,
+      bossShardReward: 5,
+      partyGoldReward: 750,
+      position: Vector2(760.0, 2480.0),
+      accentColorHex: 0xFFAB47BC,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Misty Causeway',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'timber_wolf', count: 2),
+            DungeonEnemySpawnConfig(archetypeId: 'moss_golem', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Hexed Marsh Vault',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'moss_golem', count: 1),
+            DungeonEnemySpawnConfig(archetypeId: 'mire_lurker_shaman', count: 2),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: "Matron's Cauldron",
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'mire_witch_matron',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+    DungeonConfig(
+      id: 'wyrmfang_citadel',
+      name: 'Wyrmfang Keep',
+      bossId: 'wyrmfang_lieutenant',
+      bossName: 'Wyrmfang Lieutenant',
+      bossMechanicSummary: 'Cleave Swipe frontal arc + Molten Scales reflect',
+      recommendedLevel: 15,
+      requiredCharterStar: 3,
+      bossShardReward: 8,
+      partyGoldReward: 2000,
+      position: Vector2(2580.0, 2060.0),
+      accentColorHex: 0xFFEF5350,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Scorched Bailey',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'moss_golem', count: 2),
+            DungeonEnemySpawnConfig(archetypeId: 'mire_lurker_shaman', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Drakescale Armory',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'deep_swamp_hydra', count: 1),
+            DungeonEnemySpawnConfig(archetypeId: 'mire_lurker_shaman', count: 2),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: 'Ember War-Hall',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'wyrmfang_lieutenant',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+    DungeonConfig(
+      id: 'abyssal_gate',
+      name: 'Abyssal Threshold',
+      bossId: 'abyssal_gatekeeper',
+      bossName: 'Abyssal Gatekeeper',
+      bossMechanicSummary: 'Shadow Nova full-room pulse & chilling slow',
+      recommendedLevel: 20,
+      requiredCharterStar: 4,
+      bossShardReward: 12,
+      partyGoldReward: 5000,
+      position: Vector2(2520.0, 740.0),
+      accentColorHex: 0xFF7E57C2,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Obsidian Cloister',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'briar_dreadknight', count: 2),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Twilight Spire',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'briar_dreadknight', count: 1),
+            DungeonEnemySpawnConfig(archetypeId: 'glacial_wyrm', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: 'Sanctum Gate',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'abyssal_gatekeeper',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+  ];
 
   /// Built-in default v0.2 configuration matching `assets/data/v02_config.json`.
   factory GameConfig.defaultV02() {
@@ -1814,11 +2295,18 @@ class GameConfig {
 
   static SkillDefinition _parseSkill(Object? raw) {
     final Map<String, Object?> m = _asMap(raw, 'skills[]');
+    final Object? reqClassRaw = m['requiredClassId'];
     return SkillDefinition(
       id: _reqString(m, 'id'),
       name: _reqString(m, 'name'),
       buildingId: _reqString(m, 'buildingId'),
       classReq: _parseHeroRole(_reqString(m, 'classReq')),
+      requiredClassId: reqClassRaw is String
+          ? ClassEvolutionCatalog.parseClassId(reqClassRaw)
+          : null,
+      requiresGrandmasterWing:
+          _optBool(m, 'requiresGrandmasterWing', defaultValue: false),
+      minCharterStar: _optInt(m, 'minCharterStar', defaultValue: 1, min: 1),
       researchCost: _reqInt(m, 'researchCost', min: 0),
       heroBuyCost: _reqInt(m, 'heroBuyCost', min: 0),
       minLevel: _reqInt(m, 'minLevel', min: 1, max: 99),
@@ -1838,6 +2326,13 @@ class GameConfig {
       damageAmp:
           _optDouble(m, 'damageAmp', defaultValue: 0.0, min: 0.0, max: 2.0),
       targetsAlly: _optBool(m, 'targetsAlly', defaultValue: false),
+      shieldRatio:
+          _optDouble(m, 'shieldRatio', defaultValue: 0.0, min: 0.0, max: 1.5),
+      cleansesDebuffs: _optBool(m, 'cleansesDebuffs', defaultValue: false),
+      chainTargets: _optInt(m, 'chainTargets', defaultValue: 0, min: 0),
+      isPartyAoe: _optBool(m, 'isPartyAoe', defaultValue: false),
+      bonusGoldOnHit: _optInt(m, 'bonusGoldOnHit', defaultValue: 0, min: 0),
+      isUltimate: _optBool(m, 'isUltimate', defaultValue: false),
     );
   }
 
@@ -1862,6 +2357,8 @@ class GameConfig {
     final Map<String, Object?> fp = _reqMap(m, 'footprintTiles');
     final Map<String, Object?> upg = _reqMap(m, 'microUpgrade');
     final Object? guildRaw = m['guildClass'];
+    final Object? t2Raw = m['tier2ClassId'];
+    final Object? t3Raw = m['tier3ClassId'];
     return BuildingBlueprintConfig(
       id: _reqString(m, 'id'),
       name: _reqString(m, 'name'),
@@ -1876,6 +2373,12 @@ class GameConfig {
           _optInt(m, 'basePassiveGoldPerMin', defaultValue: 0, min: 0),
       isRepeatable: _optBool(m, 'isRepeatable', defaultValue: false),
       maxCount: _optInt(m, 'maxCount', defaultValue: 1, min: 1),
+      grandmasterWingCost:
+          _optInt(m, 'grandmasterWingCost', defaultValue: 0, min: 0),
+      tier2ClassId:
+          t2Raw is String ? ClassEvolutionCatalog.parseClassId(t2Raw) : null,
+      tier3ClassId:
+          t3Raw is String ? ClassEvolutionCatalog.parseClassId(t3Raw) : null,
       upgradeId: _reqString(upg, 'id'),
       upgradeName: _reqString(upg, 'name'),
       upgradeDescription: _reqString(upg, 'description'),
@@ -1884,6 +2387,72 @@ class GameConfig {
           _reqDouble(upg, 'costMultiplier', min: 1.0, max: 5.0),
       upgradeBonusPerLevel:
           _reqDouble(upg, 'bonusPerLevel', min: 0.0, max: 1.0),
+    );
+  }
+
+  static DungeonConfig _parseDungeon(
+    Object? raw,
+    Map<String, MonsterArchetypeConfig> monsters,
+  ) {
+    final Map<String, Object?> m = _asMap(raw, 'dungeons[]');
+    final String bossId = _reqString(m, 'bossId');
+    if (!monsters.containsKey(bossId)) {
+      throw FormatException('Unknown bossId "$bossId" in dungeons[].');
+    }
+    final List<DungeonRoomConfig> rooms = _reqList(m, 'rooms').map((Object? r) {
+      final Map<String, Object?> rm = _asMap(r, 'dungeons[].rooms[]');
+      final List<DungeonEnemySpawnConfig> spawns =
+          _reqList(rm, 'spawns').map((Object? s) {
+        final Map<String, Object?> sm = _asMap(s, 'spawns[]');
+        final String archId = _reqString(sm, 'archetypeId');
+        if (!monsters.containsKey(archId)) {
+          throw FormatException('Unknown archetypeId "$archId" in dungeon room.');
+        }
+        return DungeonEnemySpawnConfig(
+          archetypeId: archId,
+          count: _reqInt(sm, 'count', min: 1, max: 10),
+          isBoss: _optBool(sm, 'isBoss', defaultValue: false),
+        );
+      }).toList(growable: false);
+      return DungeonRoomConfig(
+        roomIndex: _reqInt(rm, 'roomIndex', min: 1, max: 10),
+        name: _reqString(rm, 'name'),
+        spawns: spawns,
+      );
+    }).toList(growable: false);
+
+    return DungeonConfig(
+      id: _reqString(m, 'id'),
+      name: _reqString(m, 'name'),
+      bossId: bossId,
+      bossName: _reqString(m, 'bossName'),
+      bossMechanicSummary: _reqString(m, 'bossMechanicSummary'),
+      recommendedLevel: _reqInt(m, 'recommendedLevel', min: 1, max: 99),
+      requiredCharterStar: _reqInt(m, 'requiredCharterStar', min: 1, max: 5),
+      bossShardReward: _reqInt(m, 'bossShardReward', min: 1, max: 100),
+      partyGoldReward: _reqInt(m, 'partyGoldReward', min: 0),
+      position: _reqVector2(m, 'position'),
+      rooms: rooms,
+      maxPartySize: _optInt(m, 'maxPartySize', defaultValue: 4, min: 1),
+      musterDurationSec: _optDouble(
+        m,
+        'musterDurationSec',
+        defaultValue: 18.0,
+        min: 3.0,
+        max: 120.0,
+      ),
+      cooldownDurationSec: _optDouble(
+        m,
+        'cooldownDurationSec',
+        defaultValue: 12.0,
+        min: 1.0,
+        max: 120.0,
+      ),
+      accentColorHex: _optInt(
+        m,
+        'accentColorHex',
+        defaultValue: 0xFFFFB74D,
+      ),
     );
   }
 
@@ -1900,6 +2469,7 @@ class GameConfig {
   static CombatAiRole _parseAiRole(String raw) {
     return switch (raw) {
       'frontlineVanguard' => CombatAiRole.frontlineVanguard,
+      'meleeBruiser' => CombatAiRole.meleeBruiser,
       'backlineStriker' => CombatAiRole.backlineStriker,
       'backlineSupport' => CombatAiRole.backlineSupport,
       _ => throw FormatException('Unknown CombatAiRole "$raw".'),
@@ -1911,6 +2481,7 @@ class GameConfig {
       'service' => BuildingKind.service,
       'guild' => BuildingKind.guild,
       'residentialLot' => BuildingKind.residentialLot,
+      'specializationHall' => BuildingKind.specializationHall,
       _ => throw FormatException('Unknown BuildingKind "$raw".'),
     };
   }

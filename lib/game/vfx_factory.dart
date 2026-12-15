@@ -886,6 +886,71 @@ class CritBurstComponent extends PositionComponent {
   }
 }
 
+/// Confetti & golden sparkle fanfare burst for Class Promotions & Dungeon Clears.
+class PromotionConfettiComponent extends PositionComponent {
+  /// Creates a confetti burst centered at [position].
+  PromotionConfettiComponent({required Vector2 position})
+      : super(position: position, priority: 84) {
+    final math.Random rng = math.Random(42);
+    for (int i = 0; i < 20; i++) {
+      final double a = (i / 20.0) * math.pi * 2.0 + rng.nextDouble() * 0.2;
+      final double speed = 55.0 + rng.nextDouble() * 65.0;
+      _vx[i] = math.cos(a) * speed;
+      _vy[i] = math.sin(a) * speed * 0.65 - 65.0;
+      _px[i] = 0.0;
+      _py[i] = 0.0;
+      _colors[i] = _palette[i % _palette.length];
+    }
+  }
+
+  static const List<Color> _palette = <Color>[
+    Color(0xFFFFD54F),
+    Color(0xFFFF7043),
+    Color(0xFF4FC3F7),
+    Color(0xFF81C784),
+    Color(0xFFCE93D8),
+  ];
+
+  final List<double> _px = List<double>.filled(20, 0.0);
+  final List<double> _py = List<double>.filled(20, 0.0);
+  final List<double> _vx = List<double>.filled(20, 0.0);
+  final List<double> _vy = List<double>.filled(20, 0.0);
+  final List<Color> _colors = List<Color>.filled(20, const Color(0xFFFFD54F));
+  final Paint _paint = Paint();
+  double _elapsed = 0.0;
+  static const double _duration = 1.25;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _elapsed += dt;
+    for (int i = 0; i < 20; i++) {
+      _vy[i] += 150.0 * dt;
+      _px[i] += _vx[i] * dt;
+      _py[i] += _vy[i] * dt;
+    }
+    if (_elapsed >= _duration) {
+      removeFromParent();
+    }
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final double alpha = (1.0 - _elapsed / _duration).clamp(0.0, 1.0);
+    for (int i = 0; i < 20; i++) {
+      _paint.color = _colors[i].withValues(alpha: alpha);
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(_px[i], _py[i]),
+          width: 4.5,
+          height: 3.0,
+        ),
+        _paint,
+      );
+    }
+  }
+}
+
 /// Spawns and caps concurrent VFX components on [world] to keep 60 FPS smooth.
 class VfxFactory {
   /// Creates a VFX factory attached to [world].
@@ -1093,6 +1158,83 @@ class VfxFactory {
           FloatingBarkComponent(
             position: pos + Vector2(0, -46),
             text: 'Need Rescue Cart!',
+          ),
+        );
+      case dom.SimulationEventType.heroPromoted:
+      case dom.SimulationEventType.grandmasterWingBuilt:
+        world.add(LevelUpPillarComponent(position: pos));
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        if (event.text.isNotEmpty) {
+          world.add(
+            FloatingNumberComponent(
+              position: pos + Vector2(0, -46),
+              text: event.text,
+              color: const Color(0xFFFFEA70),
+              fontSize: 14.5,
+              duration: 1.6,
+            ),
+          );
+        }
+      case dom.SimulationEventType.dungeonHornSounded:
+        world.add(AegisCastVfxComponent(position: pos));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.5,
+            duration: 1.4,
+          ),
+        );
+      case dom.SimulationEventType.dungeonRoomCleared:
+      case dom.SimulationEventType.dungeonClericRevive:
+        world.add(HealSparkleComponent(position: pos));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -36),
+            text: event.text,
+            color: const Color(0xFF69F0AE),
+            fontSize: 13.0,
+            duration: 1.2,
+          ),
+        );
+      case dom.SimulationEventType.dungeonCleared:
+        world.add(CoinPopComponent(position: pos));
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -46),
+            text: event.text,
+            color: const Color(0xFFFFEA70),
+            fontSize: 15.0,
+            duration: 1.8,
+          ),
+        );
+      case dom.SimulationEventType.dungeonFailed:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: const Color(0xFFEF5350),
+            fontSize: 13.0,
+            duration: 1.5,
+          ),
+        );
+      case dom.SimulationEventType.dungeonBossSkill:
+        world.add(
+          FireballSpellComponent(
+            origin: pos,
+            epicenter: pos,
+            maxRadius: 56.0,
+          ),
+        );
+      case dom.SimulationEventType.t2SkillCast:
+      case dom.SimulationEventType.t3UltimateCast:
+        world.add(
+          FireballSpellComponent(
+            origin: pos,
+            epicenter: target,
+            maxRadius: event.radius > 0 ? event.radius : 64.0,
           ),
         );
     }
