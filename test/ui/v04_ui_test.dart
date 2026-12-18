@@ -151,4 +151,36 @@ void main() {
     expect(find.text('Skill Tree'), findsOneWidget);
     expect(find.text('Prestige'), findsOneWidget);
   });
+
+  testWidgets(
+    'TopHudBar suppresses default desktop RawScrollbar on macOS',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (WidgetTester tester) async {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      final TownViewModel vm = TownViewModel(engine);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const SizedBox(
+              width: 360,
+              height: 760,
+              child: Column(
+                children: <Widget>[
+                  TopHudBar(),
+                  Spacer(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(RawScrollbar), findsNothing);
+      expect(find.text('Charter'), findsOneWidget);
+    },
+  );
 }

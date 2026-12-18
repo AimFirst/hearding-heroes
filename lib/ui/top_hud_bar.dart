@@ -13,261 +13,264 @@ class TopHudBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<TownViewModel>(
-      builder: (BuildContext context, TownViewModel vm, Widget? child) {
-        final OfflineCatchUpReport? report = vm.pendingOfflineReport;
-        return SafeArea(
-          bottom: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Container(
-                margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xEE211B16),
-                  borderRadius: BorderRadius.circular(14),
-                  border:
-                      Border.all(color: const Color(0xFF7D6242), width: 1.5),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) {
-                    final Widget currencyStrip = SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: Consumer<TownViewModel>(
+        builder: (BuildContext context, TownViewModel vm, Widget? child) {
+          final OfflineCatchUpReport? report = vm.pendingOfflineReport;
+          return SafeArea(
+            bottom: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xEE211B16),
+                    borderRadius: BorderRadius.circular(14),
+                    border:
+                        Border.all(color: const Color(0xFF7D6242), width: 1.5),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints constraints) {
+                      final Widget currencyStrip = SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            _CharterBadge(
+                              starRank: vm.charterStarRank,
+                              canPromote: vm.canPromoteCharter,
+                              onTap: vm.openCharterSheet,
+                            ),
+                            const SizedBox(width: 5),
+                            _GoldPill(gold: vm.treasuryGold),
+                            const SizedBox(width: 4),
+                            _ShardPill(shards: vm.bossShards),
+                            const SizedBox(width: 4),
+                            _CrownSealPill(
+                              seals: vm.crownSeals,
+                              onTap: vm.openSkillTree,
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (constraints.maxWidth < 360.0) {
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            currencyStrip,
+                            const SizedBox(height: 5),
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: _HeroesPill(
+                                    activeCount: vm.activeHeroCount,
+                                    restingCount: vm.restingHeroCount,
+                                    popCap: vm.populationCap,
+                                    textAlign: TextAlign.left,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                _SpeedControls(
+                                  timeScale: vm.timeScale,
+                                  onSelect: vm.setTimeScale,
+                                ),
+                                const SizedBox(width: 4),
+                                _HomeRecenterButton(
+                                  onTap: vm.requestCameraRecenter,
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Row(
                         children: <Widget>[
-                          _CharterBadge(
-                            starRank: vm.charterStarRank,
-                            canPromote: vm.canPromoteCharter,
-                            onTap: vm.openCharterSheet,
+                          Flexible(
+                            fit: FlexFit.loose,
+                            child: currencyStrip,
                           ),
                           const SizedBox(width: 5),
-                          _GoldPill(gold: vm.treasuryGold),
-                          const SizedBox(width: 4),
-                          _ShardPill(shards: vm.bossShards),
-                          const SizedBox(width: 4),
-                          _CrownSealPill(
-                            seals: vm.crownSeals,
-                            onTap: vm.openSkillTree,
+                          Expanded(
+                            child: _HeroesPill(
+                              activeCount: vm.activeHeroCount,
+                              restingCount: vm.restingHeroCount,
+                              popCap: vm.populationCap,
+                            ),
                           ),
-                        ],
-                      ),
-                    );
-
-                    if (constraints.maxWidth < 360.0) {
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          currencyStrip,
-                          const SizedBox(height: 5),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: _HeroesPill(
-                                  activeCount: vm.activeHeroCount,
-                                  restingCount: vm.restingHeroCount,
-                                  popCap: vm.populationCap,
-                                  textAlign: TextAlign.left,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              _SpeedControls(
-                                timeScale: vm.timeScale,
-                                onSelect: vm.setTimeScale,
-                              ),
-                              const SizedBox(width: 4),
-                              _HomeRecenterButton(
-                                onTap: vm.requestCameraRecenter,
-                              ),
-                            ],
+                          const SizedBox(width: 4),
+                          _SpeedControls(
+                            timeScale: vm.timeScale,
+                            onSelect: vm.setTimeScale,
+                          ),
+                          const SizedBox(width: 4),
+                          _HomeRecenterButton(
+                            onTap: vm.requestCameraRecenter,
                           ),
                         ],
                       );
-                    }
-
-                    return Row(
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: <Widget>[
-                        Flexible(
-                          fit: FlexFit.loose,
-                          child: currencyStrip,
+                        _ToolbarChip(
+                          label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
+                          active: vm.selectionType == SelectionType.charter,
+                          enabled: true,
+                          highlightReady: vm.canPromoteCharter,
+                          onTap: vm.openCharterSheet,
+                        ),
+                        const SizedBox(width: 6),
+                        _ToolbarChip(
+                          label: vm.hasActiveDungeon ? 'Dungeons!' : 'Dungeons',
+                          active: vm.selectionType == SelectionType.dungeonList ||
+                              vm.selectionType == SelectionType.dungeon,
+                          enabled: true,
+                          highlightReady: vm.hasActiveDungeon,
+                          onTap: vm.openDungeonList,
+                        ),
+                        const SizedBox(width: 6),
+                        _ToolbarChip(
+                          label: 'Build',
+                          active: vm.selectionType == SelectionType.buildCatalog ||
+                              vm.pendingBuildBlueprintId != null,
+                          enabled: true,
+                          onTap: vm.openBuildCatalog,
+                        ),
+                        const SizedBox(width: 6),
+                        _ToolbarChip(
+                          label: vm.canRearrangeLayout
+                              ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
+                              : 'Rearrange (2★)',
+                          active: vm.isRearrangeMode,
+                          enabled: vm.canRearrangeLayout,
+                          onTap: vm.toggleRearrangeMode,
+                        ),
+                        const SizedBox(width: 6),
+                        _ToolbarChip(
+                          label: vm.isBgmMuted ? '♪ Off' : '♪ On',
+                          active: !vm.isBgmMuted,
+                          enabled: true,
+                          onTap: vm.toggleBgmMute,
                         ),
                         const SizedBox(width: 5),
-                        Expanded(
-                          child: _HeroesPill(
-                            activeCount: vm.activeHeroCount,
-                            restingCount: vm.restingHeroCount,
-                            popCap: vm.populationCap,
+                        _ToolbarChip(
+                          label: vm.isSfxMuted ? 'SFX Off' : 'SFX On',
+                          active: !vm.isSfxMuted,
+                          enabled: true,
+                          onTap: vm.toggleSfxMute,
+                        ),
+                        const SizedBox(width: 6),
+                        if (vm.totalPassiveGoldPerMin > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xDD1F2A1E),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFF81C784)),
+                            ),
+                            child: Text(
+                              '+${vm.totalPassiveGoldPerMin}g/m',
+                              style: const TextStyle(
+                                color: Color(0xFFA5D6A7),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        _SpeedControls(
-                          timeScale: vm.timeScale,
-                          onSelect: vm.setTimeScale,
-                        ),
-                        const SizedBox(width: 4),
-                        _HomeRecenterButton(
-                          onTap: vm.requestCameraRecenter,
-                        ),
+                        if (vm.wellRestedRemainingSec > 0) ...<Widget>[
+                          const SizedBox(width: 6),
+                          _WellRestedBadge(
+                            seconds: vm.wellRestedRemainingSec,
+                          ),
+                        ],
                       ],
-                    );
-                  },
+                    ),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      _ToolbarChip(
-                        label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
-                        active: vm.selectionType == SelectionType.charter,
-                        enabled: true,
-                        highlightReady: vm.canPromoteCharter,
-                        onTap: vm.openCharterSheet,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: vm.hasActiveDungeon ? 'Dungeons!' : 'Dungeons',
-                        active: vm.selectionType == SelectionType.dungeonList ||
-                            vm.selectionType == SelectionType.dungeon,
-                        enabled: true,
-                        highlightReady: vm.hasActiveDungeon,
-                        onTap: vm.openDungeonList,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: 'Build',
-                        active: vm.selectionType == SelectionType.buildCatalog ||
-                            vm.pendingBuildBlueprintId != null,
-                        enabled: true,
-                        onTap: vm.openBuildCatalog,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: vm.canRearrangeLayout
-                            ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
-                            : 'Rearrange (2★)',
-                        active: vm.isRearrangeMode,
-                        enabled: vm.canRearrangeLayout,
-                        onTap: vm.toggleRearrangeMode,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: vm.isBgmMuted ? '♪ Off' : '♪ On',
-                        active: !vm.isBgmMuted,
-                        enabled: true,
-                        onTap: vm.toggleBgmMute,
-                      ),
-                      const SizedBox(width: 5),
-                      _ToolbarChip(
-                        label: vm.isSfxMuted ? 'SFX Off' : 'SFX On',
-                        active: !vm.isSfxMuted,
-                        enabled: true,
-                        onTap: vm.toggleSfxMute,
-                      ),
-                      const SizedBox(width: 6),
-                      if (vm.totalPassiveGoldPerMin > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: <Widget>[
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xDD1F2A1E),
+                            color: const Color(0xDD25202A),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF81C784)),
+                            border: Border.all(
+                              color: Color(vm.currentBiome.ambientAccentHex)
+                                  .withValues(alpha: 0.75),
+                            ),
                           ),
                           child: Text(
-                            '+${vm.totalPassiveGoldPerMin}g/m',
+                            'FR ${vm.frontierRank} • ${vm.currentBiome.displayName}',
                             style: const TextStyle(
-                              color: Color(0xFFA5D6A7),
-                              fontSize: 10.5,
+                              color: Color(0xFFFFF8E1),
+                              fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                      if (vm.wellRestedRemainingSec > 0) ...<Widget>[
                         const SizedBox(width: 6),
-                        _WellRestedBadge(
-                          seconds: vm.wellRestedRemainingSec,
+                        _ToolbarChip(
+                          label: 'Skill Tree',
+                          active: vm.isSkillTreeOpen,
+                          enabled: true,
+                          highlightReady: vm.hasAffordableSkillNode,
+                          onTap: vm.openSkillTree,
+                        ),
+                        const SizedBox(width: 6),
+                        _ToolbarChip(
+                          label: vm.canFoundNewCharter ? 'Prestige ★' : 'Prestige',
+                          active: vm.selectionType == SelectionType.prestige,
+                          enabled: true,
+                          highlightReady: vm.canFoundNewCharter,
+                          onTap: vm.openPrestigeSheet,
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xDD25202A),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: Color(vm.currentBiome.ambientAccentHex)
-                                .withValues(alpha: 0.75),
-                          ),
-                        ),
-                        child: Text(
-                          'FR ${vm.frontierRank} • ${vm.currentBiome.displayName}',
-                          style: const TextStyle(
-                            color: Color(0xFFFFF8E1),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: 'Skill Tree',
-                        active: vm.isSkillTreeOpen,
-                        enabled: true,
-                        highlightReady: vm.hasAffordableSkillNode,
-                        onTap: vm.openSkillTree,
-                      ),
-                      const SizedBox(width: 6),
-                      _ToolbarChip(
-                        label: vm.canFoundNewCharter ? 'Prestige ★' : 'Prestige',
-                        active: vm.selectionType == SelectionType.prestige,
-                        enabled: true,
-                        highlightReady: vm.canFoundNewCharter,
-                        onTap: vm.openPrestigeSheet,
-                      ),
-                    ],
+                if (report != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                    child: _OfflineReportBanner(
+                      report: report,
+                      onDismiss: vm.dismissOfflineReport,
+                    ),
                   ),
-                ),
-              ),
-              if (report != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                  child: _OfflineReportBanner(
-                    report: report,
-                    onDismiss: vm.dismissOfflineReport,
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

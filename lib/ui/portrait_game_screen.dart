@@ -91,49 +91,52 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
       ],
     );
 
-    return ColoredBox(
-      color: const Color(0xFF11141B),
-      child: DefaultTextStyle(
-        style: const TextStyle(
-          color: Color(0xFFF5EFE6),
-          decoration: TextDecoration.none,
-          fontSize: 12,
-        ),
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double aspect = constraints.maxWidth /
-                (constraints.maxHeight > 0 ? constraints.maxHeight : 1.0);
-            // Mobile portrait fills screen; wider screens center a 9:16 frame.
-            if (aspect <= 0.62) {
-              return gameStack;
-            }
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: AspectRatio(
-                  aspectRatio: 9.0 / 16.0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: const Color(0xFF393E4A),
-                        width: 2.5,
-                      ),
-                      boxShadow: const <BoxShadow>[
-                        BoxShadow(
-                          color: Color(0xAA000000),
-                          blurRadius: 24,
-                          spreadRadius: 4,
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: ColoredBox(
+        color: const Color(0xFF11141B),
+        child: DefaultTextStyle(
+          style: const TextStyle(
+            color: Color(0xFFF5EFE6),
+            decoration: TextDecoration.none,
+            fontSize: 12,
+          ),
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double aspect = constraints.maxWidth /
+                  (constraints.maxHeight > 0 ? constraints.maxHeight : 1.0);
+              // Mobile portrait fills screen; wider screens center a 9:16 frame.
+              if (aspect <= 0.62) {
+                return gameStack;
+              }
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: AspectRatio(
+                    aspectRatio: 9.0 / 16.0,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: const Color(0xFF393E4A),
+                          width: 2.5,
                         ),
-                      ],
+                        boxShadow: const <BoxShadow>[
+                          BoxShadow(
+                            color: Color(0xAA000000),
+                            blurRadius: 24,
+                            spreadRadius: 4,
+                          ),
+                        ],
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: gameStack,
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: gameStack,
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
