@@ -30,6 +30,7 @@ flutter:
     - assets/data/v04_config.json
     - assets/audio/
     - assets/sprites/heroes/
+    - assets/sprites/items/
     - assets/sprites/monsters/
     - assets/sprites/buildings/
     - assets/sprites/environment/

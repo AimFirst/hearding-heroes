@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../game/herding_heroes_game.dart';
 import '../state/town_view_model.dart';
+import 'bottom_action_dock.dart';
 import 'contextual_drawer.dart';
 import 'skill_tree_overlay.dart';
 import 'top_hud_bar.dart';
+import 'ui_theme.dart';
 
 /// Root portrait (`9:16`) viewport framing the Flame diorama, Top HUD Bar,
 /// camera recenter control, offline lifecycle observer, and bottom Contextual Drawer.
@@ -70,6 +72,12 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
           right: 0,
           child: TopHudBar(),
         ),
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: BottomActionDock(),
+        ),
         Positioned(
           left: 0,
           right: 0,
@@ -92,7 +100,7 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
     );
 
     return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      behavior: const AppScrollBehavior(),
       child: ColoredBox(
         color: const Color(0xFF11141B),
         child: DefaultTextStyle(

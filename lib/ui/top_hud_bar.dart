@@ -3,261 +3,166 @@ import 'package:provider/provider.dart';
 
 import '../domain/domain.dart';
 import '../state/town_view_model.dart';
+import 'ui_theme.dart';
+import 'ui_widgets.dart';
 
-/// Fixed top HUD bar displaying Town Charter rank, Treasury gold, Boss Shards,
-/// active/resting hero counts, speed controls (`II`, `1x`, `2x`), and quick
-/// Build / Rearrange / Offline catch-up controls.
+/// Fixed top status bar showing read-only resources (Gold + passive rate, Boss
+/// Shards, Crown Seals), an interactive Heroes Roster button, speed controls
+/// (`II`, `1x`, `2x`), a Settings popover (`Music`, `SFX`, `Rearrange`,
+/// `Recenter`), and a flush dark top scrim preventing world UI bleed-through.
 class TopHudBar extends StatelessWidget {
   /// Creates the top HUD bar.
   const TopHudBar({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: Consumer<TownViewModel>(
-        builder: (BuildContext context, TownViewModel vm, Widget? child) {
-          final OfflineCatchUpReport? report = vm.pendingOfflineReport;
-          return SafeArea(
+    return Consumer<TownViewModel>(
+      builder: (BuildContext context, TownViewModel vm, Widget? child) {
+        final OfflineCatchUpReport? report = vm.pendingOfflineReport;
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                Color(0xE8130E0A),
+                Color(0xB8130E0A),
+                Color(0x00130E0A),
+              ],
+              stops: <double>[0.0, 0.7, 1.0],
+            ),
+          ),
+          child: SafeArea(
             bottom: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Container(
-                  margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xEE211B16),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        Color(0xF52A211A),
+                        Color(0xF51D1712),
+                      ],
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     border:
-                        Border.all(color: const Color(0xFF7D6242), width: 1.5),
+                        Border.all(color: AppColors.brassBorder, width: 1.5),
                     boxShadow: const <BoxShadow>[
                       BoxShadow(
-                        color: Color(0x66000000),
+                        color: Color(0x77000000),
                         blurRadius: 8,
                         offset: Offset(0, 3),
                       ),
                     ],
                   ),
                   child: LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints constraints) {
-                      final Widget currencyStrip = SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            _CharterBadge(
-                              starRank: vm.charterStarRank,
-                              canPromote: vm.canPromoteCharter,
-                              onTap: vm.openCharterSheet,
-                            ),
-                            const SizedBox(width: 5),
-                            _GoldPill(gold: vm.treasuryGold),
-                            const SizedBox(width: 4),
-                            _ShardPill(shards: vm.bossShards),
-                            const SizedBox(width: 4),
-                            _CrownSealPill(
-                              seals: vm.crownSeals,
-                              onTap: vm.openSkillTree,
-                            ),
-                          ],
-                        ),
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                      final Widget resources = _ResourceCluster(
+                        gold: vm.treasuryGold,
+                        passivePerMin: vm.totalPassiveGoldPerMin,
+                        bossShards: vm.bossShards,
+                        crownSeals: vm.crownSeals,
                       );
-
-                      if (constraints.maxWidth < 360.0) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            currencyStrip,
-                            const SizedBox(height: 5),
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: _HeroesPill(
-                                    activeCount: vm.activeHeroCount,
-                                    restingCount: vm.restingHeroCount,
-                                    popCap: vm.populationCap,
-                                    textAlign: TextAlign.left,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                _SpeedControls(
-                                  timeScale: vm.timeScale,
-                                  onSelect: vm.setTimeScale,
-                                ),
-                                const SizedBox(width: 4),
-                                _HomeRecenterButton(
-                                  onTap: vm.requestCameraRecenter,
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      }
-
-                      return Row(
+                      final Widget heroesBtn = _HeroesRosterButton(
+                        activeCount: vm.activeHeroCount,
+                        restingCount: vm.restingHeroCount,
+                        popCap: vm.populationCap,
+                        active: vm.selectionType == SelectionType.heroRoster,
+                        onTap: vm.openHeroRoster,
+                      );
+                      final Widget rightControls = Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Flexible(
-                            fit: FlexFit.loose,
-                            child: currencyStrip,
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: _HeroesPill(
-                              activeCount: vm.activeHeroCount,
-                              restingCount: vm.restingHeroCount,
-                              popCap: vm.populationCap,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
                           _SpeedControls(
                             timeScale: vm.timeScale,
                             onSelect: vm.setTimeScale,
                           ),
                           const SizedBox(width: 4),
-                          _HomeRecenterButton(
-                            onTap: vm.requestCameraRecenter,
+                          _SettingsGearButton(
+                            isOpen: vm.isSettingsOpen,
+                            isRearrangeActive: vm.isRearrangeMode,
+                            onTap: vm.toggleSettings,
+                          ),
+                        ],
+                      );
+
+                      // Always use a spacious 2-line inner layout inside the top
+                      // oak frame so currencies NEVER clip at any phone width.
+                      final bool veryNarrow = constraints.maxWidth < 310;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(child: resources),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              Flexible(
+                                child: heroesBtn,
+                              ),
+                              SizedBox(width: veryNarrow ? 4 : 6),
+                              rightControls,
+                            ],
                           ),
                         ],
                       );
                     },
                   ),
                 ),
+                // Non-interactive status ribbon (clearly read-only tags).
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        _ToolbarChip(
-                          label: vm.canPromoteCharter ? 'Charter ★' : 'Charter',
-                          active: vm.selectionType == SelectionType.charter,
-                          enabled: true,
-                          highlightReady: vm.canPromoteCharter,
-                          onTap: vm.openCharterSheet,
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: vm.hasActiveDungeon ? 'Dungeons!' : 'Dungeons',
-                          active: vm.selectionType == SelectionType.dungeonList ||
-                              vm.selectionType == SelectionType.dungeon,
-                          enabled: true,
-                          highlightReady: vm.hasActiveDungeon,
-                          onTap: vm.openDungeonList,
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: 'Build',
-                          active: vm.selectionType == SelectionType.buildCatalog ||
-                              vm.pendingBuildBlueprintId != null,
-                          enabled: true,
-                          onTap: vm.openBuildCatalog,
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: vm.canRearrangeLayout
-                              ? (vm.isRearrangeMode ? 'Done Moving' : 'Rearrange')
-                              : 'Rearrange (2★)',
-                          active: vm.isRearrangeMode,
-                          enabled: vm.canRearrangeLayout,
-                          onTap: vm.toggleRearrangeMode,
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: vm.isBgmMuted ? '♪ Off' : '♪ On',
-                          active: !vm.isBgmMuted,
-                          enabled: true,
-                          onTap: vm.toggleBgmMute,
-                        ),
-                        const SizedBox(width: 5),
-                        _ToolbarChip(
-                          label: vm.isSfxMuted ? 'SFX Off' : 'SFX On',
-                          active: !vm.isSfxMuted,
-                          enabled: true,
-                          onTap: vm.toggleSfxMute,
-                        ),
-                        const SizedBox(width: 6),
-                        if (vm.totalPassiveGoldPerMin > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xDD1F2A1E),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFF81C784)),
-                            ),
-                            child: Text(
-                              '+${vm.totalPassiveGoldPerMin}g/m',
-                              style: const TextStyle(
-                                color: Color(0xFFA5D6A7),
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        if (vm.wellRestedRemainingSec > 0) ...<Widget>[
-                          const SizedBox(width: 6),
-                          _WellRestedBadge(
-                            seconds: vm.wellRestedRemainingSec,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xDD25202A),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: Color(vm.currentBiome.ambientAccentHex)
-                                  .withValues(alpha: 0.75),
-                            ),
-                          ),
-                          child: Text(
+                  padding: const EdgeInsets.fromLTRB(10, 5, 10, 0),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      _StatusTag(
+                        text:
                             'FR ${vm.frontierRank} • ${vm.currentBiome.displayName}',
-                            style: const TextStyle(
-                              color: Color(0xFFFFF8E1),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: 'Skill Tree',
-                          active: vm.isSkillTreeOpen,
-                          enabled: true,
-                          highlightReady: vm.hasAffordableSkillNode,
-                          onTap: vm.openSkillTree,
-                        ),
-                        const SizedBox(width: 6),
-                        _ToolbarChip(
-                          label: vm.canFoundNewCharter ? 'Prestige ★' : 'Prestige',
-                          active: vm.selectionType == SelectionType.prestige,
-                          enabled: true,
-                          highlightReady: vm.canFoundNewCharter,
-                          onTap: vm.openPrestigeSheet,
-                        ),
-                      ],
-                    ),
+                        borderColor: Color(vm.currentBiome.ambientAccentHex)
+                            .withValues(alpha: 0.55),
+                        textColor: AppColors.textPrimary,
+                      ),
+                      if (vm.wellRestedRemainingSec > 0)
+                        _WellRestedBadge(seconds: vm.wellRestedRemainingSec),
+                    ],
                   ),
                 ),
+                if (vm.isSettingsOpen)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                    child: _SettingsPopover(
+                      isBgmMuted: vm.isBgmMuted,
+                      isSfxMuted: vm.isSfxMuted,
+                      canRearrange: vm.canRearrangeLayout,
+                      isRearrangeMode: vm.isRearrangeMode,
+                      onToggleBgm: vm.toggleBgmMute,
+                      onToggleSfx: vm.toggleSfxMute,
+                      onToggleRearrange: () {
+                        vm.toggleRearrangeMode();
+                        vm.closeSettings();
+                      },
+                      onRecenter: () {
+                        vm.requestCameraRecenter();
+                        vm.closeSettings();
+                      },
+                      onClose: vm.closeSettings,
+                    ),
+                  ),
                 if (report != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
@@ -268,172 +173,589 @@ class TopHudBar extends StatelessWidget {
                   ),
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-class _CharterBadge extends StatelessWidget {
-  const _CharterBadge({
-    required this.starRank,
-    required this.canPromote,
-    required this.onTap,
+class _ResourceCluster extends StatelessWidget {
+  const _ResourceCluster({
+    required this.gold,
+    required this.passivePerMin,
+    required this.bossShards,
+    required this.crownSeals,
   });
 
-  final int starRank;
-  final bool canPromote;
-  final VoidCallback onTap;
+  final int gold;
+  final int passivePerMin;
+  final int bossShards;
+  final int crownSeals;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
+    final String goldText = AppFormatters.compactGold(gold);
+    final String rateText = '+${AppFormatters.compactInt(passivePerMin)}/m';
+    final String shardText = '${AppFormatters.compactInt(bossShards)}◆';
+    final String sealText = '${AppFormatters.compactInt(crownSeals)}♛';
+
+    return Row(
+      children: <Widget>[
+        Expanded(
+          flex: 5,
+          child: StatWell(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            borderColor: const Color(0xFF7D6230),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFD54F),
+                    shape: BoxShape.circle,
+                    border:
+                        Border.all(color: const Color(0xFFB26A00), width: 1.2),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    goldText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.goldHighlight,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                if (passivePerMin > 0) ...<Widget>[
+                  const SizedBox(width: 5),
+                  Text(
+                    rateText,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: AppColors.emeraldText,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 9.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 5),
+        StatWell(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-          decoration: BoxDecoration(
-            color: canPromote
-                ? const Color(0xFF4F3B12)
-                : const Color(0xFF33271D),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: canPromote
-                  ? const Color(0xFFFFEA70)
-                  : const Color(0xFF9C7B4C),
-              width: canPromote ? 1.6 : 1.0,
-            ),
-          ),
+          borderColor: const Color(0xFF66518A),
           child: Text(
-            '$starRank★',
+            shardText,
             style: const TextStyle(
-              color: Color(0xFFFFE082),
-              fontWeight: FontWeight.w900,
-              fontSize: 12,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ShardPill extends StatelessWidget {
-  const _ShardPill({required this.shards});
-
-  final int shards;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2B2133),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF9575CD)),
-      ),
-      child: Text(
-        '$shards◆',
-        style: const TextStyle(
-          color: Color(0xFFE1BEE7),
-          fontWeight: FontWeight.w800,
-          fontSize: 11.5,
-        ),
-      ),
-    );
-  }
-}
-
-class _CrownSealPill extends StatelessWidget {
-  const _CrownSealPill({
-    required this.seals,
-    required this.onTap,
-  });
-
-  final int seals;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2E2138),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFCE93D8)),
-          ),
-          child: Text(
-            '$seals♛',
-            style: const TextStyle(
-              color: Color(0xFFF3E5F5),
-              fontWeight: FontWeight.w900,
+              color: Color(0xFFE1BEE7),
+              fontWeight: FontWeight.w800,
               fontSize: 11.5,
             ),
           ),
         ),
-      ),
+        const SizedBox(width: 5),
+        StatWell(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          borderColor: const Color(0xFF8C5F96),
+          child: Text(
+            sealText,
+            style: const TextStyle(
+              color: Color(0xFFF3E5F5),
+              fontWeight: FontWeight.w800,
+              fontSize: 11.5,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _ToolbarChip extends StatelessWidget {
-  const _ToolbarChip({
-    required this.label,
+class _HeroesRosterButton extends StatelessWidget {
+  const _HeroesRosterButton({
+    required this.activeCount,
+    required this.restingCount,
+    required this.popCap,
     required this.active,
-    required this.enabled,
     required this.onTap,
-    this.highlightReady = false,
   });
 
-  final String label;
+  final int activeCount;
+  final int restingCount;
+  final int popCap;
   final bool active;
-  final bool enabled;
-  final bool highlightReady;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      cursor: SystemMouseCursors.click,
       child: GestureDetector(
-        onTap: enabled ? onTap : null,
+        key: const Key('hud_heroes_button'),
+        onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 4),
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
-            color: active
-                ? const Color(0xFFD99335)
-                : (highlightReady
-                    ? const Color(0xEE4A3712)
-                    : (enabled
-                        ? const Color(0xDD282019)
-                        : const Color(0xAA211B16))),
-            borderRadius: BorderRadius.circular(10),
+            color: active ? const Color(0xFF4F3B12) : const Color(0xFF33281E),
+            borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: active || highlightReady
-                  ? const Color(0xFFFFE082)
-                  : (enabled
-                      ? const Color(0xFF7D6242)
-                      : const Color(0xFF473C32)),
+              color: active ? AppColors.goldHighlight : AppColors.brassBorder,
+              width: active ? 1.5 : 1.1,
+            ),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x44000000),
+                blurRadius: 3,
+                offset: Offset(0, 1.5),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: HudEmblem.heroes,
+                    color: AppColors.goldHighlight,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  '$activeCount/$popCap • $restingCount Rest',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeedControls extends StatelessWidget {
+  const _SpeedControls({
+    required this.timeScale,
+    required this.onSelect,
+  });
+
+  final double timeScale;
+  final void Function(double scale) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: AppColors.wellBg,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.wellBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _SpeedButton(
+            label: 'II',
+            selected: timeScale == 0.0,
+            onTap: () => onSelect(0.0),
+          ),
+          const SizedBox(width: 2),
+          _SpeedButton(
+            label: '1x',
+            selected: timeScale == 1.0,
+            onTap: () => onSelect(1.0),
+          ),
+          const SizedBox(width: 2),
+          _SpeedButton(
+            label: '2x',
+            selected: timeScale == 2.0,
+            onTap: () => onSelect(2.0),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpeedButton extends StatelessWidget {
+  const _SpeedButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.amberFill : const Color(0xFF33281E),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color:
+                  selected ? AppColors.goldHighlight : const Color(0xFF544333),
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: active
-                  ? const Color(0xFF1E1710)
-                  : (enabled
-                      ? const Color(0xFFFFF8E1)
-                      : const Color(0xFF8C7B6B)),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+              color: selected ? AppColors.amberText : AppColors.textPrimary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w900,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsGearButton extends StatelessWidget {
+  const _SettingsGearButton({
+    required this.isOpen,
+    required this.isRearrangeActive,
+    required this.onTap,
+  });
+
+  final bool isOpen;
+  final bool isRearrangeActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const Key('hud_settings_button'),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: isOpen ? AppColors.amberFill : const Color(0xFF33281E),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: isOpen || isRearrangeActive
+                      ? AppColors.goldHighlight
+                      : AppColors.brassBorder,
+                  width: isOpen ? 1.4 : 1.1,
+                ),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x55000000),
+                    blurRadius: 3,
+                    offset: Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: HudEmblem.settings,
+                    color: isOpen
+                        ? AppColors.amberText
+                        : AppColors.goldHighlight,
+                  ),
+                ),
+              ),
+            ),
+            if (isRearrangeActive)
+              Positioned(
+                top: -2,
+                right: -2,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: AppColors.emerald,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.panelBg, width: 1.2),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsPopover extends StatelessWidget {
+  const _SettingsPopover({
+    required this.isBgmMuted,
+    required this.isSfxMuted,
+    required this.canRearrange,
+    required this.isRearrangeMode,
+    required this.onToggleBgm,
+    required this.onToggleSfx,
+    required this.onToggleRearrange,
+    required this.onRecenter,
+    required this.onClose,
+  });
+
+  final bool isBgmMuted;
+  final bool isSfxMuted;
+  final bool canRearrange;
+  final bool isRearrangeMode;
+  final VoidCallback onToggleBgm;
+  final VoidCallback onToggleSfx;
+  final VoidCallback onToggleRearrange;
+  final VoidCallback onRecenter;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.panelBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.brassBorder, width: 1.5),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0xAA000000),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text(
+                  'Town Controls & Audio',
+                  style: TextStyle(
+                    color: AppColors.goldHighlight,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: onClose,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF352A21),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      '×',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _PopoverTile(
+                  emblem: HudEmblem.music,
+                  label: isBgmMuted ? 'Music: Off' : 'Music: On',
+                  active: !isBgmMuted,
+                  enabled: true,
+                  onTap: onToggleBgm,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _PopoverTile(
+                  emblem: HudEmblem.sfx,
+                  label: isSfxMuted ? 'SFX: Off' : 'SFX: On',
+                  active: !isSfxMuted,
+                  enabled: true,
+                  onTap: onToggleSfx,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _PopoverTile(
+                  emblem: HudEmblem.rearrange,
+                  label: canRearrange
+                      ? (isRearrangeMode ? 'Done Moving' : 'Rearrange')
+                      : 'Rearrange (2★)',
+                  active: isRearrangeMode,
+                  enabled: canRearrange,
+                  onTap: onToggleRearrange,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _PopoverTile(
+                  emblem: HudEmblem.home,
+                  label: 'Recenter',
+                  active: false,
+                  enabled: true,
+                  onTap: onRecenter,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PopoverTile extends StatelessWidget {
+  const _PopoverTile({
+    required this.emblem,
+    required this.label,
+    required this.active,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final HudEmblem emblem;
+  final String label;
+  final bool active;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fg = active
+        ? AppColors.amberText
+        : (enabled ? AppColors.textPrimary : AppColors.textMuted);
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 42),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.amberFill
+                : (enabled ? AppColors.cardBg : AppColors.disabledBg),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? AppColors.goldHighlight
+                  : (enabled
+                      ? AppColors.brassBorder
+                      : AppColors.disabledBorder),
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 17,
+                height: 17,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: emblem,
+                    color: active
+                        ? AppColors.amberText
+                        : (enabled
+                            ? AppColors.goldHighlight
+                            : AppColors.textMuted),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusTag extends StatelessWidget {
+  const _StatusTag({
+    required this.text,
+    required this.borderColor,
+    required this.textColor,
+  });
+
+  final String text;
+  final Color borderColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xCC18120F),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: borderColor, width: 0.9),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -451,17 +773,17 @@ class _WellRestedBadge extends StatelessWidget {
     final int secs = (seconds % 60.0).floor();
     final String secStr = secs.toString().padLeft(2, '0');
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xEE1B3B2B),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF69F0AE)),
+        color: const Color(0xDD173527),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF69F0AE), width: 0.9),
       ),
       child: Text(
         'Well-Rested +25% ($mins:$secStr)',
         style: const TextStyle(
           color: Color(0xFFB9F6CA),
-          fontSize: 10.5,
+          fontSize: 9.5,
           fontWeight: FontWeight.w800,
         ),
       ),
@@ -498,7 +820,7 @@ class _OfflineReportBanner extends StatelessWidget {
                 const Text(
                   'Welcome Back, Mayor!',
                   style: TextStyle(
-                    color: Color(0xFFFFE082),
+                    color: AppColors.goldHighlight,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w900,
                   ),
@@ -507,246 +829,24 @@ class _OfflineReportBanner extends StatelessWidget {
                   '${mins}m away • +${report.housingTributeGold}g housing tribute'
                   '${report.wellRestedActivated ? ' • Well-Rested +25% XP/Gold!' : ''}',
                   style: const TextStyle(
-                    color: Color(0xFFF5EFE6),
+                    color: AppColors.textPrimary,
                     fontSize: 10.5,
                   ),
                 ),
               ],
             ),
           ),
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onDismiss,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3E3125),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  'OK',
-                  style: TextStyle(
-                    color: Color(0xFFFFE082),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
+          const SizedBox(width: 8),
+          GameActionButton(
+            label: 'OK',
+            compact: true,
+            enabled: true,
+            activeColor: AppColors.amberFill,
+            activeTextColor: AppColors.amberText,
+            onTap: onDismiss,
           ),
         ],
       ),
     );
   }
-}
-
-class _GoldPill extends StatelessWidget {
-  const _GoldPill({required this.gold});
-
-  final int gold;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF33271D),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFD4A037)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            width: 11,
-            height: 11,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFD54F),
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFB26A00), width: 1.2),
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            '${gold}g',
-            style: const TextStyle(
-              color: Color(0xFFFFE082),
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeroesPill extends StatelessWidget {
-  const _HeroesPill({
-    required this.activeCount,
-    required this.restingCount,
-    required this.popCap,
-    this.textAlign = TextAlign.center,
-  });
-
-  final int activeCount;
-  final int restingCount;
-  final int popCap;
-  final TextAlign textAlign;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      '$activeCount/$popCap • $restingCount Rest',
-      overflow: TextOverflow.ellipsis,
-      textAlign: textAlign,
-      style: const TextStyle(
-        color: Color(0xFFF5EFE6),
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-}
-
-class _SpeedControls extends StatelessWidget {
-  const _SpeedControls({
-    required this.timeScale,
-    required this.onSelect,
-  });
-
-  final double timeScale;
-  final void Function(double scale) onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        _SpeedButton(
-          label: 'II',
-          selected: timeScale == 0.0,
-          onTap: () => onSelect(0.0),
-        ),
-        const SizedBox(width: 4),
-        _SpeedButton(
-          label: '1x',
-          selected: timeScale == 1.0,
-          onTap: () => onSelect(1.0),
-        ),
-        const SizedBox(width: 4),
-        _SpeedButton(
-          label: '2x',
-          selected: timeScale == 2.0,
-          onTap: () => onSelect(2.0),
-        ),
-      ],
-    );
-  }
-}
-
-class _SpeedButton extends StatelessWidget {
-  const _SpeedButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-          decoration: BoxDecoration(
-            color:
-                selected ? const Color(0xFFE09F3E) : const Color(0xFF3A3027),
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: selected
-                  ? const Color(0xFFFFE082)
-                  : const Color(0xFF6B5947),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected
-                  ? const Color(0xFF1E1710)
-                  : const Color(0xFFEFE6D8),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeRecenterButton extends StatelessWidget {
-  const _HomeRecenterButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 26,
-          height: 24,
-          decoration: BoxDecoration(
-            color: const Color(0xFF3A3027),
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(color: const Color(0xFF6B5947)),
-          ),
-          child: const CustomPaint(
-            painter: _HomeIconPainter(),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeIconPainter extends CustomPainter {
-  const _HomeIconPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Offset c = Offset(size.width / 2, size.height / 2);
-    final Paint fill = Paint()
-      ..color = const Color(0xFFFFE082)
-      ..style = PaintingStyle.fill;
-    final Path roof = Path()
-      ..moveTo(c.dx - 7.0, c.dy)
-      ..lineTo(c.dx, c.dy - 6.5)
-      ..lineTo(c.dx + 7.0, c.dy)
-      ..close();
-    canvas.drawPath(roof, fill);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(c.dx - 4.8, c.dy - 0.5, c.dx + 4.8, c.dy + 6.0),
-        const Radius.circular(1.2),
-      ),
-      fill,
-    );
-    canvas.drawRect(
-      Rect.fromLTRB(c.dx - 1.5, c.dy + 2.0, c.dx + 1.5, c.dy + 6.0),
-      Paint()..color = const Color(0xFF3A3027),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -26,11 +26,21 @@ void main() {
           child: const SizedBox(
             width: 420,
             height: 740,
-            child: Column(
+            child: Stack(
               children: <Widget>[
-                TopHudBar(),
-                Spacer(),
-                ContextualDrawer(),
+                Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: BottomActionDock(),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: ContextualDrawer(),
+                ),
               ],
             ),
           ),
@@ -39,7 +49,7 @@ void main() {
     );
     await tester.pump();
 
-    // Open Dungeons list via TopHudBar chip.
+    // Open Dungeons list via BottomActionDock button.
     await tester.tap(find.text('Dungeons'));
     await tester.pumpAndSettle();
     expect(find.text('Set-Piece Dungeons'), findsOneWidget);
@@ -59,10 +69,12 @@ void main() {
 
     expect(find.textContaining('Room 1/3'), findsOneWidget);
 
-    // Audio toggles flip cleanly in TopHudBar.
-    await tester.tap(find.text('♪ On'));
+    // Open Settings popover and verify Music toggle flips cleanly.
+    await tester.tap(find.byKey(const Key('hud_settings_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Music: On'));
     await tester.pump();
-    expect(find.text('♪ Off'), findsOneWidget);
+    expect(find.text('Music: Off'), findsOneWidget);
     expect(vm.isBgmMuted, isTrue);
   });
 

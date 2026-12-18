@@ -27,12 +27,18 @@ void main() {
             height: 760,
             child: Stack(
               children: <Widget>[
-                const Column(
-                  children: <Widget>[
-                    TopHudBar(),
-                    Spacer(),
-                    ContextualDrawer(),
-                  ],
+                const Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                const Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: BottomActionDock(),
+                ),
+                const Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: ContextualDrawer(),
                 ),
                 Positioned.fill(
                   child: Consumer<TownViewModel>(
@@ -56,14 +62,14 @@ void main() {
     );
     await tester.pump();
 
-    // Verify HUD shows Crown Seals, Frontier/Biome badge, Skill Tree & Prestige ★.
+    // Verify Split HUD shows Crown Seals, Frontier/Biome badge, Skills & Prestige.
     expect(find.text('80♛'), findsOneWidget);
     expect(find.text('FR 1 • Sunlit Meadow'), findsOneWidget);
-    expect(find.text('Skill Tree'), findsOneWidget);
-    expect(find.text('Prestige ★'), findsOneWidget);
+    expect(find.text('Skills'), findsOneWidget);
+    expect(find.text('Prestige'), findsOneWidget);
 
     // Open Radial Skill Tree overlay & verify detail card + CustomPaint render.
-    await tester.tap(find.text('Skill Tree'));
+    await tester.tap(find.text('Skills'));
     await tester.pumpAndSettle();
     expect(find.text('Royal Guild Skill Tree'), findsOneWidget);
     expect(find.text('Kingdom Standard'), findsOneWidget);
@@ -86,7 +92,7 @@ void main() {
     expect(find.text('Royal Guild Skill Tree'), findsNothing);
 
     // Open Prestige sheet, verify Pioneer Caravan & execute Found a New Charter.
-    await tester.tap(find.text('Prestige ★'));
+    await tester.tap(find.text('Prestige'));
     await tester.pumpAndSettle();
     expect(find.text('Found a New Charter'), findsOneWidget);
     expect(
@@ -109,7 +115,7 @@ void main() {
     expect(find.textContaining('★'), findsWidgets);
   });
 
-  testWidgets('TopHudBar renders cleanly without overflow on narrow 300px devices',
+  testWidgets('Split HUD renders cleanly without overflow on narrow 300px devices',
       (WidgetTester tester) async {
     final AccountMetaState meta = AccountMetaState(
       frontierRank: 2,
@@ -129,10 +135,15 @@ void main() {
           child: const SizedBox(
             width: 300,
             height: 600,
-            child: Column(
+            child: Stack(
               children: <Widget>[
-                TopHudBar(),
-                Spacer(),
+                Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: BottomActionDock(),
+                ),
               ],
             ),
           ),
@@ -143,35 +154,43 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('1★'), findsOneWidget);
-    expect(find.text('150000g'), findsOneWidget);
+    expect(find.text('150k'), findsOneWidget);
     expect(find.text('25◆'), findsOneWidget);
     expect(find.text('999♛'), findsOneWidget);
     expect(find.text('4/4 • 0 Rest'), findsOneWidget);
     expect(find.text('FR 2 • Autumn Highlands'), findsOneWidget);
-    expect(find.text('Skill Tree'), findsOneWidget);
+    expect(find.text('Skills'), findsOneWidget);
     expect(find.text('Prestige'), findsOneWidget);
   });
 
   testWidgets(
-    'TopHudBar suppresses default desktop RawScrollbar on macOS',
+    'TopHudBar and BottomActionDock suppress default desktop RawScrollbar on macOS',
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     (WidgetTester tester) async {
       final SimulationEngine engine = SimulationEngine.createDefaultV04();
       final TownViewModel vm = TownViewModel(engine);
 
       await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: ChangeNotifierProvider<TownViewModel>.value(
-            value: vm,
-            child: const SizedBox(
-              width: 360,
-              height: 760,
-              child: Column(
-                children: <Widget>[
-                  TopHudBar(),
-                  Spacer(),
-                ],
+        ScrollConfiguration(
+          behavior: const AppScrollBehavior(),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: ChangeNotifierProvider<TownViewModel>.value(
+              value: vm,
+              child: const SizedBox(
+                width: 360,
+                height: 760,
+                child: Stack(
+                  children: <Widget>[
+                    Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: BottomActionDock(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

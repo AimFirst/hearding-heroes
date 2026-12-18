@@ -284,14 +284,20 @@ void main() {
     );
     expect(squire.equippedWeapon?.id, equals('wpn_bronze_sword'));
 
-    // 6. Promoting to 2* Charter blocks Cozy Bakery pastry until Cozy Bakery is built.
+    // 6. Promoting to 2* Charter enforces sequential tier unlocks and host building gates.
     for (int i = 0; i < 3; i++) {
       engine.heroes[i].level = 5;
     }
     engine.treasuryGold = 50000;
     engine.bossShards = 3;
     expect(engine.promoteCharter(), isTrue);
+    // Iron Greatsword requires Bronze Sword -> Reinforced Blade first.
+    expect(engine.unlockItem('wpn_iron_greatsword'), isFalse);
+    expect(engine.unlockItem('wpn_reinf_blade'), isTrue);
     expect(engine.unlockItem('wpn_iron_greatsword'), isTrue);
+    // Greater Health Vial requires Minor Health Vial first.
+    expect(engine.unlockItem('potion_greater_hp'), isFalse);
+    expect(engine.unlockItem('potion_minor_hp'), isTrue);
     expect(engine.unlockItem('potion_greater_hp'), isTrue);
     expect(engine.unlockItem('pastry_croissant'), isFalse); // Bakery not built yet!
 
@@ -309,5 +315,74 @@ void main() {
     engine.apexSovereignDefeated = true;
     expect(engine.foundNewCharter(<String>[squire.id]), isTrue);
     expect(engine.unlockedItemIds, isEmpty);
+  });
+
+  test('Sequential item tier unlocking enforces track order and invariants', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.treasuryGold = 50000;
+    engine.charterStarRank = 4;
+    engine.activeTownGridSize = 20;
+
+    // Cannot skip Reinforced Blade or Iron Greatsword to unlock Steel/Mithril.
+    expect(engine.unlockItem('wpn_reinf_blade'), isFalse);
+    expect(engine.unlockItem('wpn_iron_greatsword'), isFalse);
+    expect(engine.unlockItem('wpn_steel_champion'), isFalse);
+    expect(engine.unlockItem('wpn_mithril_sunblade'), isFalse);
+
+    // Sequential unlock chain succeeds.
+    expect(engine.unlockItem('wpn_bronze_sword'), isTrue);
+    expect(engine.unlockItem('wpn_reinf_blade'), isTrue);
+    expect(engine.unlockItem('wpn_iron_greatsword'), isTrue);
+    expect(engine.unlockItem('wpn_steel_champion'), isTrue);
+    expect(engine.unlockItem('wpn_mithril_sunblade'), isTrue);
+    expect(engine.treasuryGold, greaterThanOrEqualTo(0));
+
+    // Separate class track (Apprentice Weapons) remains independent.
+    expect(engine.unlockItem('wpn_runed_wand'), isFalse);
+    expect(engine.unlockItem('wpn_oak_staff'), isTrue);
+    expect(engine.unlockItem('wpn_runed_wand'), isTrue);
+  });
+
+  test('Bulk building upgrades support +1, +5, and Max modes accurately', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final BuildingState inn = engine.buildings['inn_cozy_tavern']!;
+
+    // Compute exact +5 cost manually.
+    int expectedFiveCost = 0;
+    for (int i = 0; i < 5; i++) {
+      expectedFiveCost += inn.upgradeCostForLevel(i, 0.0);
+    }
+
+    // Atomic rejection if Treasury is 1g short of +5.
+    engine.treasuryGold = expectedFiveCost - 1;
+    expect(engine.upgradeBuildingBulk('inn_cozy_tavern', exactLevels: 5), equals(0));
+    expect(inn.upgradeLevel, equals(0));
+    expect(engine.treasuryGold, equals(expectedFiveCost - 1));
+
+    // Exact +5 purchase succeeds and updates Cozy Beds bonus on all heroes.
+    engine.treasuryGold = expectedFiveCost;
+    expect(engine.upgradeBuildingBulk('inn_cozy_tavern', exactLevels: 5), equals(5));
+    expect(inn.upgradeLevel, equals(5));
+    expect(engine.treasuryGold, equals(0));
+    for (final HeroEntity h in engine.heroes) {
+      expect(h.cozyBedsBonus, closeTo(inn.totalBonus, 1e-9));
+    }
+
+    // Max mode with funds for exactly 2 more levels buys only 2 and keeps gold >= 0.
+    final int lvl5Cost = inn.upgradeCostForLevel(5, 0.0);
+    final int lvl6Cost = inn.upgradeCostForLevel(6, 0.0);
+    engine.treasuryGold = lvl5Cost + lvl6Cost + 1;
+    final BuildingBulkUpgradeQuote maxQuote =
+        engine.quoteBuildingUpgrade('inn_cozy_tavern', exactLevels: null);
+    expect(maxQuote.levels, equals(2));
+    expect(maxQuote.totalCost, equals(lvl5Cost + lvl6Cost));
+    expect(maxQuote.canAfford, isTrue);
+
+    expect(
+      engine.upgradeBuildingBulk('inn_cozy_tavern', exactLevels: null),
+      equals(2),
+    );
+    expect(inn.upgradeLevel, equals(7));
+    expect(engine.treasuryGold, equals(1));
   });
 }

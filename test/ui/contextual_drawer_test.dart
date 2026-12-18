@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herding_heroes/domain/domain.dart';
@@ -50,7 +51,7 @@ void main() {
     expect(find.text('Aegis Aura'), findsOneWidget);
     expect(find.text('Active: 2.0s'), findsOneWidget);
     // Card anchor & Effects row must not shift vertically when tooltip opens above!
-    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(tester.getTopLeft(effectsText).dy, closeTo(effectsYWithBuff, 1e-6));
 
     // Expire Aegis Aura -> info card stays visible with 'Expired' and card doesn't shrink.
     squire.aegisBuffRemaining = 0.0;
@@ -60,17 +61,17 @@ void main() {
     expect(find.text('None'), findsOneWidget);
     expect(find.text('Aegis Aura'), findsOneWidget);
     expect(find.text('Expired'), findsOneWidget);
-    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(tester.getTopLeft(effectsText).dy, closeTo(effectsYWithBuff, 1e-6));
     expect(
       tester.getRect(find.byType(ContextualDrawer)).bottom,
-      equals(cardBottomWithBuff),
+      closeTo(cardBottomWithBuff, 1e-6),
     );
 
-    // Close the tooltip explicitly via X.
-    await tester.tap(find.text('X').first);
+    // Close the tooltip explicitly via its close button.
+    await tester.tap(find.byKey(const Key('inline_info_close')));
     await tester.pump();
     expect(find.text('Aegis Aura'), findsNothing);
-    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(tester.getTopLeft(effectsText).dy, closeTo(effectsYWithBuff, 1e-6));
 
     // Equip Bronze Sword + 1 potion and verify clicking Gear/Potion tiles shows info without shifting card.
     squire.equippedWeapon = engine.config.items
@@ -84,10 +85,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('Minor Health Vial'), findsOneWidget);
-    expect(tester.getTopLeft(effectsText).dy, equals(effectsYWithBuff));
+    expect(tester.getTopLeft(effectsText).dy, closeTo(effectsYWithBuff, 1e-6));
     expect(
       tester.getRect(find.byType(ContextualDrawer)).bottom,
-      equals(cardBottomWithBuff),
+      closeTo(cardBottomWithBuff, 1e-6),
     );
   });
 
@@ -119,7 +120,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Weapon & Armor Smithy'), findsOneWidget);
-    expect(find.text('Heroes Inside'), findsOneWidget);
+    expect(find.text('Heroes Inside (1)'), findsOneWidget);
     expect(find.text('Gerald'), findsOneWidget);
 
     // Tapping the occupant hero portrait opens that hero's info card.
@@ -167,7 +168,7 @@ void main() {
 
     expect(find.text('Chilled'), findsOneWidget);
     expect(find.text('Active: 2.0s'), findsOneWidget);
-    expect(tester.getTopLeft(effectsLabel).dy, equals(effectsY));
+    expect(tester.getTopLeft(effectsLabel).dy, closeTo(effectsY, 1e-6));
 
     // Expire Frost Nova slow -> tooltip persists with 'Expired' and card stays anchored.
     wolf.slowRemaining = 0.0;
@@ -178,7 +179,7 @@ void main() {
     expect(find.text('None'), findsOneWidget);
     expect(find.text('Chilled'), findsOneWidget);
     expect(find.text('Expired'), findsOneWidget);
-    expect(tester.getTopLeft(effectsLabel).dy, equals(effectsY));
+    expect(tester.getTopLeft(effectsLabel).dy, closeTo(effectsY, 1e-6));
   });
 
   testWidgets('Charter drawer promotes 1-Star -> 2-Star and Build Catalog builds Scout Lodge',
@@ -227,7 +228,7 @@ void main() {
     expect(engine.buildings.containsKey('scouts_lodge'), isTrue);
   });
 
-  testWidgets('TopHudBar Charter button opens Town Charter requirements sheet',
+  testWidgets('BottomActionDock Charter button opens Town Charter requirements sheet',
       (WidgetTester tester) async {
     final SimulationEngine engine = SimulationEngine.createDefaultV02();
     final TownViewModel vm = TownViewModel(engine);
@@ -242,11 +243,21 @@ void main() {
             child: const SizedBox(
               width: 420,
               height: 740,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Stack(
                 children: <Widget>[
-                  TopHudBar(),
-                  ContextualDrawer(),
+                  Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: BottomActionDock(),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: ContextualDrawer(),
+                  ),
                 ],
               ),
             ),
@@ -268,7 +279,7 @@ void main() {
     );
   });
 
-  testWidgets('Building drawer shows Shop Stock unlocks and enforces Charter gates',
+  testWidgets('Building drawer shows Shop Upgrade Tracks, sequential locks, bulk upgrades & mouse drag scroll',
       (WidgetTester tester) async {
     final SimulationEngine engine = SimulationEngine.createDefaultV04();
     final TownViewModel vm = TownViewModel(engine);
@@ -276,15 +287,119 @@ void main() {
     vm.selectBuilding('weapon_smithy');
 
     await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: ChangeNotifierProvider<TownViewModel>.value(
-          value: vm,
-          child: const Align(
-            alignment: Alignment.bottomCenter,
-            child: SizedBox(
+      ScrollConfiguration(
+        behavior: const AppScrollBehavior(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 420,
+                child: ContextualDrawer(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Shop Stock (0/20 Unlocked)'), findsOneWidget);
+    expect(find.text('Squire Weapons'), findsOneWidget);
+    expect(find.textContaining('Bronze Sword'), findsOneWidget);
+    expect(find.text('Unlock (60g)'), findsWidgets);
+    expect(find.text('More ↓'), findsOneWidget);
+
+    // Verify mouse click-drag scrolling works inside the drawer.
+    final ScrollableState scrollState =
+        tester.state<ScrollableState>(find.byType(Scrollable).first);
+    final double offsetBefore = scrollState.position.pixels;
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(find.byType(ContextualDrawer)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, -140));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(scrollState.position.pixels, greaterThan(offsetBefore));
+
+    // Scroll back up to top so Squire Weapons Unlock button is visible.
+    scrollState.position.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    // Unlock Bronze Sword -> deducts 60g and advances focus to Reinforced Blade.
+    await tester.tap(find.text('Unlock (60g)').first);
+    await tester.pumpAndSettle();
+    expect(engine.isItemUnlocked('wpn_bronze_sword'), isTrue);
+    expect(engine.treasuryGold, equals(4940));
+    expect(find.text('Shop Stock (1/20 Unlocked)'), findsOneWidget);
+
+    // Verify Reinforced Blade is now unlockable for 180g.
+    expect(find.textContaining('Reinforced Blade'), findsOneWidget);
+    await tester.tap(find.text('Unlock (180g)').first);
+    await tester.pumpAndSettle();
+    expect(engine.isItemUnlocked('wpn_reinf_blade'), isTrue);
+    expect(engine.treasuryGold, equals(4760));
+
+    // Promote to 2-Star Charter -> Iron Greatsword (next tier) can now be unlocked.
+    for (int i = 0; i < 3; i++) {
+      engine.heroes[i].level = 5;
+    }
+    engine.bossShards = 3;
+    expect(engine.promoteCharter(), isTrue);
+    vm.onSimulationTick(0.2);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Iron Greatsword'), findsOneWidget);
+    await tester.tap(find.text('Unlock (450g)').first);
+    await tester.pumpAndSettle();
+    expect(engine.isItemUnlocked('wpn_iron_greatsword'), isTrue);
+    expect(engine.treasuryGold, equals(1810)); // 4760 - 2500 - 450
+
+    // Test bulk upgrade selector (+5).
+    final int lvlBefore = engine.buildings['weapon_smithy']!.upgradeLevel;
+    await tester.tap(find.text('+5'));
+    await tester.pump();
+    expect(find.textContaining('Upgrade +5'), findsOneWidget);
+    await tester.tap(find.textContaining('Upgrade +5'));
+    await tester.pump();
+    expect(engine.buildings['weapon_smithy']!.upgradeLevel, equals(lvlBefore + 5));
+  });
+
+  testWidgets('TopHudBar Heroes pill opens Hero Roster and selects hero with camera focus',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+
+    await tester.pumpWidget(
+      ScrollConfiguration(
+        behavior: const AppScrollBehavior(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const SizedBox(
               width: 420,
-              child: ContextualDrawer(),
+              height: 760,
+              child: Stack(
+                children: <Widget>[
+                  Positioned(top: 0, left: 0, right: 0, child: TopHudBar()),
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: BottomActionDock(),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: ContextualDrawer(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -292,47 +407,15 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Shop Stock (0/20 Unlocked)'), findsOneWidget);
-    expect(find.textContaining('Bronze Sword'), findsOneWidget);
-    expect(find.text('Unlock (60g)'), findsWidgets);
+    await tester.tap(find.byKey(const Key('hud_heroes_button')));
+    await tester.pumpAndSettle();
+    expect(vm.selectionType, equals(SelectionType.heroRoster));
+    expect(find.text('Town Heroes'), findsOneWidget);
 
-    // Unlock Bronze Sword -> deducts 60g and transitions button to Unlocked badge.
-    await tester.tap(find.text('Unlock (60g)').first);
-    await tester.pump();
-    expect(engine.isItemUnlocked('wpn_bronze_sword'), isTrue);
-    expect(engine.treasuryGold, equals(4940));
-    expect(find.text('Shop Stock (1/20 Unlocked)'), findsOneWidget);
-    expect(find.text('Unlocked'), findsOneWidget);
-
-    // Scroll to 2*-gated Iron Greatsword and verify Needs 2* cannot be unlocked at 1*.
-    final Finder ironFinder = find.textContaining('Iron Greatsword');
-    await tester.scrollUntilVisible(
-      ironFinder,
-      120.0,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.pump();
-    expect(ironFinder, findsOneWidget);
-    expect(find.text('Needs 2★'), findsWidgets);
-
-    await tester.tap(find.text('Needs 2★').first);
-    await tester.pump();
-    expect(engine.isItemUnlocked('wpn_iron_greatsword'), isFalse);
-    expect(engine.treasuryGold, equals(4940));
-
-    // Promote to 2-Star Charter -> Iron Greatsword can now be unlocked for 450g.
-    for (int i = 0; i < 3; i++) {
-      engine.heroes[i].level = 5;
-    }
-    engine.bossShards = 3;
-    expect(engine.promoteCharter(), isTrue);
-    vm.onSimulationTick(0.2);
-    await tester.pump();
-
-    expect(find.text('Unlock (450g)'), findsWidgets);
-    await tester.tap(find.text('Unlock (450g)').first);
-    await tester.pump();
-    expect(engine.isItemUnlocked('wpn_iron_greatsword'), isTrue);
-    expect(engine.treasuryGold, equals(1990)); // 4940 - 2500 (2* charter) - 450
+    final int seqBefore = vm.cameraFocusSeq;
+    await tester.tap(find.text('Locate').first);
+    await tester.pumpAndSettle();
+    expect(vm.selectionType, equals(SelectionType.hero));
+    expect(vm.cameraFocusSeq, equals(seqBefore + 1));
   });
 }

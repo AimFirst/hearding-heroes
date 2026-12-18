@@ -7,12 +7,20 @@ enum SelectionType {
   none,
   building,
   hero,
+  heroRoster,
   monster,
   charter,
   buildCatalog,
   dungeon,
   dungeonList,
   prestige,
+}
+
+/// Bulk building micro-upgrade selector mode.
+enum UpgradeBatchMode {
+  x1,
+  x5,
+  max,
 }
 
 /// Read-only snapshot of a Royal Guild Skill Tree constellation node.
@@ -440,12 +448,18 @@ class BuildingItemUnlockSnapshot {
     required this.isCharterMet,
     required this.canAfford,
     required this.canUnlock,
+    this.classReq,
+    this.tierIndex = 1,
+    this.isPrerequisiteMet = true,
+    this.prerequisiteItemName,
     this.lockReason,
   });
 
   final String id;
   final String name;
   final ItemType type;
+  final HeroRole? classReq;
+  final int tierIndex;
   final String? classLabel;
   final String statSummary;
   final int minLevel;
@@ -454,9 +468,49 @@ class BuildingItemUnlockSnapshot {
   final int heroBuyCost;
   final bool isUnlocked;
   final bool isCharterMet;
+  final bool isPrerequisiteMet;
+  final String? prerequisiteItemName;
   final bool canAfford;
   final bool canUnlock;
   final String? lockReason;
+}
+
+/// Read-only snapshot of a sequential Majesty-style shop upgrade track.
+class ShopUpgradeTrackSnapshot {
+  /// Creates a shop upgrade track snapshot.
+  const ShopUpgradeTrackSnapshot({
+    required this.trackId,
+    required this.title,
+    required this.itemType,
+    required this.classReq,
+    required this.tiers,
+  });
+
+  final String trackId;
+  final String title;
+  final ItemType itemType;
+  final HeroRole? classReq;
+  final List<BuildingItemUnlockSnapshot> tiers;
+
+  /// Number of tiers unlocked in this track.
+  int get unlockedCount =>
+      tiers.where((BuildingItemUnlockSnapshot t) => t.isUnlocked).length;
+
+  /// Whether every tier in this track has been unlocked.
+  bool get isFullyUnlocked => tiers.isNotEmpty && unlockedCount == tiers.length;
+
+  /// Next locked tier in sequence, or `null` when the track is complete.
+  BuildingItemUnlockSnapshot? get nextTier {
+    for (final BuildingItemUnlockSnapshot tier in tiers) {
+      if (!tier.isUnlocked) {
+        return tier;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the next tier in sequence can be unlocked right now.
+  bool get hasImmediatelyUnlockableTier => nextTier?.canUnlock ?? false;
 }
 
 /// Read-only snapshot of a Guild Hall skill tome for UI rendering.
@@ -538,6 +592,13 @@ class BuildingSnapshot {
     required this.skills,
     required this.occupants,
     this.items = const <BuildingItemUnlockSnapshot>[],
+    this.itemTracks = const <ShopUpgradeTrackSnapshot>[],
+    this.batchMode = UpgradeBatchMode.x1,
+    this.batchUpgradeLevels = 1,
+    this.batchUpgradeCost = 0,
+    this.batchNextBonusPercent = 0.0,
+    this.batchNextPassiveGoldPerMin = 0,
+    this.canAffordBatchUpgrade = false,
     this.ownerHeroName,
     this.housingRecoveryBonusPercent = 0,
     this.rentPerCycle = 0,
@@ -579,7 +640,14 @@ class BuildingSnapshot {
   final double currentBonusPercent;
   final double nextBonusPercent;
   final bool canAffordUpgrade;
+  final UpgradeBatchMode batchMode;
+  final int batchUpgradeLevels;
+  final int batchUpgradeCost;
+  final double batchNextBonusPercent;
+  final int batchNextPassiveGoldPerMin;
+  final bool canAffordBatchUpgrade;
   final List<BuildingItemUnlockSnapshot> items;
+  final List<ShopUpgradeTrackSnapshot> itemTracks;
   final List<SkillResearchSnapshot> skills;
   final List<BuildingOccupantSnapshot> occupants;
 }
@@ -791,10 +859,12 @@ class MonsterSnapshot {
     this.ring = 1,
     this.isElite = false,
     this.bossShardDropChance = 0.0,
+    this.archetypeId = 'forest_slime',
   });
 
   final String id;
   final String name;
+  final String archetypeId;
   final int level;
   final int currentHp;
   final int maxHp;
@@ -832,6 +902,8 @@ class TownViewModel extends ChangeNotifier {
   bool _isBgmMuted = false;
   bool _isSfxMuted = false;
   bool _isSkillTreeOpen = false;
+  bool _isSettingsOpen = false;
+  UpgradeBatchMode _upgradeBatchMode = UpgradeBatchMode.x1;
   final Set<String> _selectedPioneerIds = <String>{};
   final ValueNotifier<int> _dungeonFrameNotifier = ValueNotifier<int>(0);
   String? _dismissedDungeonRunKey;
@@ -862,6 +934,60 @@ class TownViewModel extends ChangeNotifier {
 
   /// Whether the full-screen Radial Royal Guild Skill Tree overlay is open.
   bool get isSkillTreeOpen => _isSkillTreeOpen;
+
+  /// Whether the HUD quick settings popover is currently expanded.
+  bool get isSettingsOpen => _isSettingsOpen;
+
+  /// Currently selected bulk building micro-upgrade batch mode.
+  UpgradeBatchMode get upgradeBatchMode => _upgradeBatchMode;
+
+  /// Whether at least one building blueprint in the Build Catalog can be built right now.
+  bool get hasAffordableBuild =>
+      buildableBlueprints.any((BuildableBlueprintSnapshot bp) => bp.canBuild);
+
+  /// Read-only list of all town heroes sorted active-first, then highest level.
+  List<HeroSnapshot> get rosterHeroes {
+    final List<HeroEntity> sorted = List<HeroEntity>.from(_engine.heroes)
+      ..sort((HeroEntity a, HeroEntity b) {
+        final bool aActive =
+            a.state != HeroState.restAtInn && a.state != HeroState.knockedOut;
+        final bool bActive =
+            b.state != HeroState.restAtInn && b.state != HeroState.knockedOut;
+        if (aActive != bActive) {
+          return aActive ? -1 : 1;
+        }
+        final int lvCmp = b.level.compareTo(a.level);
+        if (lvCmp != 0) {
+          return lvCmp;
+        }
+        return a.name.compareTo(b.name);
+      });
+    return sorted.map(_snapshotForHero).toList(growable: false);
+  }
+
+  /// Toggles the HUD settings popover.
+  void toggleSettings() {
+    _isSettingsOpen = !_isSettingsOpen;
+    notifyListeners();
+  }
+
+  /// Closes the HUD settings popover if open.
+  void closeSettings() {
+    if (!_isSettingsOpen) {
+      return;
+    }
+    _isSettingsOpen = false;
+    notifyListeners();
+  }
+
+  /// Updates the bulk building micro-upgrade batch mode (`+1`, `+5`, `Max`).
+  void setUpgradeBatchMode(UpgradeBatchMode mode) {
+    if (_upgradeBatchMode == mode) {
+      return;
+    }
+    _upgradeBatchMode = mode;
+    notifyListeners();
+  }
 
   /// Maximum Pioneer Caravan carryover slots (`2..5`).
   int get pioneerCaravanCapacity => _engine.pioneerCaravanCapacity;
@@ -1205,38 +1331,103 @@ class TownViewModel extends ChangeNotifier {
     final List<ItemDefinition> buildingItems = _engine.config.items
         .where((ItemDefinition item) => item.buildingId == b.id)
         .toList(growable: false)
-      ..sort((ItemDefinition a, ItemDefinition bItem) {
-        final int starCmp = a.minCharterStar.compareTo(bItem.minCharterStar);
-        if (starCmp != 0) return starCmp;
-        final int lvCmp = a.minLevel.compareTo(bItem.minLevel);
-        if (lvCmp != 0) return lvCmp;
-        final int unlockCmp = a.unlockCost.compareTo(bItem.unlockCost);
-        if (unlockCmp != 0) return unlockCmp;
-        return a.price.compareTo(bItem.price);
-      });
+      ..sort(ItemDefinition.compareTierOrder);
+
+    final Map<String, List<ItemDefinition>> rawTracks =
+        <String, List<ItemDefinition>>{};
+    for (final ItemDefinition item in buildingItems) {
+      rawTracks.putIfAbsent(item.trackKey, () => <ItemDefinition>[]).add(item);
+    }
+
     final List<BuildingItemUnlockSnapshot> itemSnapshots =
-        buildingItems.map((ItemDefinition item) {
-      final bool unlocked = _engine.isItemUnlocked(item.id);
-      final bool charterMet = _engine.charterStarRank >= item.minCharterStar;
-      final bool canAfford = _engine.treasuryGold >= item.unlockCost;
-      final bool canUnlock = _engine.canUnlockItem(item.id);
-      return BuildingItemUnlockSnapshot(
-        id: item.id,
-        name: item.name,
-        type: item.type,
-        classLabel: item.classReq != null ? _formatRole(item.classReq!) : null,
-        statSummary: _formatItemStats(item),
-        minLevel: item.minLevel,
-        minCharterStar: item.minCharterStar,
-        unlockCost: item.unlockCost,
-        heroBuyCost: item.price,
-        isUnlocked: unlocked,
-        isCharterMet: charterMet,
-        canAfford: canAfford,
-        canUnlock: canUnlock,
-        lockReason: charterMet ? null : 'Needs ${item.minCharterStar}★ Charter',
+        <BuildingItemUnlockSnapshot>[];
+    final List<ShopUpgradeTrackSnapshot> itemTracks =
+        <ShopUpgradeTrackSnapshot>[];
+
+    for (final MapEntry<String, List<ItemDefinition>> entry
+        in rawTracks.entries) {
+      final List<ItemDefinition> trackDefs = entry.value
+        ..sort(ItemDefinition.compareTierOrder);
+      final List<BuildingItemUnlockSnapshot> tierSnaps =
+          <BuildingItemUnlockSnapshot>[];
+      for (int i = 0; i < trackDefs.length; i++) {
+        final ItemDefinition item = trackDefs[i];
+        final ItemDefinition? prev = i > 0 ? trackDefs[i - 1] : null;
+        final bool unlocked = _engine.isItemUnlocked(item.id);
+        final bool charterMet = _engine.charterStarRank >= item.minCharterStar;
+        final bool prereqMet =
+            prev == null || _engine.isItemUnlocked(prev.id);
+        final bool canAfford = _engine.treasuryGold >= item.unlockCost;
+        final bool canUnlock = _engine.canUnlockItem(item.id);
+        final String? lockReason = !charterMet
+            ? 'Needs ${item.minCharterStar}★ Charter'
+            : (!prereqMet ? 'Unlock ${prev.name} first' : null);
+
+        final BuildingItemUnlockSnapshot snap = BuildingItemUnlockSnapshot(
+          id: item.id,
+          name: item.name,
+          type: item.type,
+          classReq: item.classReq,
+          tierIndex: i + 1,
+          classLabel:
+              item.classReq != null ? _formatRole(item.classReq!) : null,
+          statSummary: _formatItemStats(item),
+          minLevel: item.minLevel,
+          minCharterStar: item.minCharterStar,
+          unlockCost: item.unlockCost,
+          heroBuyCost: item.price,
+          isUnlocked: unlocked,
+          isCharterMet: charterMet,
+          isPrerequisiteMet: prereqMet,
+          prerequisiteItemName: prev?.name,
+          canAfford: canAfford,
+          canUnlock: canUnlock,
+          lockReason: lockReason,
+        );
+        tierSnaps.add(snap);
+        itemSnapshots.add(snap);
+      }
+
+      final ItemDefinition head = trackDefs.first;
+      final String title = switch (head.type) {
+        ItemType.consumable => 'Health Vials',
+        ItemType.pastry => 'Bakery Pastries',
+        ItemType.weapon =>
+          '${head.classReq != null ? _formatRole(head.classReq!) : 'All'} Weapons',
+        ItemType.armor =>
+          '${head.classReq != null ? _formatRole(head.classReq!) : 'All'} Armor',
+      };
+      itemTracks.add(
+        ShopUpgradeTrackSnapshot(
+          trackId: entry.key,
+          title: title,
+          itemType: head.type,
+          classReq: head.classReq,
+          tiers: tierSnaps,
+        ),
       );
-    }).toList(growable: false);
+    }
+
+    int roleRank(HeroRole? role) => switch (role) {
+          HeroRole.squire => 0,
+          HeroRole.apprentice => 1,
+          HeroRole.scout => 2,
+          HeroRole.acolyte => 3,
+          null => 4,
+        };
+    int typeRank(ItemType type) => switch (type) {
+          ItemType.weapon => 0,
+          ItemType.armor => 1,
+          ItemType.consumable => 2,
+          ItemType.pastry => 3,
+        };
+    itemTracks.sort((ShopUpgradeTrackSnapshot a, ShopUpgradeTrackSnapshot b) {
+      final int roleCmp = roleRank(a.classReq).compareTo(roleRank(b.classReq));
+      if (roleCmp != 0) {
+        return roleCmp;
+      }
+      return typeRank(a.itemType).compareTo(typeRank(b.itemType));
+    });
 
     final List<BuildingOccupantSnapshot> occupants = _engine.heroes
         .where((HeroEntity h) => h.insideBuildingId == b.id)
@@ -1270,6 +1461,15 @@ class TownViewModel extends ChangeNotifier {
     final bool isSpecHall = b.kind == BuildingKind.specializationHall;
     final int discountedCost = b.nextUpgradeCostWithDiscount(
       _engine.skillBonuses.microUpgradeCostDiscount,
+    );
+    final int? exactBatchLevels = switch (_upgradeBatchMode) {
+      UpgradeBatchMode.x1 => 1,
+      UpgradeBatchMode.x5 => 5,
+      UpgradeBatchMode.max => null,
+    };
+    final BuildingBulkUpgradeQuote batchQuote = _engine.quoteBuildingUpgrade(
+      b.id,
+      exactLevels: exactBatchLevels,
     );
     final bool wingSkillMet = _engine.isGrandmasterWingUnlockedBySkillTree(b.id);
     String? reqWingNodeName;
@@ -1315,7 +1515,14 @@ class TownViewModel extends ChangeNotifier {
       currentBonusPercent: b.totalBonus * 100.0,
       nextBonusPercent: b.nextBonus * 100.0,
       canAffordUpgrade: _engine.treasuryGold >= discountedCost,
+      batchMode: _upgradeBatchMode,
+      batchUpgradeLevels: batchQuote.levels,
+      batchUpgradeCost: batchQuote.totalCost,
+      batchNextBonusPercent: batchQuote.nextBonusPercent,
+      batchNextPassiveGoldPerMin: batchQuote.nextPassiveGoldPerMin,
+      canAffordBatchUpgrade: batchQuote.canAfford,
       items: itemSnapshots,
+      itemTracks: itemTracks,
       skills: skills,
       occupants: occupants,
     );
@@ -1450,6 +1657,7 @@ class TownViewModel extends ChangeNotifier {
       ring: monster.ring,
       isElite: monster.isElite,
       bossShardDropChance: monster.bossShardDropChance,
+      archetypeId: monster.archetypeId,
     );
   }
 
@@ -1483,6 +1691,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Selects a building by [buildingId].
   void selectBuilding(String buildingId) {
+    _isSettingsOpen = false;
     _pendingBuildBlueprintId = null;
     if (_isRearrangeMode) {
       _movingBuildingId = buildingId;
@@ -1494,18 +1703,40 @@ class TownViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Selects a hero by [heroId].
-  void selectHero(String heroId) {
+  /// Selects a hero by [heroId], optionally focusing the world camera on them.
+  void selectHero(String heroId, {bool focusCamera = false}) {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
     _selectionType = SelectionType.hero;
     _selectedId = heroId;
+    if (focusCamera) {
+      for (final HeroEntity h in _engine.heroes) {
+        if (h.id == heroId) {
+          _cameraFocusTarget = h.position.clone();
+          _cameraFocusSeq += 1;
+          break;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Opens the interactive Hero Roster quick-jump drawer.
+  void openHeroRoster() {
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.heroRoster;
+    _selectedId = 'hero_roster';
     notifyListeners();
   }
 
   /// Selects a monster by [monsterId].
   void selectMonster(String monsterId) {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1516,6 +1747,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Opens the Town Charter promotion drawer.
   void openCharterSheet() {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1526,6 +1758,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Opens the Build Catalog drawer for new town buildings & residential lots.
   void openBuildCatalog() {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1536,6 +1769,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Opens the Set-Piece Dungeons list drawer.
   void openDungeonList() {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1546,6 +1780,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Opens the Prestige & Pioneer Caravan drawer.
   void openPrestigeSheet() {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1565,6 +1800,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Opens the 360-degree Radial Royal Guild Skill Tree overlay.
   void openSkillTree() {
+    _isSettingsOpen = false;
     _isSkillTreeOpen = true;
     notifyListeners();
   }
@@ -1629,6 +1865,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Selects a Set-Piece Dungeon Portal by [dungeonId] and pans camera if [focusCamera] is set.
   void selectDungeon(String dungeonId, {bool focusCamera = false}) {
+    _isSettingsOpen = false;
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
@@ -1709,9 +1946,11 @@ class TownViewModel extends ChangeNotifier {
   void clearSelection() {
     if (_selectionType == SelectionType.none &&
         !_isRearrangeMode &&
+        !_isSettingsOpen &&
         _pendingBuildBlueprintId == null) {
       return;
     }
+    _isSettingsOpen = false;
     _selectionType = SelectionType.none;
     _selectedId = null;
     _isRearrangeMode = false;
@@ -1861,6 +2100,28 @@ class TownViewModel extends ChangeNotifier {
       notifyListeners();
     }
     return ok;
+  }
+
+  /// Upgrades the currently selected building using the active
+  /// [upgradeBatchMode] (`x1`, `x5`, or `max`).
+  bool upgradeSelectedBuildingWithBatch() {
+    if (_selectionType != SelectionType.building || _selectedId == null) {
+      return false;
+    }
+    final int? exactLevels = switch (_upgradeBatchMode) {
+      UpgradeBatchMode.x1 => 1,
+      UpgradeBatchMode.x5 => 5,
+      UpgradeBatchMode.max => null,
+    };
+    final int upgraded = _engine.upgradeBuildingBulk(
+      _selectedId!,
+      exactLevels: exactLevels,
+    );
+    if (upgraded > 0) {
+      notifyListeners();
+      return true;
+    }
+    return false;
   }
 
   /// Researches [skillId] at a Guild Hall if Treasury gold is sufficient.

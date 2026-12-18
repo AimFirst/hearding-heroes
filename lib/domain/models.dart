@@ -291,6 +291,31 @@ class ItemDefinition {
 
   /// Comparative power score used when choosing gear upgrades.
   int get powerScore => atkBonus * 3 + hpBonus ~/ 5 + defBonus * 4 + mpBonus ~/ 4;
+
+  /// Canonical upgrade track identifier grouping sequential tiers for a
+  /// building, item category, and class requirement.
+  String get trackKey => '$buildingId:${type.name}:${classReq?.name ?? 'all'}';
+
+  /// Deterministic tier ordering comparator within a shop upgrade track.
+  static int compareTierOrder(ItemDefinition a, ItemDefinition b) {
+    final int starCmp = a.minCharterStar.compareTo(b.minCharterStar);
+    if (starCmp != 0) {
+      return starCmp;
+    }
+    final int lvCmp = a.minLevel.compareTo(b.minLevel);
+    if (lvCmp != 0) {
+      return lvCmp;
+    }
+    final int unlockCmp = a.unlockCost.compareTo(b.unlockCost);
+    if (unlockCmp != 0) {
+      return unlockCmp;
+    }
+    final int priceCmp = a.price.compareTo(b.price);
+    if (priceCmp != 0) {
+      return priceCmp;
+    }
+    return a.id.compareTo(b.id);
+  }
 }
 
 /// Immutable Guild Hall skill tome definition.
@@ -1018,18 +1043,59 @@ class BuildingState {
     return math.max(1, raw.round());
   }
 
+  /// Gold cost to purchase the upgrade tier at [level] after applying
+  /// [discountRatio] from the Royal Guild Skill Tree (`C4_THRIFTY_ARCHITECT`).
+  int upgradeCostForLevel(int level, double discountRatio) {
+    final double clamped = discountRatio.clamp(0.0, 0.5);
+    final num raw = upgradeBaseCost * math.pow(upgradeCostMultiplier, level);
+    final int baseCost = math.max(1, raw.round());
+    return math.max(1, (baseCost * (1.0 - clamped)).round());
+  }
+
   /// Gold cost to purchase the next upgrade tier after applying [discountRatio]
   /// from the Royal Guild Skill Tree (`C4_THRIFTY_ARCHITECT`).
   int nextUpgradeCostWithDiscount(double discountRatio) {
-    final double clamped = discountRatio.clamp(0.0, 0.5);
-    return math.max(1, (nextUpgradeCost * (1.0 - clamped)).round());
+    return upgradeCostForLevel(upgradeLevel, discountRatio);
   }
+
+  /// Cumulative fractional bonus provided at an explicit [level].
+  double bonusForLevel(int level) => level * upgradeBonusPerLevel;
+
+  /// Expected passive gold per minute at an explicit [level].
+  double passiveGoldPerMinForLevel(int level) => _passiveRateForLevel(level);
 
   /// Cumulative fractional bonus provided by this building's micro-upgrade.
   double get totalBonus => upgradeLevel * upgradeBonusPerLevel;
 
   /// Cumulative bonus expected after one more upgrade.
   double get nextBonus => (upgradeLevel + 1) * upgradeBonusPerLevel;
+}
+
+/// Immutable quote describing the cost and effect of a bulk building upgrade.
+class BuildingBulkUpgradeQuote {
+  /// Creates a bulk upgrade quote.
+  const BuildingBulkUpgradeQuote({
+    required this.levels,
+    required this.totalCost,
+    required this.nextBonusPercent,
+    required this.nextPassiveGoldPerMin,
+    required this.canAfford,
+  });
+
+  /// Number of upgrade levels included in this quote.
+  final int levels;
+
+  /// Total Treasury gold required for all [levels].
+  final int totalCost;
+
+  /// Projected cumulative bonus percentage after applying [levels].
+  final double nextBonusPercent;
+
+  /// Projected passive Treasury income per minute after applying [levels].
+  final int nextPassiveGoldPerMin;
+
+  /// Whether the current Treasury balance covers [totalCost].
+  final bool canAfford;
 }
 
 /// Runtime simulation state for an autonomous hero.

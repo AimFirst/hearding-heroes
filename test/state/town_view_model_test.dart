@@ -190,4 +190,48 @@ void main() {
         snap.statusEffects.firstWhere((StatusEffectSnapshot e) => e.id == 'engaged');
     expect(engaged.description, contains(squire.name));
   });
+
+  test('BuildingSnapshot exposes itemTracks, bulk upgrade quotes, roster & settings',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.treasuryGold = 5000;
+    final TownViewModel vm = TownViewModel(engine);
+
+    vm.selectBuilding('weapon_smithy');
+    final BuildingSnapshot snap1 = vm.selectedBuilding!;
+    expect(snap1.itemTracks, isNotEmpty);
+
+    final ShopUpgradeTrackSnapshot squireWeapons = snap1.itemTracks.firstWhere(
+      (ShopUpgradeTrackSnapshot t) => t.trackId == 'weapon_smithy:weapon:squire',
+    );
+    expect(squireWeapons.tiers.length, equals(5));
+    expect(squireWeapons.tiers[0].canUnlock, isTrue);
+    expect(squireWeapons.tiers[1].isPrerequisiteMet, isFalse);
+    expect(squireWeapons.tiers[1].lockReason, contains('Bronze Sword'));
+
+    // Batch mode x5 quotes and upgrades 5 levels cleanly.
+    vm.setUpgradeBatchMode(UpgradeBatchMode.x5);
+    final BuildingSnapshot snap5 = vm.selectedBuilding!;
+    expect(snap5.batchMode, equals(UpgradeBatchMode.x5));
+    expect(snap5.batchUpgradeLevels, equals(5));
+    expect(snap5.canAffordBatchUpgrade, isTrue);
+    expect(vm.upgradeSelectedBuildingWithBatch(), isTrue);
+    expect(engine.buildings['weapon_smithy']!.upgradeLevel, equals(5));
+
+    // Settings toggles and auto-closes on selection change.
+    vm.toggleSettings();
+    expect(vm.isSettingsOpen, isTrue);
+    vm.openHeroRoster();
+    expect(vm.isSettingsOpen, isFalse);
+    expect(vm.selectionType, equals(SelectionType.heroRoster));
+    expect(vm.rosterHeroes.length, equals(engine.heroes.length));
+
+    // Selecting hero with focusCamera advances cameraFocusSeq and sets target.
+    final int seqBefore = vm.cameraFocusSeq;
+    final HeroEntity targetHero = engine.heroes.first;
+    vm.selectHero(targetHero.id, focusCamera: true);
+    expect(vm.selectionType, equals(SelectionType.hero));
+    expect(vm.cameraFocusSeq, equals(seqBefore + 1));
+    expect(vm.cameraFocusTarget, equals(targetHero.position));
+  });
 }

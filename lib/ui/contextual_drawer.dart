@@ -7,6 +7,9 @@ import 'package:provider/provider.dart';
 import '../domain/domain.dart';
 import '../state/town_view_model.dart';
 import 'dungeon_side_scroller.dart';
+import 'shop_tracks_section.dart';
+import 'ui_theme.dart';
+import 'ui_widgets.dart';
 
 /// Bottom contextual inspection sheet displaying details and actions for the
 /// currently tapped Building, Hero, Monster, or active Set-Piece Dungeon.
@@ -29,7 +32,8 @@ class ContextualDrawer extends StatelessWidget {
             _DrawerCard(
               child: _BuildingSheet(
                 building: vm.selectedBuilding!,
-                onUpgrade: vm.upgradeSelectedBuilding,
+                onUpgradeBatch: vm.upgradeSelectedBuildingWithBatch,
+                onSelectBatchMode: vm.setUpgradeBatchMode,
                 onUpgradeManor: vm.upgradeSelectedCottageToManor,
                 onUpgradeGrandmasterWing: vm.upgradeSelectedBuildingGrandmasterWing,
                 onUnlockItem: vm.unlockItem,
@@ -43,6 +47,15 @@ class ContextualDrawer extends StatelessWidget {
               onSetCareerGoal: (HeroClassId target) =>
                   vm.setHeroCareerGoal(vm.selectedHero!.id, target),
               onClose: vm.clearSelection,
+            ),
+          SelectionType.heroRoster => _DrawerCard(
+              child: _HeroRosterSheet(
+                heroes: vm.rosterHeroes,
+                popCap: vm.populationCap,
+                onSelectHero: (String heroId) =>
+                    vm.selectHero(heroId, focusCamera: true),
+                onClose: vm.clearSelection,
+              ),
             ),
           SelectionType.monster when vm.selectedMonster != null =>
             _MonsterSheet(
@@ -173,19 +186,26 @@ class _DrawerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
-        color: const Color(0xF2231C16),
-        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color(0xF8271F18),
+            AppColors.panelBg,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFF8C6E4B),
-          width: 1.5,
+          color: AppColors.brassBorder,
+          width: 1.6,
         ),
         boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: Color(0x88000000),
-            blurRadius: 12,
-            offset: Offset(0, -3),
+            color: Color(0xAA000000),
+            blurRadius: 16,
+            offset: Offset(0, -4),
           ),
         ],
       ),
@@ -197,7 +217,8 @@ class _DrawerCard extends StatelessWidget {
 class _BuildingSheet extends StatelessWidget {
   const _BuildingSheet({
     required this.building,
-    required this.onUpgrade,
+    required this.onUpgradeBatch,
+    required this.onSelectBatchMode,
     required this.onUpgradeManor,
     required this.onUpgradeGrandmasterWing,
     required this.onUnlockItem,
@@ -207,7 +228,8 @@ class _BuildingSheet extends StatelessWidget {
   });
 
   final BuildingSnapshot building;
-  final VoidCallback onUpgrade;
+  final VoidCallback onUpgradeBatch;
+  final void Function(UpgradeBatchMode mode) onSelectBatchMode;
   final VoidCallback onUpgradeManor;
   final VoidCallback onUpgradeGrandmasterWing;
   final bool Function(String itemId) onUnlockItem;
@@ -219,7 +241,7 @@ class _BuildingSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final String subtitle = building.kind == BuildingKind.residentialLot
         ? (building.housingTier == HousingTier.emptyLot
-            ? 'Available 1x1 Housing Plot (Heroes claim for 200g -> +72g/m)'
+            ? 'Available 1×1 Housing Plot (Heroes claim for 200g → +72g/m)'
             : 'Homeowner: ${building.ownerHeroName ?? 'Resident'} • '
                 '+${building.housingRecoveryBonusPercent}% Recovery • '
                 '+${building.passiveGoldPerMin}g/m')
@@ -234,73 +256,99 @@ class _BuildingSheet extends StatelessWidget {
         .where((BuildingItemUnlockSnapshot item) => item.isUnlocked)
         .length;
 
+    final int levelsToShow =
+        building.batchUpgradeLevels > 0 ? building.batchUpgradeLevels : 1;
+    final String upgradeLabel = levelsToShow > 1
+        ? 'Upgrade +$levelsToShow (${AppFormatters.goldLabel(building.batchUpgradeCost)})'
+        : 'Upgrade (${AppFormatters.goldLabel(building.batchUpgradeCost)})';
+
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 380),
+      constraints: const BoxConstraints(maxHeight: 400),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _HeaderRow(
-            badgeLabel: building.kind == BuildingKind.residentialLot ? 'H' : 'T',
-            badgeColor: building.kind == BuildingKind.residentialLot
-                ? const Color(0xFF81C784)
-                : const Color(0xFFFFB74D),
+          DrawerHeaderBar(
+            avatar: EntityAvatar.building(
+              buildingId: building.id,
+              kind: building.kind,
+              housingTier: building.housingTier,
+            ),
             title: building.name,
             subtitle: subtitle,
             onClose: onClose,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Flexible(
-            child: SingleChildScrollView(
+            child: ScrollableSheetBody(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    building.upgradeDescription,
-                    style: const TextStyle(
-                      color: Color(0xFFD7CCC8),
-                      fontSize: 11.5,
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.wellBorder),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Text(
+                          building.upgradeDescription,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
-                            Text(
-                              'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
-                              '→ +${building.nextBonusPercent.toStringAsFixed(1)}%',
-                              style: const TextStyle(
-                                color: Color(0xFFA5D6A7),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
+                                    '→ +${building.batchNextBonusPercent.toStringAsFixed(1)}%',
+                                    style: const TextStyle(
+                                      color: AppColors.emeraldText,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  if (building.batchNextPassiveGoldPerMin > 0)
+                                    Text(
+                                      'Income: +${AppFormatters.goldLabel(building.passiveGoldPerMin)}/m '
+                                      '→ +${AppFormatters.goldLabel(building.batchNextPassiveGoldPerMin)}/m',
+                                      style: const TextStyle(
+                                        color: Color(0xFFFFD54F),
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                            if (building.nextPassiveGoldPerMin > 0)
-                              Text(
-                                'Income: +${building.passiveGoldPerMin}g/m '
-                                '→ +${building.nextPassiveGoldPerMin}g/m',
-                                style: const TextStyle(
-                                  color: Color(0xFFFFD54F),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                            const SizedBox(width: 6),
+                            _BatchModeToggle(
+                              selected: building.batchMode,
+                              onSelect: onSelectBatchMode,
+                            ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _ActionButton(
-                        label: 'Upgrade (${building.nextUpgradeCost}g)',
-                        enabled: building.canAffordUpgrade,
-                        activeColor: const Color(0xFFD99335),
-                        activeTextColor: const Color(0xFF1F160D),
-                        onTap: onUpgrade,
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        GameActionButton(
+                          label: upgradeLabel,
+                          enabled: building.canAffordBatchUpgrade,
+                          activeColor: AppColors.amberFill,
+                          activeTextColor: AppColors.amberText,
+                          onTap: onUpgradeBatch,
+                        ),
+                      ],
+                    ),
                   ),
                   if (building.canUpgradeManor ||
                       (building.isSpecializationHall &&
@@ -333,177 +381,145 @@ class _BuildingSheet extends StatelessWidget {
                       ],
                     ),
                   ],
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(vertical: 8),
-                    color: const Color(0xFF544333),
-                  ),
-                  const Text(
-                    'Heroes Inside',
-                    style: TextStyle(
-                      color: Color(0xFFFFE082),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 64,
-                    child: building.occupants.isEmpty
-                        ? const Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'No heroes inside right now',
-                              style: TextStyle(
-                                color: Color(0xFF8D7D70),
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          )
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: <Widget>[
-                                for (int i = 0;
-                                    i < building.occupants.length;
-                                    i++) ...<Widget>[
-                                  if (i > 0) const SizedBox(width: 8),
-                                  _HeroPortraitCard(
-                                    occupant: building.occupants[i],
-                                    onTap: () => onSelectHero(
-                                      building.occupants[i].heroId,
-                                    ),
-                                  ),
-                                ],
-                              ],
+                  const SizedBox(height: 8),
+                  if (building.occupants.isEmpty)
+                    const StatWell(
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            'Heroes Inside',
+                            style: TextStyle(
+                              color: AppColors.goldHighlight,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                  ),
-                  if (building.items.isNotEmpty) ...<Widget>[
-                    Container(
-                      height: 1,
-                      margin: const EdgeInsets.symmetric(vertical: 8),
-                      color: const Color(0xFF544333),
-                    ),
+                          SizedBox(width: 8),
+                          Text(
+                            '• None right now',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...<Widget>[
                     Text(
-                      'Shop Stock ($unlockedItemCount/${building.items.length} Unlocked)',
+                      'Heroes Inside (${building.occupants.length})',
                       style: const TextStyle(
-                        color: Color(0xFFFFE082),
+                        color: AppColors.goldHighlight,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    for (final BuildingItemUnlockSnapshot item in building.items)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 5),
+                    SizedBox(
+                      height: 64,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
                         child: Row(
                           children: <Widget>[
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    '${item.name} • ${item.statSummary}',
-                                    style: TextStyle(
-                                      color: item.isCharterMet
-                                          ? const Color(0xFFF5EFE6)
-                                          : const Color(0xFF9E8D7B),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${item.classLabel != null ? '${item.classLabel} • ' : ''}'
-                                    'Lv.${item.minLevel}+ • Hero ${item.heroBuyCost}g'
-                                    '${item.lockReason != null ? ' • ${item.lockReason}' : ''}',
-                                    style: TextStyle(
-                                      color: item.isCharterMet
-                                          ? const Color(0xFFBCAAA4)
-                                          : const Color(0xFFFFAB91),
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ],
+                            for (int i = 0;
+                                i < building.occupants.length;
+                                i++) ...<Widget>[
+                              if (i > 0) const SizedBox(width: 8),
+                              _HeroPortraitCard(
+                                occupant: building.occupants[i],
+                                onTap: () => onSelectHero(
+                                  building.occupants[i].heroId,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            if (item.isUnlocked)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF2E5C3E),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(0xFF66BB6A),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Unlocked',
-                                  style: TextStyle(
-                                    color: Color(0xFFC8E6C9),
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              )
-                            else if (!item.isCharterMet)
-                              _ActionButton(
-                                label: 'Needs ${item.minCharterStar}★',
-                                enabled: false,
-                                activeColor: const Color(0xFF4C86C6),
-                                activeTextColor: const Color(0xFFFFFFFF),
-                                onTap: () => onUnlockItem(item.id),
-                              )
-                            else
-                              _ActionButton(
-                                label: 'Unlock (${item.unlockCost}g)',
-                                enabled: item.canUnlock,
-                                activeColor: const Color(0xFF4C86C6),
-                                activeTextColor: const Color(0xFFFFFFFF),
-                                onTap: () => onUnlockItem(item.id),
-                              ),
+                            ],
                           ],
                         ),
                       ),
+                    ),
+                  ],
+                  if (building.itemTracks.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    ShopUpgradeTracksSection(
+                      tracks: building.itemTracks,
+                      unlockedCount: unlockedItemCount,
+                      totalCount: building.items.length,
+                      onUnlockItem: onUnlockItem,
+                    ),
                   ],
                   if (building.skills.isNotEmpty) ...<Widget>[
-                    Container(
-                      height: 1,
-                      margin: const EdgeInsets.symmetric(vertical: 8),
-                      color: const Color(0xFF544333),
-                    ),
+                    const SizedBox(height: 10),
                     const Text(
                       'Guild Hall Skill Tomes',
                       style: TextStyle(
-                        color: Color(0xFFFFE082),
+                        color: AppColors.goldHighlight,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     for (final SkillResearchSnapshot skill in building.skills)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 5),
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: skill.isResearched
+                                ? AppColors.emerald.withValues(alpha: 0.6)
+                                : AppColors.wellBorder,
+                          ),
+                        ),
                         child: Row(
                           children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                '${skill.name} (Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g'
-                                '${skill.isLockedByCharter ? ' • Needs ${skill.minCharterStar}★' : ''}'
-                                '${skill.isLockedByWing ? ' • Needs GM Wing 4★' : ''})',
-                                style: TextStyle(
-                                  color: (skill.isLockedByWing ||
-                                          skill.isLockedByCharter)
-                                      ? const Color(0xFF9E8D7B)
-                                      : const Color(0xFFF5EFE6),
-                                  fontSize: 11.5,
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.wellBg,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: AppColors.brassBorder
+                                      .withValues(alpha: 0.6),
                                 ),
                               ),
+                              child: CustomPaint(
+                                painter: _SkillIconPainter(skillId: skill.id),
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    skill.name,
+                                    style: TextStyle(
+                                      color: (skill.isLockedByWing ||
+                                              skill.isLockedByCharter)
+                                          ? AppColors.textMuted
+                                          : AppColors.textPrimary,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g'
+                                    '${skill.isLockedByCharter ? ' • Needs ${skill.minCharterStar}★' : ''}'
+                                    '${skill.isLockedByWing ? ' • Needs GM Wing 4★' : ''}',
+                                    style: const TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: 9.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
                             if (skill.isResearched)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -511,42 +527,43 @@ class _BuildingSheet extends StatelessWidget {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF2E5C3E),
+                                  color: AppColors.emeraldBg,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(0xFF66BB6A),
-                                  ),
+                                  border: Border.all(color: AppColors.emerald),
                                 ),
                                 child: const Text(
                                   'Researched',
                                   style: TextStyle(
                                     color: Color(0xFFC8E6C9),
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               )
                             else if (skill.isLockedByCharter)
-                              _ActionButton(
+                              GameActionButton(
                                 label: 'Needs ${skill.minCharterStar}★',
+                                compact: true,
                                 enabled: false,
-                                activeColor: const Color(0xFF4C86C6),
+                                activeColor: AppColors.sapphire,
                                 activeTextColor: const Color(0xFFFFFFFF),
                                 onTap: () => onResearch(skill.id),
                               )
                             else if (skill.isLockedByWing)
-                              _ActionButton(
-                                label: 'Needs GM Wing',
+                              GameActionButton(
+                                label: 'GM Wing',
+                                compact: true,
                                 enabled: false,
-                                activeColor: const Color(0xFF4C86C6),
+                                activeColor: AppColors.sapphire,
                                 activeTextColor: const Color(0xFFFFFFFF),
                                 onTap: () => onResearch(skill.id),
                               )
                             else
-                              _ActionButton(
+                              GameActionButton(
                                 label: 'Research (${skill.researchCost}g)',
+                                compact: true,
                                 enabled: skill.canAfford,
-                                activeColor: const Color(0xFF4C86C6),
+                                activeColor: AppColors.sapphire,
                                 activeTextColor: const Color(0xFFFFFFFF),
                                 onTap: () => onResearch(skill.id),
                               ),
@@ -554,6 +571,232 @@ class _BuildingSheet extends StatelessWidget {
                         ),
                       ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BatchModeToggle extends StatelessWidget {
+  const _BatchModeToggle({
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final UpgradeBatchMode selected;
+  final void Function(UpgradeBatchMode mode) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(UpgradeBatchMode mode, String label) {
+      final bool active = mode == selected;
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => onSelect(mode),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: active ? AppColors.amberFill : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: active ? AppColors.amberText : AppColors.textSecondary,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: AppColors.wellBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.wellBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          chip(UpgradeBatchMode.x1, '+1'),
+          chip(UpgradeBatchMode.x5, '+5'),
+          chip(UpgradeBatchMode.max, 'Max'),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroRosterSheet extends StatelessWidget {
+  const _HeroRosterSheet({
+    required this.heroes,
+    required this.popCap,
+    required this.onSelectHero,
+    required this.onClose,
+  });
+
+  final List<HeroSnapshot> heroes;
+  final int popCap;
+  final void Function(String heroId) onSelectHero;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 370),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          DrawerHeaderBar(
+            avatar: const EntityAvatar.emblem(
+              kind: HudEmblem.heroRoster,
+              accentColor: AppColors.goldHighlight,
+            ),
+            title: 'Town Heroes',
+            subtitle: '${heroes.length}/$popCap Roster • Tap a hero to inspect & locate',
+            onClose: onClose,
+          ),
+          const SizedBox(height: 8),
+          Flexible(
+            child: ScrollableSheetBody(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (final HeroSnapshot hero in heroes)
+                    MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () => onSelectHero(hero.id),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBg,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: hero.state == HeroState.knockedOut
+                                  ? AppColors.crimson.withValues(alpha: 0.7)
+                                  : AppColors.wellBorder,
+                            ),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              EntityAvatar.hero(role: hero.role, size: 40),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      hero.pioneerStars > 0
+                                          ? '${hero.name} ${'★' * hero.pioneerStars}'
+                                          : hero.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Lv.${hero.level} ${hero.classDisplayName} • ${hero.pocketGold}g',
+                                      style: const TextStyle(
+                                        color: AppColors.goldHighlight,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: Container(
+                                            height: 4.5,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.wellBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                            ),
+                                            child: Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: FractionallySizedBox(
+                                                widthFactor: hero.maxHp > 0
+                                                    ? (hero.currentHp /
+                                                            hero.maxHp)
+                                                        .clamp(0.0, 1.0)
+                                                    : 0.0,
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    color: hero.state ==
+                                                            HeroState.knockedOut
+                                                        ? AppColors.crimson
+                                                        : AppColors.emerald,
+                                                    borderRadius:
+                                                        BorderRadius.circular(3),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            hero.statusText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: AppColors.textMuted,
+                                              fontSize: 9.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.wellBg,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(
+                                    color: AppColors.brassBorder,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Locate',
+                                  style: TextStyle(
+                                    color: AppColors.goldHighlight,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -693,18 +936,6 @@ class _HeroSheetState extends State<_HeroSheet> {
   @override
   Widget build(BuildContext context) {
     final HeroSnapshot hero = widget.hero;
-    final String badgeCode = switch (hero.role) {
-      HeroRole.squire => 'S',
-      HeroRole.apprentice => 'A',
-      HeroRole.scout => 'R',
-      HeroRole.acolyte => 'C',
-    };
-    final Color badgeColor = switch (hero.role) {
-      HeroRole.squire => const Color(0xFF64B5F6),
-      HeroRole.apprentice => const Color(0xFFCE93D8),
-      HeroRole.scout => const Color(0xFF81C784),
-      HeroRole.acolyte => const Color(0xFFFFD54F),
-    };
     final double hpFrac =
         hero.maxHp > 0 ? (hero.currentHp / hero.maxHp).clamp(0.0, 1.0) : 0.0;
     final double xpFrac = hero.xpToNextLevel > 0
@@ -729,9 +960,8 @@ class _HeroSheetState extends State<_HeroSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _HeaderRow(
-                badgeLabel: badgeCode,
-                badgeColor: badgeColor,
+              DrawerHeaderBar(
+                avatar: EntityAvatar.hero(role: hero.role),
                 title: hero.pioneerStars > 0
                     ? '${hero.name} ${'★' * hero.pioneerStars}'
                     : hero.name,
@@ -1062,13 +1292,24 @@ class _InlineInfoCard extends StatelessWidget {
               MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
+                  key: const Key('inline_info_close'),
                   onTap: onClose,
-                  child: const Text(
-                    'X',
-                    style: TextStyle(
-                      color: Color(0xFFBCAAA4),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF352A21),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      '×',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                      ),
                     ),
                   ),
                 ),
@@ -1637,11 +1878,11 @@ class _MonsterSheetState extends State<_MonsterSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _HeaderRow(
-                badgeLabel: monster.isElite ? 'E' : 'M',
-                badgeColor: monster.isElite
-                    ? const Color(0xFFFFD54F)
-                    : const Color(0xFFEF9A9A),
+              DrawerHeaderBar(
+                avatar: EntityAvatar.monster(
+                  archetypeId: monster.archetypeId,
+                  isElite: monster.isElite,
+                ),
                 title: monster.isElite ? '${monster.name} (Elite)' : monster.name,
                 subtitle:
                     'Lv.${monster.level} • Ring ${monster.ring} • ATK ${monster.atk} • DEF ${monster.def}',
@@ -1747,94 +1988,6 @@ class _MonsterSheetState extends State<_MonsterSheet> {
                 ],
               ),
             ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({
-    required this.badgeLabel,
-    required this.badgeColor,
-    required this.title,
-    required this.subtitle,
-    required this.onClose,
-  });
-
-  final String badgeLabel;
-  final Color badgeColor;
-  final String title;
-  final String subtitle;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 26,
-          height: 26,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: badgeColor.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: badgeColor, width: 1.4),
-          ),
-          child: Text(
-            badgeLabel,
-            style: TextStyle(
-              color: badgeColor,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Color(0xFFFFF8E1),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: Color(0xFFD7CCC8),
-                  fontSize: 11.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-        MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: onClose,
-            child: Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFF362C23),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'X',
-                style: TextStyle(
-                  color: Color(0xFFBCAAA4),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
           ),
         ),
       ],
@@ -1965,6 +2118,12 @@ class _ItemSlotTile extends StatelessWidget {
                 : const Color(0xFFD4A037))
             : const Color(0xFF4F443A));
 
+    final ItemType itemType = switch (slot.slotId) {
+      'weapon' => ItemType.weapon,
+      'armor' => ItemType.armor,
+      _ => ItemType.consumable,
+    };
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1980,13 +2139,40 @@ class _ItemSlotTile extends StatelessWidget {
           child: Stack(
             children: <Widget>[
               Positioned.fill(
-                child: CustomPaint(
-                  painter: _ItemIconPainter(
-                    slotId: slot.slotId,
-                    itemId: slot.itemId,
-                    isPopulated: slot.isPopulated,
-                    role: role,
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: slot.isPopulated
+                      ? Image.asset(
+                          resolveItemSpritePath(
+                            itemId: slot.itemId,
+                            type: itemType,
+                            role: role,
+                          ),
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                          errorBuilder: (
+                            BuildContext context,
+                            Object error,
+                            StackTrace? stackTrace,
+                          ) {
+                            return CustomPaint(
+                              painter: _ItemIconPainter(
+                                slotId: slot.slotId,
+                                itemId: slot.itemId,
+                                isPopulated: slot.isPopulated,
+                                role: role,
+                              ),
+                            );
+                          },
+                        )
+                      : CustomPaint(
+                          painter: _ItemIconPainter(
+                            slotId: slot.slotId,
+                            itemId: slot.itemId,
+                            isPopulated: slot.isPopulated,
+                            role: role,
+                          ),
+                        ),
                 ),
               ),
               if (slot.count != null && slot.maxCount != null)
@@ -2468,12 +2654,14 @@ class _CharterSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _HeaderRow(
-          badgeLabel: '${charter.currentStarRank}★',
-          badgeColor: const Color(0xFFFFD54F),
+        DrawerHeaderBar(
+          avatar: const EntityAvatar.emblem(
+            kind: HudEmblem.charter,
+            accentColor: Color(0xFFFFD54F),
+          ),
           title: '${charter.currentStarRank}-Star: ${charter.currentTitle}',
           subtitle:
-              'Grid ${charter.gridSize}x${charter.gridSize} • Pop ${charter.heroCount}/${charter.populationCap} • ${charter.bossShards} Boss Shards',
+              'Grid ${charter.gridSize}×${charter.gridSize} • Pop ${charter.heroCount}/${charter.populationCap} • ${charter.bossShards} Boss Shards',
           onClose: onClose,
         ),
         const SizedBox(height: 8),
@@ -2614,42 +2802,50 @@ class _BuildCatalogSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 330),
+      constraints: const BoxConstraints(maxHeight: 360),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _HeaderRow(
-            badgeLabel: 'B',
-            badgeColor: const Color(0xFF81C784),
+          DrawerHeaderBar(
+            avatar: const EntityAvatar.emblem(
+              kind: HudEmblem.build,
+              accentColor: Color(0xFF81C784),
+            ),
             title: 'Town Construction Catalog',
             subtitle: 'Current Rank: $charterStarRank-Star Charter',
             onClose: onClose,
           ),
           const SizedBox(height: 8),
           Flexible(
-            child: SingleChildScrollView(
+            child: ScrollableSheetBody(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   for (final BuildableBlueprintSnapshot bp in blueprints)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 6),
+                      margin: const EdgeInsets.only(bottom: 7),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
+                        horizontal: 9,
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF2D241C),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppColors.cardBg,
+                        borderRadius: BorderRadius.circular(11),
                         border: Border.all(
                           color: bp.canBuild
-                              ? const Color(0xFF66BB6A)
-                              : const Color(0xFF544333),
+                              ? AppColors.emerald
+                              : AppColors.wellBorder,
                         ),
                       ),
                       child: Row(
                         children: <Widget>[
+                          EntityAvatar.building(
+                            buildingId: bp.id,
+                            kind: bp.kind,
+                            size: 40,
+                          ),
+                          const SizedBox(width: 9),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2658,7 +2854,7 @@ class _BuildCatalogSheet extends StatelessWidget {
                                   '${bp.name} (${bp.widthTiles}x${bp.heightTiles})'
                                   '${bp.maxCount > 1 ? ' [${bp.builtCount}/${bp.maxCount}]' : ''}',
                                   style: const TextStyle(
-                                    color: Color(0xFFFFF8E1),
+                                    color: AppColors.textPrimary,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -2673,8 +2869,8 @@ class _BuildCatalogSheet extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: !bp.isSkillTreeUnlocked
-                                        ? const Color(0xFFCE93D8)
-                                        : const Color(0xFFBCAAA4),
+                                        ? AppColors.amethyst
+                                        : AppColors.textSecondary,
                                     fontSize: 10,
                                   ),
                                 ),
@@ -2686,33 +2882,36 @@ class _BuildCatalogSheet extends StatelessWidget {
                             const Text(
                               'Built',
                               style: TextStyle(
-                                color: Color(0xFF81C784),
+                                color: AppColors.emeraldText,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                               ),
                             )
                           else if (!bp.isSkillTreeUnlocked)
-                            _ActionButton(
+                            GameActionButton(
                               label: 'Skill Tree',
+                              compact: true,
                               enabled: true,
-                              activeColor: const Color(0xFF6A4C93),
+                              activeColor: AppColors.amethystFill,
                               activeTextColor: const Color(0xFFFFFFFF),
                               onTap: onOpenSkillTree,
                             )
                           else ...<Widget>[
-                            _ActionButton(
+                            GameActionButton(
                               label: 'Place (${bp.buildCost}g)',
+                              compact: true,
                               enabled: bp.canBuild,
-                              activeColor: const Color(0xFF4C86C6),
+                              activeColor: AppColors.sapphire,
                               activeTextColor: const Color(0xFFFFFFFF),
                               onTap: () => onPlace(bp.id),
                             ),
                             const SizedBox(width: 4),
-                            _ActionButton(
+                            GameActionButton(
                               label: 'Auto',
+                              compact: true,
                               enabled: bp.canBuild,
-                              activeColor: const Color(0xFFD99335),
-                              activeTextColor: const Color(0xFF1F160D),
+                              activeColor: AppColors.amberFill,
+                              activeTextColor: AppColors.amberText,
                               onTap: () => onAutoBuild(bp.id),
                             ),
                           ],
@@ -2880,21 +3079,23 @@ class _DungeonListSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 330),
+      constraints: const BoxConstraints(maxHeight: 350),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _HeaderRow(
-            badgeLabel: 'D',
-            badgeColor: const Color(0xFFCE93D8),
+          DrawerHeaderBar(
+            avatar: const EntityAvatar.emblem(
+              kind: HudEmblem.dungeons,
+              accentColor: Color(0xFFCE93D8),
+            ),
             title: 'Set-Piece Dungeons',
             subtitle: '$charterStarRank★ Charter • $totalCleared Clears',
             onClose: onClose,
           ),
           const SizedBox(height: 8),
           Flexible(
-            child: SingleChildScrollView(
+            child: ScrollableSheetBody(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -3005,9 +3206,11 @@ class _DungeonSheetState extends State<_DungeonSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _HeaderRow(
-          badgeLabel: 'D',
-          badgeColor: Color(d.accentColorHex),
+        DrawerHeaderBar(
+          avatar: EntityAvatar.emblem(
+            kind: HudEmblem.dungeons,
+            accentColor: Color(d.accentColorHex),
+          ),
           title: d.name,
           subtitle: d.tier == DungeonTier.abyssalEndgame
               ? 'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • +${d.crownSealReward}♛ • ${d.clearCount} Clears'
@@ -3244,21 +3447,28 @@ class _PrestigeSheet extends StatelessWidget {
     final PrestigePreview p = snapshot.preview;
     final int selectedCount = snapshot.selectedPioneerIds.length;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 370),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _HeaderRow(
-              badgeLabel: 'FR${p.currentFrontierRank}',
-              badgeColor: const Color(0xFFCE93D8),
-              title: 'Found a New Charter',
-              subtitle:
-                  '${p.currentBiome.displayName} → ${p.nextBiome.displayName} (FR ${p.nextFrontierRank})',
-              onClose: onClose,
+      constraints: const BoxConstraints(maxHeight: 380),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          DrawerHeaderBar(
+            avatar: const EntityAvatar.emblem(
+              kind: HudEmblem.prestige,
+              accentColor: AppColors.amethyst,
             ),
-            const SizedBox(height: 6),
+            title: 'Found a New Charter',
+            subtitle:
+                '${p.currentBiome.displayName} → ${p.nextBiome.displayName} (FR ${p.nextFrontierRank})',
+            onClose: onClose,
+          ),
+          const SizedBox(height: 6),
+          Flexible(
+            child: ScrollableSheetBody(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
             _ReqLine(
               label: '5-Star Royal Charter Reached',
               met: p.isCharter5Star,
@@ -3384,6 +3594,9 @@ class _PrestigeSheet extends StatelessWidget {
             ),
           ],
         ),
+            ),
+          ),
+        ],
       ),
     );
   }

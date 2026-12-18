@@ -892,21 +892,98 @@ class SimulationEngine {
     return true;
   }
 
-  /// Purchases the next infinite micro-upgrade tier for [buildingId] if
-  /// Treasury funds are sufficient (applying `C4_THRIFTY_ARCHITECT` discount).
-  bool upgradeBuilding(String buildingId) {
+  /// Upper cap on bulk building micro-upgrades purchased in a single action.
+  static const int maxBulkUpgradeLevels = 100;
+
+  /// Quotes the cost and resulting stats of upgrading [buildingId] by
+  /// [exactLevels], or as many affordable levels as possible when `null` (`Max`).
+  BuildingBulkUpgradeQuote quoteBuildingUpgrade(
+    String buildingId, {
+    required int? exactLevels,
+  }) {
     final BuildingState? building = buildings[buildingId];
     if (building == null) {
-      return false;
+      return const BuildingBulkUpgradeQuote(
+        levels: 0,
+        totalCost: 0,
+        nextBonusPercent: 0.0,
+        nextPassiveGoldPerMin: 0,
+        canAfford: false,
+      );
     }
-    final int cost = building.nextUpgradeCostWithDiscount(
-      skillBonuses.microUpgradeCostDiscount,
+    final double discount = skillBonuses.microUpgradeCostDiscount;
+    if (exactLevels != null) {
+      final int targetCount = exactLevels.clamp(1, maxBulkUpgradeLevels);
+      int totalCost = 0;
+      for (int i = 0; i < targetCount; i++) {
+        totalCost +=
+            building.upgradeCostForLevel(building.upgradeLevel + i, discount);
+      }
+      final int targetLevel = building.upgradeLevel + targetCount;
+      return BuildingBulkUpgradeQuote(
+        levels: targetCount,
+        totalCost: totalCost,
+        nextBonusPercent: building.bonusForLevel(targetLevel) * 100.0,
+        nextPassiveGoldPerMin:
+            building.passiveGoldPerMinForLevel(targetLevel).round(),
+        canAfford: treasuryGold >= totalCost,
+      );
+    }
+
+    int count = 0;
+    int totalCost = 0;
+    while (count < maxBulkUpgradeLevels) {
+      final int nextCost = building.upgradeCostForLevel(
+        building.upgradeLevel + count,
+        discount,
+      );
+      if (totalCost + nextCost > treasuryGold) {
+        break;
+      }
+      totalCost += nextCost;
+      count += 1;
+    }
+    if (count == 0) {
+      final int firstCost =
+          building.upgradeCostForLevel(building.upgradeLevel, discount);
+      final int nextLevel = building.upgradeLevel + 1;
+      return BuildingBulkUpgradeQuote(
+        levels: 0,
+        totalCost: firstCost,
+        nextBonusPercent: building.bonusForLevel(nextLevel) * 100.0,
+        nextPassiveGoldPerMin:
+            building.passiveGoldPerMinForLevel(nextLevel).round(),
+        canAfford: false,
+      );
+    }
+    final int targetLevel = building.upgradeLevel + count;
+    return BuildingBulkUpgradeQuote(
+      levels: count,
+      totalCost: totalCost,
+      nextBonusPercent: building.bonusForLevel(targetLevel) * 100.0,
+      nextPassiveGoldPerMin:
+          building.passiveGoldPerMinForLevel(targetLevel).round(),
+      canAfford: true,
     );
-    if (treasuryGold < cost) {
-      return false;
+  }
+
+  /// Purchases [exactLevels] micro-upgrade tiers (or max affordable up to
+  /// [maxBulkUpgradeLevels] when `null`) for [buildingId]. Returns the number
+  /// of levels purchased (`0` if unaffordable or invalid).
+  int upgradeBuildingBulk(String buildingId, {int? exactLevels}) {
+    final BuildingState? building = buildings[buildingId];
+    if (building == null) {
+      return 0;
     }
-    treasuryGold -= cost;
-    building.upgradeLevel += 1;
+    final BuildingBulkUpgradeQuote quote = quoteBuildingUpgrade(
+      buildingId,
+      exactLevels: exactLevels,
+    );
+    if (!quote.canAfford || quote.levels <= 0) {
+      return 0;
+    }
+    treasuryGold = math.max(0, treasuryGold - quote.totalCost);
+    building.upgradeLevel += quote.levels;
 
     if (building.id == 'inn_cozy_tavern') {
       for (final HeroEntity h in heroes) {
@@ -923,7 +1000,13 @@ class SimulationEngine {
         entityId: building.id,
       ),
     );
-    return true;
+    return quote.levels;
+  }
+
+  /// Purchases the next infinite micro-upgrade tier for [buildingId] if
+  /// Treasury funds are sufficient (applying `C4_THRIFTY_ARCHITECT` discount).
+  bool upgradeBuilding(String buildingId) {
+    return upgradeBuildingBulk(buildingId, exactLevels: 1) > 0;
   }
 
   /// Assigns a Tier-2 or Tier-3 [targetClassId] Career Goal for [heroId].
@@ -1273,11 +1356,43 @@ class SimulationEngine {
   /// Returns `true` when [itemId] has been unlocked for sale by the player.
   bool isItemUnlocked(String itemId) => unlockedItemIds.contains(itemId);
 
-  /// Returns `true` when [item]'s host building is built in town and the
-  /// Town Charter satisfies `item.minCharterStar`.
+  /// Returns all configured items in the same sequential upgrade track as
+  /// [item], ordered from lowest tier to highest tier.
+  List<ItemDefinition> itemsInTrackFor(ItemDefinition item) {
+    final String key = item.trackKey;
+    final List<ItemDefinition> track = config.items
+        .where((ItemDefinition candidate) => candidate.trackKey == key)
+        .toList(growable: false)
+      ..sort(ItemDefinition.compareTierOrder);
+    return track;
+  }
+
+  /// Returns the immediately preceding tier item required before [item] can
+  /// be unlocked, or `null` if [item] is the first tier in its track.
+  ItemDefinition? prerequisiteItemFor(ItemDefinition item) {
+    final List<ItemDefinition> track = itemsInTrackFor(item);
+    for (int i = 0; i < track.length; i++) {
+      if (track[i].id == item.id) {
+        return i > 0 ? track[i - 1] : null;
+      }
+    }
+    return null;
+  }
+
+  /// Returns `true` when [item]'s immediately preceding track tier is already
+  /// unlocked (or when [item] is tier 1 of its track).
+  bool isItemPrerequisiteMet(ItemDefinition item) {
+    final ItemDefinition? prev = prerequisiteItemFor(item);
+    return prev == null || unlockedItemIds.contains(prev.id);
+  }
+
+  /// Returns `true` when [item]'s host building is built in town, the Town
+  /// Charter satisfies `item.minCharterStar`, and the previous tier in the
+  /// same upgrade track is unlocked.
   bool areItemUnlockRequirementsMet(ItemDefinition item) {
     return buildings.containsKey(item.buildingId) &&
-        charterStarRank >= item.minCharterStar;
+        charterStarRank >= item.minCharterStar &&
+        isItemPrerequisiteMet(item);
   }
 
   /// Returns `true` when [itemId] is currently locked, all building & Charter
