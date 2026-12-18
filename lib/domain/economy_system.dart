@@ -52,12 +52,16 @@ class EconomySystem {
   int buyPotions({
     required HeroEntity hero,
     required ItemDefinition potionItem,
+    required Set<String> unlockedItemIds,
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     BuildingState? royalTaxOffice,
     double skillTreeTaxBonus = 0.0,
   }) {
+    if (!unlockedItemIds.contains(potionItem.id)) {
+      return 0;
+    }
     int bought = 0;
     while (hero.potions < hero.maxPotions && hero.pocketGold >= potionItem.price) {
       hero.pocketGold -= potionItem.price;
@@ -74,15 +78,45 @@ class EconomySystem {
     return bought;
   }
 
-  /// Finds the strongest unlocked potion available for [hero] at [charterStarRank].
-  ItemDefinition? findBestAffordablePotion(
+  /// Finds the strongest unlocked potion available for [hero] at [charterStarRank],
+  /// regardless of pocket gold (used when drinking carried vials and for UI).
+  ItemDefinition? findBestUnlockedPotion(
     HeroEntity hero,
     List<ItemDefinition> catalog, {
+    required Set<String> unlockedItemIds,
     int charterStarRank = 1,
   }) {
     ItemDefinition? best;
     for (final ItemDefinition item in catalog) {
       if (item.type != ItemType.consumable) {
+        continue;
+      }
+      if (!unlockedItemIds.contains(item.id)) {
+        continue;
+      }
+      if (item.minCharterStar > charterStarRank || hero.level < item.minLevel) {
+        continue;
+      }
+      if (best == null || item.healAmount > best.healAmount) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Finds the strongest unlocked potion available for [hero] at [charterStarRank].
+  ItemDefinition? findBestAffordablePotion(
+    HeroEntity hero,
+    List<ItemDefinition> catalog, {
+    required Set<String> unlockedItemIds,
+    int charterStarRank = 1,
+  }) {
+    ItemDefinition? best;
+    for (final ItemDefinition item in catalog) {
+      if (item.type != ItemType.consumable) {
+        continue;
+      }
+      if (!unlockedItemIds.contains(item.id)) {
         continue;
       }
       if (item.minCharterStar > charterStarRank || hero.level < item.minLevel) {
@@ -99,10 +133,11 @@ class EconomySystem {
   }
 
   /// Finds the strongest affordable equipment upgrade for [hero] unlocked by
-  /// [charterStarRank].
+  /// [unlockedItemIds] and [charterStarRank].
   ItemDefinition? findBestAffordableEquipment(
     HeroEntity hero,
     List<ItemDefinition> catalog, {
+    required Set<String> unlockedItemIds,
     int charterStarRank = 1,
   }) {
     ItemDefinition? bestChoice;
@@ -110,6 +145,9 @@ class EconomySystem {
 
     for (final ItemDefinition item in catalog) {
       if (item.type == ItemType.consumable || item.type == ItemType.pastry) {
+        continue;
+      }
+      if (!unlockedItemIds.contains(item.id)) {
         continue;
       }
       if (item.classReq != null && item.classReq != hero.role) {
@@ -132,10 +170,12 @@ class EconomySystem {
     return bestChoice;
   }
 
-  /// Finds the strongest affordable Cozy Bakery pastry for [hero].
+  /// Finds the strongest affordable Cozy Bakery pastry for [hero] unlocked by
+  /// [unlockedItemIds] and [charterStarRank].
   ItemDefinition? findBestAffordablePastry(
     HeroEntity hero,
     List<ItemDefinition> catalog, {
+    required Set<String> unlockedItemIds,
     int charterStarRank = 1,
   }) {
     if (hero.hasPastryBuff) {
@@ -144,6 +184,9 @@ class EconomySystem {
     ItemDefinition? best;
     for (final ItemDefinition item in catalog) {
       if (item.type != ItemType.pastry) {
+        continue;
+      }
+      if (!unlockedItemIds.contains(item.id)) {
         continue;
       }
       if (item.minCharterStar > charterStarRank || hero.level < item.minLevel) {
@@ -164,6 +207,7 @@ class EconomySystem {
   bool buyPastry({
     required HeroEntity hero,
     required ItemDefinition pastry,
+    required Set<String> unlockedItemIds,
     required BuildingState? bakery,
     required BuildingState? smithy,
     required int Function() getTreasury,
@@ -171,7 +215,9 @@ class EconomySystem {
     BuildingState? royalTaxOffice,
     double skillTreeTaxBonus = 0.0,
   }) {
-    if (pastry.type != ItemType.pastry || hero.pocketGold < pastry.price) {
+    if (!unlockedItemIds.contains(pastry.id) ||
+        pastry.type != ItemType.pastry ||
+        hero.pocketGold < pastry.price) {
       return false;
     }
     final double ovenBonus = bakery?.totalBonus ?? 0.0;
@@ -252,13 +298,16 @@ class EconomySystem {
   bool buyAndEquipItem({
     required HeroEntity hero,
     required ItemDefinition item,
+    required Set<String> unlockedItemIds,
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     BuildingState? royalTaxOffice,
     double skillTreeTaxBonus = 0.0,
   }) {
-    if (hero.level < item.minLevel || hero.pocketGold < item.price) {
+    if (!unlockedItemIds.contains(item.id) ||
+        hero.level < item.minLevel ||
+        hero.pocketGold < item.price) {
       return false;
     }
     if (item.classReq != null && item.classReq != hero.role) {
@@ -452,6 +501,7 @@ class EconomySystem {
     required HeroEntity hero,
     required List<ItemDefinition> items,
     required List<SkillDefinition> skills,
+    required Set<String> unlockedItemIds,
     required Set<String> researchedSkillIds,
     Map<String, BuildingState> buildings = const <String, BuildingState>{},
     int charterStarRank = 1,
@@ -463,6 +513,7 @@ class EconomySystem {
     final ItemDefinition? potion = findBestAffordablePotion(
       hero,
       items,
+      unlockedItemIds: unlockedItemIds,
       charterStarRank: charterStarRank,
     );
     if (potion != null && needsPotions(hero, potion)) {
@@ -473,6 +524,7 @@ class EconomySystem {
       if (findBestAffordableEquipment(
             hero,
             items,
+            unlockedItemIds: unlockedItemIds,
             charterStarRank: charterStarRank,
           ) !=
           null) {
@@ -482,6 +534,7 @@ class EconomySystem {
           findBestAffordablePastry(
                 hero,
                 items,
+                unlockedItemIds: unlockedItemIds,
                 charterStarRank: charterStarRank,
               ) !=
               null) {

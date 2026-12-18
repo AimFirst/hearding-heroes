@@ -24,6 +24,7 @@ class ContextualDrawer extends StatelessWidget {
                 onUpgrade: vm.upgradeSelectedBuilding,
                 onUpgradeManor: vm.upgradeSelectedCottageToManor,
                 onUpgradeGrandmasterWing: vm.upgradeSelectedBuildingGrandmasterWing,
+                onUnlockItem: vm.unlockItem,
                 onResearch: vm.researchSkill,
                 onSelectHero: vm.selectHero,
                 onClose: vm.clearSelection,
@@ -164,6 +165,7 @@ class _BuildingSheet extends StatelessWidget {
     required this.onUpgrade,
     required this.onUpgradeManor,
     required this.onUpgradeGrandmasterWing,
+    required this.onUnlockItem,
     required this.onResearch,
     required this.onSelectHero,
     required this.onClose,
@@ -173,6 +175,7 @@ class _BuildingSheet extends StatelessWidget {
   final VoidCallback onUpgrade;
   final VoidCallback onUpgradeManor;
   final VoidCallback onUpgradeGrandmasterWing;
+  final bool Function(String itemId) onUnlockItem;
   final bool Function(String skillId) onResearch;
   final void Function(String heroId) onSelectHero;
   final VoidCallback onClose;
@@ -192,201 +195,336 @@ class _BuildingSheet extends StatelessWidget {
             : '${building.upgradeName} • Lv.${building.upgradeLevel}'
                 '${building.passiveGoldPerMin > 0 ? ' • +${building.passiveGoldPerMin}g/m' : ''}');
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _HeaderRow(
-          badgeLabel: building.kind == BuildingKind.residentialLot ? 'H' : 'T',
-          badgeColor: building.kind == BuildingKind.residentialLot
-              ? const Color(0xFF81C784)
-              : const Color(0xFFFFB74D),
-          title: building.name,
-          subtitle: subtitle,
-          onClose: onClose,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          building.upgradeDescription,
-          style: const TextStyle(color: Color(0xFFD7CCC8), fontSize: 11.5),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: <Widget>[
-            Expanded(
+    final int unlockedItemCount = building.items
+        .where((BuildingItemUnlockSnapshot item) => item.isUnlocked)
+        .length;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 380),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _HeaderRow(
+            badgeLabel: building.kind == BuildingKind.residentialLot ? 'H' : 'T',
+            badgeColor: building.kind == BuildingKind.residentialLot
+                ? const Color(0xFF81C784)
+                : const Color(0xFFFFB74D),
+            title: building.name,
+            subtitle: subtitle,
+            onClose: onClose,
+          ),
+          const SizedBox(height: 6),
+          Flexible(
+            child: SingleChildScrollView(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Text(
-                    'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
-                    '→ +${building.nextBonusPercent.toStringAsFixed(1)}%',
+                    building.upgradeDescription,
                     style: const TextStyle(
-                      color: Color(0xFFA5D6A7),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (building.nextPassiveGoldPerMin > 0)
-                    Text(
-                      'Income: +${building.passiveGoldPerMin}g/m '
-                      '→ +${building.nextPassiveGoldPerMin}g/m',
-                      style: const TextStyle(
-                        color: Color(0xFFFFD54F),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            _ActionButton(
-              label: 'Upgrade (${building.nextUpgradeCost}g)',
-              enabled: building.canAffordUpgrade,
-              activeColor: const Color(0xFFD99335),
-              activeTextColor: const Color(0xFF1F160D),
-              onTap: onUpgrade,
-            ),
-          ],
-        ),
-        if (building.canUpgradeManor ||
-            (building.isSpecializationHall && !building.hasGrandmasterWing)) ...<Widget>[
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.end,
-            children: <Widget>[
-              if (building.canUpgradeManor)
-                _ActionButton(
-                  label: 'Manor (${EconomySystem.manorUpgradeCost}g)',
-                  enabled: true,
-                  activeColor: const Color(0xFF42A5F5),
-                  activeTextColor: const Color(0xFFFFFFFF),
-                  onTap: onUpgradeManor,
-                ),
-              if (building.isSpecializationHall && !building.hasGrandmasterWing)
-                _ActionButton(
-                  label: building.isWingSkillTreeUnlocked
-                      ? 'GM Wing (4★ • ${building.grandmasterWingCost}g)'
-                      : 'GM Wing (${building.requiredWingSkillNodeName ?? 'Skill Tree'})',
-                  enabled: building.canUpgradeGrandmasterWing,
-                  activeColor: const Color(0xFF7E57C2),
-                  activeTextColor: const Color(0xFFFFFFFF),
-                  onTap: onUpgradeGrandmasterWing,
-                ),
-            ],
-          ),
-        ],
-        Container(
-          height: 1,
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          color: const Color(0xFF544333),
-        ),
-        const Text(
-          'Heroes Inside',
-          style: TextStyle(
-            color: Color(0xFFFFE082),
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 64,
-          child: building.occupants.isEmpty
-              ? const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'No heroes inside right now',
-                    style: TextStyle(
-                      color: Color(0xFF8D7D70),
+                      color: Color(0xFFD7CCC8),
                       fontSize: 11.5,
                     ),
                   ),
-                )
-              : SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                  const SizedBox(height: 8),
+                  Row(
                     children: <Widget>[
-                      for (int i = 0; i < building.occupants.length; i++)
-                        ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          _HeroPortraitCard(
-                            occupant: building.occupants[i],
-                            onTap: () =>
-                                onSelectHero(building.occupants[i].heroId),
-                          ),
-                        ],
-                    ],
-                  ),
-                ),
-        ),
-        if (building.skills.isNotEmpty) ...<Widget>[
-          Container(
-            height: 1,
-            margin: const EdgeInsets.symmetric(vertical: 8),
-            color: const Color(0xFF544333),
-          ),
-          const Text(
-            'Guild Hall Skill Tomes',
-            style: TextStyle(
-              color: Color(0xFFFFE082),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          for (final SkillResearchSnapshot skill in building.skills)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      '${skill.name} (Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g'
-                      '${skill.isLockedByWing ? ' • Needs GM Wing 4★' : ''})',
-                      style: TextStyle(
-                        color: skill.isLockedByWing
-                            ? const Color(0xFF9E8D7B)
-                            : const Color(0xFFF5EFE6),
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ),
-                  if (skill.isResearched)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2E5C3E),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFF66BB6A)),
-                      ),
-                      child: const Text(
-                        'Researched',
-                        style: TextStyle(
-                          color: Color(0xFFC8E6C9),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Bonus: +${building.currentBonusPercent.toStringAsFixed(1)}% '
+                              '→ +${building.nextBonusPercent.toStringAsFixed(1)}%',
+                              style: const TextStyle(
+                                color: Color(0xFFA5D6A7),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (building.nextPassiveGoldPerMin > 0)
+                              Text(
+                                'Income: +${building.passiveGoldPerMin}g/m '
+                                '→ +${building.nextPassiveGoldPerMin}g/m',
+                                style: const TextStyle(
+                                  color: Color(0xFFFFD54F),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    )
-                  else
-                    _ActionButton(
-                      label: 'Research (${skill.researchCost}g)',
-                      enabled: skill.canAfford,
-                      activeColor: const Color(0xFF4C86C6),
-                      activeTextColor: const Color(0xFFFFFFFF),
-                      onTap: () => onResearch(skill.id),
+                      const SizedBox(width: 8),
+                      _ActionButton(
+                        label: 'Upgrade (${building.nextUpgradeCost}g)',
+                        enabled: building.canAffordUpgrade,
+                        activeColor: const Color(0xFFD99335),
+                        activeTextColor: const Color(0xFF1F160D),
+                        onTap: onUpgrade,
+                      ),
+                    ],
+                  ),
+                  if (building.canUpgradeManor ||
+                      (building.isSpecializationHall &&
+                          !building.hasGrandmasterWing)) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: <Widget>[
+                        if (building.canUpgradeManor)
+                          _ActionButton(
+                            label: 'Manor (${EconomySystem.manorUpgradeCost}g)',
+                            enabled: true,
+                            activeColor: const Color(0xFF42A5F5),
+                            activeTextColor: const Color(0xFFFFFFFF),
+                            onTap: onUpgradeManor,
+                          ),
+                        if (building.isSpecializationHall &&
+                            !building.hasGrandmasterWing)
+                          _ActionButton(
+                            label: building.isWingSkillTreeUnlocked
+                                ? 'GM Wing (4★ • ${building.grandmasterWingCost}g)'
+                                : 'GM Wing (${building.requiredWingSkillNodeName ?? 'Skill Tree'})',
+                            enabled: building.canUpgradeGrandmasterWing,
+                            activeColor: const Color(0xFF7E57C2),
+                            activeTextColor: const Color(0xFFFFFFFF),
+                            onTap: onUpgradeGrandmasterWing,
+                          ),
+                      ],
                     ),
+                  ],
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    color: const Color(0xFF544333),
+                  ),
+                  const Text(
+                    'Heroes Inside',
+                    style: TextStyle(
+                      color: Color(0xFFFFE082),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 64,
+                    child: building.occupants.isEmpty
+                        ? const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'No heroes inside right now',
+                              style: TextStyle(
+                                color: Color(0xFF8D7D70),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: <Widget>[
+                                for (int i = 0;
+                                    i < building.occupants.length;
+                                    i++) ...<Widget>[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  _HeroPortraitCard(
+                                    occupant: building.occupants[i],
+                                    onTap: () => onSelectHero(
+                                      building.occupants[i].heroId,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                  ),
+                  if (building.items.isNotEmpty) ...<Widget>[
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      color: const Color(0xFF544333),
+                    ),
+                    Text(
+                      'Shop Stock ($unlockedItemCount/${building.items.length} Unlocked)',
+                      style: const TextStyle(
+                        color: Color(0xFFFFE082),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final BuildingItemUnlockSnapshot item in building.items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    '${item.name} • ${item.statSummary}',
+                                    style: TextStyle(
+                                      color: item.isCharterMet
+                                          ? const Color(0xFFF5EFE6)
+                                          : const Color(0xFF9E8D7B),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${item.classLabel != null ? '${item.classLabel} • ' : ''}'
+                                    'Lv.${item.minLevel}+ • Hero ${item.heroBuyCost}g'
+                                    '${item.lockReason != null ? ' • ${item.lockReason}' : ''}',
+                                    style: TextStyle(
+                                      color: item.isCharterMet
+                                          ? const Color(0xFFBCAAA4)
+                                          : const Color(0xFFFFAB91),
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            if (item.isUnlocked)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF2E5C3E),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF66BB6A),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Unlocked',
+                                  style: TextStyle(
+                                    color: Color(0xFFC8E6C9),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              )
+                            else if (!item.isCharterMet)
+                              _ActionButton(
+                                label: 'Needs ${item.minCharterStar}★',
+                                enabled: false,
+                                activeColor: const Color(0xFF4C86C6),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: () => onUnlockItem(item.id),
+                              )
+                            else
+                              _ActionButton(
+                                label: 'Unlock (${item.unlockCost}g)',
+                                enabled: item.canUnlock,
+                                activeColor: const Color(0xFF4C86C6),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: () => onUnlockItem(item.id),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  if (building.skills.isNotEmpty) ...<Widget>[
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      color: const Color(0xFF544333),
+                    ),
+                    const Text(
+                      'Guild Hall Skill Tomes',
+                      style: TextStyle(
+                        color: Color(0xFFFFE082),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final SkillResearchSnapshot skill in building.skills)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                '${skill.name} (Lv.${skill.minLevel}+ • Hero ${skill.heroBuyCost}g'
+                                '${skill.isLockedByCharter ? ' • Needs ${skill.minCharterStar}★' : ''}'
+                                '${skill.isLockedByWing ? ' • Needs GM Wing 4★' : ''})',
+                                style: TextStyle(
+                                  color: (skill.isLockedByWing ||
+                                          skill.isLockedByCharter)
+                                      ? const Color(0xFF9E8D7B)
+                                      : const Color(0xFFF5EFE6),
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                            if (skill.isResearched)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF2E5C3E),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF66BB6A),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Researched',
+                                  style: TextStyle(
+                                    color: Color(0xFFC8E6C9),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              )
+                            else if (skill.isLockedByCharter)
+                              _ActionButton(
+                                label: 'Needs ${skill.minCharterStar}★',
+                                enabled: false,
+                                activeColor: const Color(0xFF4C86C6),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: () => onResearch(skill.id),
+                              )
+                            else if (skill.isLockedByWing)
+                              _ActionButton(
+                                label: 'Needs GM Wing',
+                                enabled: false,
+                                activeColor: const Color(0xFF4C86C6),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: () => onResearch(skill.id),
+                              )
+                            else
+                              _ActionButton(
+                                label: 'Research (${skill.researchCost}g)',
+                                enabled: skill.canAfford,
+                                activeColor: const Color(0xFF4C86C6),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: () => onResearch(skill.id),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
+          ),
         ],
-      ],
+      ),
     );
   }
 }

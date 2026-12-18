@@ -54,6 +54,7 @@ class HeroAiStateMachine {
     required Map<String, BuildingState> buildings,
     required List<MonsterEntity> monsters,
     required List<MonsterCamp> camps,
+    required Set<String> unlockedItemIds,
     required Set<String> researchedSkillIds,
     required double dt,
     required int Function() getTreasury,
@@ -122,6 +123,7 @@ class HeroAiStateMachine {
           bakery: bakery,
           royalTaxOffice: royalTaxOffice,
           skillTreeTaxBonus: skillBonuses.salesTaxBonus,
+          unlockedItemIds: unlockedItemIds,
           gridSize: gridSize,
           charterStarRank: charterStarRank,
           dt: dt,
@@ -150,6 +152,7 @@ class HeroAiStateMachine {
           buildings: buildings,
           monsters: monsters,
           camps: camps,
+          unlockedItemIds: unlockedItemIds,
           researchedSkillIds: researchedSkillIds,
           gridSize: gridSize,
           charterStarRank: charterStarRank,
@@ -242,6 +245,7 @@ class HeroAiStateMachine {
     required BuildingState? bakery,
     required BuildingState? royalTaxOffice,
     required double skillTreeTaxBonus,
+    required Set<String> unlockedItemIds,
     required int gridSize,
     required int charterStarRank,
     required double dt,
@@ -249,7 +253,11 @@ class HeroAiStateMachine {
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
   }) {
-    final ItemDefinition? potionItem = _findPotionItem(hero, charterStarRank);
+    final ItemDefinition? potionItem = _findPotionItem(
+      hero,
+      unlockedItemIds,
+      charterStarRank,
+    );
 
     // Sub-step 0: Visit Apothecary if potions are needed & affordable.
     if (hero.shopSubStep == 0) {
@@ -263,6 +271,7 @@ class HeroAiStateMachine {
           final int bought = economy.buyPotions(
             hero: hero,
             potionItem: potionItem,
+            unlockedItemIds: unlockedItemIds,
             smithy: smithy,
             royalTaxOffice: royalTaxOffice,
             skillTreeTaxBonus: skillTreeTaxBonus,
@@ -311,6 +320,7 @@ class HeroAiStateMachine {
           : economy.findBestAffordableEquipment(
               hero,
               config.items,
+              unlockedItemIds: unlockedItemIds,
               charterStarRank: charterStarRank,
             );
       if (smithy != null && hero.insideBuildingId == smithy.id) {
@@ -323,6 +333,7 @@ class HeroAiStateMachine {
             economy.buyAndEquipItem(
               hero: hero,
               item: upgrade,
+              unlockedItemIds: unlockedItemIds,
               smithy: smithy,
               royalTaxOffice: royalTaxOffice,
               skillTreeTaxBonus: skillTreeTaxBonus,
@@ -363,6 +374,7 @@ class HeroAiStateMachine {
         ? economy.findBestAffordablePastry(
             hero,
             config.items,
+            unlockedItemIds: unlockedItemIds,
             charterStarRank: charterStarRank,
           )
         : null;
@@ -376,6 +388,7 @@ class HeroAiStateMachine {
           economy.buyPastry(
             hero: hero,
             pastry: pastry,
+            unlockedItemIds: unlockedItemIds,
             bakery: bakery,
             smithy: smithy,
             royalTaxOffice: royalTaxOffice,
@@ -610,6 +623,7 @@ class HeroAiStateMachine {
     required Map<String, BuildingState> buildings,
     required List<MonsterEntity> monsters,
     required List<MonsterCamp> camps,
+    required Set<String> unlockedItemIds,
     required Set<String> researchedSkillIds,
     required int gridSize,
     required int charterStarRank,
@@ -637,6 +651,7 @@ class HeroAiStateMachine {
           hero: hero,
           items: config.items,
           skills: config.skills,
+          unlockedItemIds: unlockedItemIds,
           researchedSkillIds: researchedSkillIds,
           buildings: buildings,
           charterStarRank: charterStarRank,
@@ -717,8 +732,12 @@ class HeroAiStateMachine {
     final double mageBonus = buildings['mages_tower']?.totalBonus ?? 0.0;
     final double scoutBonus = buildings['scouts_lodge']?.totalBonus ?? 0.0;
     final double acolyteBonus = buildings['acolytes_chapel']?.totalBonus ?? 0.0;
-    final ItemDefinition? bestPotion =
-        _findPotionItem(hero, charterStarRank);
+    final ItemDefinition? bestPotion = economy.findBestUnlockedPotion(
+      hero,
+      config.items,
+      unlockedItemIds: unlockedItemIds,
+      charterStarRank: charterStarRank,
+    );
 
     if (action.type == CombatActionType.basicAttack ||
         action.type == CombatActionType.castSkill) {
@@ -990,10 +1009,15 @@ class HeroAiStateMachine {
     return tMin <= tMax;
   }
 
-  ItemDefinition? _findPotionItem(HeroEntity hero, int charterStarRank) {
+  ItemDefinition? _findPotionItem(
+    HeroEntity hero,
+    Set<String> unlockedItemIds,
+    int charterStarRank,
+  ) {
     return economy.findBestAffordablePotion(
       hero,
       config.items,
+      unlockedItemIds: unlockedItemIds,
       charterStarRank: charterStarRank,
     );
   }

@@ -171,6 +171,7 @@
       "buildingId": "apothecary",
       "classReq": null,
       "minLevel": 1,
+      "unlockCost": 30,
       "price": 15,
       "healAmount": 40
     },
@@ -181,6 +182,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -191,6 +193,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -201,6 +204,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 25,
       "defBonus": 2
@@ -212,6 +216,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 15,
       "defBonus": 1,
@@ -224,6 +229,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 9
     },
@@ -234,6 +240,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 9
     }

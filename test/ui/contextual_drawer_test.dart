@@ -267,4 +267,72 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('Building drawer shows Shop Stock unlocks and enforces Charter gates',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+    engine.treasuryGold = 5000;
+    vm.selectBuilding('weapon_smithy');
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 420,
+              child: ContextualDrawer(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Shop Stock (0/20 Unlocked)'), findsOneWidget);
+    expect(find.textContaining('Bronze Sword'), findsOneWidget);
+    expect(find.text('Unlock (60g)'), findsWidgets);
+
+    // Unlock Bronze Sword -> deducts 60g and transitions button to Unlocked badge.
+    await tester.tap(find.text('Unlock (60g)').first);
+    await tester.pump();
+    expect(engine.isItemUnlocked('wpn_bronze_sword'), isTrue);
+    expect(engine.treasuryGold, equals(4940));
+    expect(find.text('Shop Stock (1/20 Unlocked)'), findsOneWidget);
+    expect(find.text('Unlocked'), findsOneWidget);
+
+    // Scroll to 2*-gated Iron Greatsword and verify Needs 2* cannot be unlocked at 1*.
+    final Finder ironFinder = find.textContaining('Iron Greatsword');
+    await tester.scrollUntilVisible(
+      ironFinder,
+      120.0,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump();
+    expect(ironFinder, findsOneWidget);
+    expect(find.text('Needs 2★'), findsWidgets);
+
+    await tester.tap(find.text('Needs 2★').first);
+    await tester.pump();
+    expect(engine.isItemUnlocked('wpn_iron_greatsword'), isFalse);
+    expect(engine.treasuryGold, equals(4940));
+
+    // Promote to 2-Star Charter -> Iron Greatsword can now be unlocked for 450g.
+    for (int i = 0; i < 3; i++) {
+      engine.heroes[i].level = 5;
+    }
+    engine.bossShards = 3;
+    expect(engine.promoteCharter(), isTrue);
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+
+    expect(find.text('Unlock (450g)'), findsWidgets);
+    await tester.tap(find.text('Unlock (450g)').first);
+    await tester.pump();
+    expect(engine.isItemUnlocked('wpn_iron_greatsword'), isTrue);
+    expect(engine.treasuryGold, equals(1990)); // 4940 - 2500 (2* charter) - 450
+  });
 }

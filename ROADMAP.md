@@ -28,6 +28,7 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Starting roster of 4 Level 1 heroes (2 `Squires` as Frontline Vanguards, 2 `Apprentices` as Backline Strikers) — `assets/data/v01_config.json` (`startingHeroes`)
 - [x] Deterministic hero daily FSM (`RestAtInn` -> `ShopTown` -> `TrainGuild` -> `PatrolHunt` -> `ReturnTown` -> `KnockedOut`) — `lib/domain/hero_ai_state_machine.dart` & `test/domain/economy_test.dart`
 - [x] Level-gated shop purchasing (`Minor Health Vials`, Bronze & Reinforced weapons/armor) — `lib/domain/economy_system.dart` & `assets/data/v01_config.json` (`items`)
+- [x] Manual Treasury-gold building shop item unlocks (`Shop Stock` with host-building & Town Charter star rank prerequisite gating) — `lib/domain/simulation_engine.dart` (`unlockItem`), `lib/ui/contextual_drawer.dart` (`_BuildingSheet`), `assets/data/v04_config.json` (`items[].unlockCost`), `test/domain/economy_test.dart`, & `test/ui/contextual_drawer_test.dart`
 - [x] Role-based combat AI (melee engagement vs. `72px` backline kiting + cooldown skill rotation) — `lib/domain/combat_system.dart` & `test/domain/combat_test.dart`
 - [x] Ring 1 Perimeter Wilds monster camps (`Forest Slime`, `Thorn Goblin`, `Wild Timber Wolf`) with timed respawns — `lib/domain/simulation_engine.dart` & `assets/data/v01_config.json` (`monsterCamps`)
 - [x] Priority Bounty Flag placement (`25g` Treasury cost, `+25g` hero kill bonus) — `lib/domain/simulation_engine.dart` & `test/domain/economy_test.dart`

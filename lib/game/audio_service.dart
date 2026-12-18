@@ -126,6 +126,7 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.buildingUpgraded:
       case dom.SimulationEventType.buildingConstructed:
       case dom.SimulationEventType.grandmasterWingBuilt:
+      case dom.SimulationEventType.itemUnlocked:
         _playSfx('sfx_smithy_clink.wav', volume: 0.42, minIntervalMs: 120);
       case dom.SimulationEventType.potionDrink:
       case dom.SimulationEventType.pastryConsumed:

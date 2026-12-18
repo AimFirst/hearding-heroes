@@ -182,10 +182,23 @@ void main() {
     final HeroEntity hero = engine.heroes.first;
     hero.pocketGold = 400;
 
-    // Warm Croissant pastry gives +15% haste bonus.
+    // Warm Croissant pastry starts locked until unlocked with Treasury gold.
+    expect(
+      engine.economy.findBestAffordablePastry(
+        hero,
+        engine.config.items,
+        unlockedItemIds: engine.unlockedItemIds,
+        charterStarRank: engine.charterStarRank,
+      ),
+      isNull,
+    );
+    expect(engine.unlockItem('pastry_croissant'), isTrue);
+
+    // Warm Croissant pastry gives +15% haste bonus once unlocked.
     final ItemDefinition? croissant = engine.economy.findBestAffordablePastry(
       hero,
       engine.config.items,
+      unlockedItemIds: engine.unlockedItemIds,
       charterStarRank: engine.charterStarRank,
     );
     expect(croissant, isNotNull);
@@ -193,6 +206,7 @@ void main() {
       engine.economy.buyPastry(
         hero: hero,
         pastry: croissant!,
+        unlockedItemIds: engine.unlockedItemIds,
         bakery: bakery,
         smithy: engine.buildings['weapon_smithy'],
         getTreasury: () => engine.treasuryGold,

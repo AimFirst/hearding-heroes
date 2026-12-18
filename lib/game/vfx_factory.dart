@@ -1137,6 +1137,7 @@ class VfxFactory {
       case dom.SimulationEventType.pastryConsumed:
       case dom.SimulationEventType.offlineCatchUp:
       case dom.SimulationEventType.skillResearched:
+      case dom.SimulationEventType.itemUnlocked:
       case dom.SimulationEventType.heroRecovered:
         world.add(
           FloatingNumberComponent(

@@ -313,6 +313,42 @@ class BuildableBlueprintSnapshot {
       builtCount < maxCount;
 }
 
+/// Read-only snapshot of a building shop item and its Treasury unlock status.
+class BuildingItemUnlockSnapshot {
+  /// Creates a building shop item unlock snapshot.
+  const BuildingItemUnlockSnapshot({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.classLabel,
+    required this.statSummary,
+    required this.minLevel,
+    required this.minCharterStar,
+    required this.unlockCost,
+    required this.heroBuyCost,
+    required this.isUnlocked,
+    required this.isCharterMet,
+    required this.canAfford,
+    required this.canUnlock,
+    this.lockReason,
+  });
+
+  final String id;
+  final String name;
+  final ItemType type;
+  final String? classLabel;
+  final String statSummary;
+  final int minLevel;
+  final int minCharterStar;
+  final int unlockCost;
+  final int heroBuyCost;
+  final bool isUnlocked;
+  final bool isCharterMet;
+  final bool canAfford;
+  final bool canUnlock;
+  final String? lockReason;
+}
+
 /// Read-only snapshot of a Guild Hall skill tome for UI rendering.
 class SkillResearchSnapshot {
   /// Creates a skill research snapshot.
@@ -324,6 +360,8 @@ class SkillResearchSnapshot {
     required this.heroBuyCost,
     required this.isResearched,
     required this.canAfford,
+    this.minCharterStar = 1,
+    this.isLockedByCharter = false,
     this.requiresGrandmasterWing = false,
     this.isLockedByWing = false,
   });
@@ -335,6 +373,8 @@ class SkillResearchSnapshot {
   final int heroBuyCost;
   final bool isResearched;
   final bool canAfford;
+  final int minCharterStar;
+  final bool isLockedByCharter;
   final bool requiresGrandmasterWing;
   final bool isLockedByWing;
 }
@@ -387,6 +427,7 @@ class BuildingSnapshot {
     required this.canAffordUpgrade,
     required this.skills,
     required this.occupants,
+    this.items = const <BuildingItemUnlockSnapshot>[],
     this.ownerHeroName,
     this.housingRecoveryBonusPercent = 0,
     this.rentPerCycle = 0,
@@ -428,6 +469,7 @@ class BuildingSnapshot {
   final double currentBonusPercent;
   final double nextBonusPercent;
   final bool canAffordUpgrade;
+  final List<BuildingItemUnlockSnapshot> items;
   final List<SkillResearchSnapshot> skills;
   final List<BuildingOccupantSnapshot> occupants;
 }
@@ -989,8 +1031,46 @@ class TownViewModel extends ChangeNotifier {
             !lockedByWing &&
             starMet &&
             _engine.treasuryGold >= s.researchCost,
+        minCharterStar: s.minCharterStar,
+        isLockedByCharter: !starMet,
         requiresGrandmasterWing: s.requiresGrandmasterWing,
         isLockedByWing: lockedByWing,
+      );
+    }).toList(growable: false);
+
+    final List<ItemDefinition> buildingItems = _engine.config.items
+        .where((ItemDefinition item) => item.buildingId == b.id)
+        .toList(growable: false)
+      ..sort((ItemDefinition a, ItemDefinition bItem) {
+        final int starCmp = a.minCharterStar.compareTo(bItem.minCharterStar);
+        if (starCmp != 0) return starCmp;
+        final int lvCmp = a.minLevel.compareTo(bItem.minLevel);
+        if (lvCmp != 0) return lvCmp;
+        final int unlockCmp = a.unlockCost.compareTo(bItem.unlockCost);
+        if (unlockCmp != 0) return unlockCmp;
+        return a.price.compareTo(bItem.price);
+      });
+    final List<BuildingItemUnlockSnapshot> itemSnapshots =
+        buildingItems.map((ItemDefinition item) {
+      final bool unlocked = _engine.isItemUnlocked(item.id);
+      final bool charterMet = _engine.charterStarRank >= item.minCharterStar;
+      final bool canAfford = _engine.treasuryGold >= item.unlockCost;
+      final bool canUnlock = _engine.canUnlockItem(item.id);
+      return BuildingItemUnlockSnapshot(
+        id: item.id,
+        name: item.name,
+        type: item.type,
+        classLabel: item.classReq != null ? _formatRole(item.classReq!) : null,
+        statSummary: _formatItemStats(item),
+        minLevel: item.minLevel,
+        minCharterStar: item.minCharterStar,
+        unlockCost: item.unlockCost,
+        heroBuyCost: item.price,
+        isUnlocked: unlocked,
+        isCharterMet: charterMet,
+        canAfford: canAfford,
+        canUnlock: canUnlock,
+        lockReason: charterMet ? null : 'Needs ${item.minCharterStar}★ Charter',
       );
     }).toList(growable: false);
 
@@ -1071,6 +1151,7 @@ class TownViewModel extends ChangeNotifier {
       currentBonusPercent: b.totalBonus * 100.0,
       nextBonusPercent: b.nextBonus * 100.0,
       canAffordUpgrade: _engine.treasuryGold >= discountedCost,
+      items: itemSnapshots,
       skills: skills,
       occupants: occupants,
     );
@@ -1619,6 +1700,15 @@ class TownViewModel extends ChangeNotifier {
     return ok;
   }
 
+  /// Unlocks [itemId] for sale at its shop building if requirements & gold are met.
+  bool unlockItem(String itemId) {
+    final bool ok = _engine.unlockItem(itemId);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
   /// Places a Priority Bounty Flag on the currently selected monster.
   bool placeBountyOnSelectedMonster() {
     if (_selectionType != SelectionType.monster || _selectedId == null) {
@@ -1970,18 +2060,27 @@ class TownViewModel extends ChangeNotifier {
   }
 
   HeroItemSlotSnapshot _buildPotionSlot(HeroEntity hero) {
+    final ItemDefinition? bestPotion = _engine.economy.findBestUnlockedPotion(
+      hero,
+      _engine.config.items,
+      unlockedItemIds: _engine.unlockedItemIds,
+      charterStarRank: _engine.charterStarRank,
+    );
     final double apothecaryBonus =
         _engine.buildings['apothecary']?.totalBonus ?? 0.0;
-    final int healAmt = (40.0 * (1.0 + apothecaryBonus)).round();
+    final int baseHeal = bestPotion?.healAmount ?? 40;
+    final int healAmt = (baseHeal * (1.0 + apothecaryBonus)).round();
     final int triggerPct = (hero.potionHpThreshold * 100.0).round();
+    final String potionName = bestPotion?.name ?? 'Minor Health Vial';
+    final int potionPrice = bestPotion?.price ?? 15;
     return HeroItemSlotSnapshot(
       slotId: 'potion',
-      itemId: 'potion_minor_hp',
-      name: 'Minor Health Vial',
+      itemId: bestPotion?.id ?? 'potion_minor_hp',
+      name: potionName,
       badgeText: '${hero.potions}/${hero.maxPotions}',
       description:
           'Restores $healAmt HP automatically in combat when HP drops below '
-          '$triggerPct%. Restocked at the Alchemy Apothecary for 15g each.',
+          '$triggerPct%. Restocked at the Alchemy Apothecary for ${potionPrice}g each.',
       isPopulated: hero.potions > 0,
       count: hero.potions,
       maxCount: hero.maxPotions,
@@ -2208,6 +2307,32 @@ class TownViewModel extends ChangeNotifier {
           '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
     }
     return 'Active class skill (${s.cooldownSec.toStringAsFixed(0)}s cooldown).';
+  }
+
+  static String _formatRole(HeroRole role) {
+    return switch (role) {
+      HeroRole.squire => 'Squire',
+      HeroRole.apprentice => 'Apprentice',
+      HeroRole.scout => 'Scout',
+      HeroRole.acolyte => 'Acolyte',
+    };
+  }
+
+  static String _formatItemStats(ItemDefinition item) {
+    if (item.type == ItemType.consumable) {
+      return '+${item.healAmount} HP';
+    }
+    if (item.type == ItemType.pastry) {
+      final int pct = (item.hasteBonus * 100).round();
+      return '+$pct% Haste (${item.buffDurationSec.round()}s)';
+    }
+    final List<String> parts = <String>[
+      if (item.atkBonus > 0) '+${item.atkBonus} ATK',
+      if (item.hpBonus > 0) '+${item.hpBonus} HP',
+      if (item.defBonus > 0) '+${item.defBonus} DEF',
+      if (item.mpBonus > 0) '+${item.mpBonus} MP',
+    ];
+    return parts.join(' • ');
   }
 
   static String _formatTrait(PersonalityTrait trait) {

@@ -10,6 +10,7 @@ void main() {
 
     final HeroEntity squire =
         engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.buildingVisitRemaining = 10.0;
     squire.learnSkill(SkillCatalog.aegisAura);
     squire.skillCooldowns[SkillCatalog.aegisAura.id] = 6.0;
     vm.selectHero(squire.id);

@@ -7,6 +7,10 @@ void main() {
   test('Simulate 10-Minute Economy Run: Verify progression and zero deadlocks',
       () {
     final SimulationEngine engine = SimulationEngine.createDefault();
+    expect(engine.unlockItem('potion_minor_hp'), isTrue);
+    expect(engine.unlockItem('wpn_bronze_sword'), isTrue);
+    expect(engine.unlockItem('wpn_oak_staff'), isTrue);
+    final int treasuryAfterUnlocks = engine.treasuryGold;
     const double dt = 0.1;
     const int totalSteps = (10 * 60) ~/ dt; // 6000 ticks
 
@@ -22,7 +26,7 @@ void main() {
 
     // After 10 minutes, heroes must have earned gold and leveled up.
     expect(engine.heroes.any((HeroEntity h) => h.level > 1), isTrue);
-    expect(engine.treasuryGold > 250, isTrue); // Town gathered sales taxes
+    expect(engine.treasuryGold > treasuryAfterUnlocks, isTrue); // Town gathered sales taxes
   });
 
   test('GameConfig.fromJsonString parses v01_config.json and clamps bad bounds',
@@ -151,6 +155,8 @@ void main() {
     // Give Squire Lv2, gold for potions + Bronze Sword + Aegis Aura.
     squire.grantXp(100);
     squire.pocketGold = 200;
+    expect(engine.unlockItem('potion_minor_hp'), isTrue);
+    expect(engine.unlockItem('arm_bronze_buckler'), isTrue);
     expect(engine.researchSkill('aegis_aura'), isTrue);
 
     // Starts inside Inn initially, then visits Apothecary -> Smithy -> Warrior's Hall.
@@ -181,5 +187,127 @@ void main() {
     expect(squire.potions, equals(2));
     expect(squire.equippedArmor?.id, equals('arm_bronze_buckler'));
     expect(squire.hasSkill('aegis_aura'), isTrue);
+  });
+
+  test('All shop items start locked and require Treasury gold + met prerequisites',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.level = 18;
+    squire.pocketGold = 5000;
+
+    // 1. All items start locked; heroes cannot buy locked potions or gear.
+    expect(engine.unlockedItemIds, isEmpty);
+    expect(
+      engine.economy.findBestAffordablePotion(
+        squire,
+        engine.config.items,
+        unlockedItemIds: engine.unlockedItemIds,
+        charterStarRank: engine.charterStarRank,
+      ),
+      isNull,
+    );
+    expect(
+      engine.economy.findBestAffordableEquipment(
+        squire,
+        engine.config.items,
+        unlockedItemIds: engine.unlockedItemIds,
+        charterStarRank: engine.charterStarRank,
+      ),
+      isNull,
+    );
+    final ItemDefinition bronzeSword = engine.config.items
+        .firstWhere((ItemDefinition i) => i.id == 'wpn_bronze_sword');
+    expect(
+      engine.economy.buyAndEquipItem(
+        hero: squire,
+        item: bronzeSword,
+        unlockedItemIds: engine.unlockedItemIds,
+        smithy: engine.buildings['weapon_smithy'],
+        getTreasury: () => engine.treasuryGold,
+        setTreasury: (int val) => engine.treasuryGold = val,
+      ),
+      isFalse,
+    );
+
+    // 2. Charter-gated items cannot be unlocked before Charter star rank is met.
+    engine.treasuryGold = 50000;
+    expect(engine.unlockItem('wpn_iron_greatsword'), isFalse); // Needs 2*
+    expect(engine.unlockItem('potion_greater_hp'), isFalse); // Needs 2*
+    expect(engine.unlockItem('wpn_steel_champion'), isFalse); // Needs 3*
+    expect(engine.unlockItem('pastry_sweetroll'), isFalse); // Needs 3* + Bakery
+    expect(engine.unlockItem('wpn_mithril_sunblade'), isFalse); // Needs 4*
+    expect(engine.unlockItem('potion_heroic_elixir'), isFalse); // Needs 4*
+
+    // 3. Skills whose Guild Hall is not built cannot be researched.
+    expect(engine.researchSkill('piercing_volley'), isFalse);
+
+    // 4. Insufficient Treasury gold blocks unlocking 1* items.
+    engine.treasuryGold = 20;
+    expect(engine.unlockItem('wpn_bronze_sword'), isFalse);
+
+    // 5. Unlocking a 1* item deducts Treasury gold, emits event, and lets hero buy it.
+    engine.treasuryGold = 100;
+    engine.drainEvents();
+    expect(engine.unlockItem('wpn_bronze_sword'), isTrue);
+    expect(engine.treasuryGold, equals(40)); // 100 - 60
+    expect(engine.isItemUnlocked('wpn_bronze_sword'), isTrue);
+    // Duplicate unlock rejected.
+    expect(engine.unlockItem('wpn_bronze_sword'), isFalse);
+    expect(
+      engine.drainEvents().any(
+            (SimulationEvent e) =>
+                e.type == SimulationEventType.itemUnlocked &&
+                e.entityId == 'wpn_bronze_sword',
+          ),
+      isTrue,
+    );
+
+    final ItemDefinition? available = engine.economy.findBestAffordableEquipment(
+      squire,
+      engine.config.items,
+      unlockedItemIds: engine.unlockedItemIds,
+      charterStarRank: engine.charterStarRank,
+    );
+    expect(available?.id, equals('wpn_bronze_sword'));
+    expect(
+      engine.economy.buyAndEquipItem(
+        hero: squire,
+        item: available!,
+        unlockedItemIds: engine.unlockedItemIds,
+        smithy: engine.buildings['weapon_smithy'],
+        getTreasury: () => engine.treasuryGold,
+        setTreasury: (int val) => engine.treasuryGold = val,
+      ),
+      isTrue,
+    );
+    expect(squire.equippedWeapon?.id, equals('wpn_bronze_sword'));
+
+    // 6. Promoting to 2* Charter blocks Cozy Bakery pastry until Cozy Bakery is built.
+    for (int i = 0; i < 3; i++) {
+      engine.heroes[i].level = 5;
+    }
+    engine.treasuryGold = 50000;
+    engine.bossShards = 3;
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.unlockItem('wpn_iron_greatsword'), isTrue);
+    expect(engine.unlockItem('potion_greater_hp'), isTrue);
+    expect(engine.unlockItem('pastry_croissant'), isFalse); // Bakery not built yet!
+
+    final (int, int)? bakerySlot = engine.findFirstOpenTile(2, 2);
+    expect(bakerySlot, isNotNull);
+    expect(
+      engine.constructBuilding('cozy_bakery', bakerySlot!.$1, bakerySlot.$2),
+      isNotNull,
+    );
+    expect(engine.unlockItem('pastry_croissant'), isTrue);
+    expect(engine.unlockItem('pastry_sweetroll'), isFalse); // Still needs 3*
+
+    // 7. Found a New Charter resets unlockedItemIds.
+    engine.charterStarRank = 5;
+    engine.apexSovereignDefeated = true;
+    expect(engine.foundNewCharter(<String>[squire.id]), isTrue);
+    expect(engine.unlockedItemIds, isEmpty);
   });
 }

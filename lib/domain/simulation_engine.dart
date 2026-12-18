@@ -290,6 +290,9 @@ class SimulationEngine {
   /// Invulnerable Inn Rescue Cart state.
   late final RescueCartEntity rescueCart;
 
+  /// Shop item IDs manually unlocked by the player with Treasury gold.
+  final Set<String> unlockedItemIds = <String>{};
+
   /// Skill IDs researched by the player at Guild Halls.
   final Set<String> researchedSkillIds = <String>{};
 
@@ -418,6 +421,7 @@ class SimulationEngine {
         buildings: buildings,
         monsters: monsters,
         camps: camps,
+        unlockedItemIds: unlockedItemIds,
         researchedSkillIds: researchedSkillIds,
         dt: dt,
         getTreasury: () => treasuryGold,
@@ -452,6 +456,7 @@ class SimulationEngine {
         },
         onHeroKnockedOut: _handleHeroKnockedOut,
         events: _pendingEvents,
+        unlockedItemIds: unlockedItemIds,
         isWellRested: isWellRested,
         apexSovereignDefeated: apexSovereignDefeated,
         enemyStatMultiplier: accountMeta.enemyStatMultiplier,
@@ -1070,6 +1075,7 @@ class SimulationEngine {
     abyssalClearsThisRun = 0;
     wellRestedRemainingSec = 0.0;
     lastOfflineReport = null;
+    unlockedItemIds.clear();
     researchedSkillIds.clear();
     _nextMonsterSeq = 1;
     _nextBuildingSeq = 1;
@@ -1264,6 +1270,69 @@ class SimulationEngine {
     return false;
   }
 
+  /// Returns `true` when [itemId] has been unlocked for sale by the player.
+  bool isItemUnlocked(String itemId) => unlockedItemIds.contains(itemId);
+
+  /// Returns `true` when [item]'s host building is built in town and the
+  /// Town Charter satisfies `item.minCharterStar`.
+  bool areItemUnlockRequirementsMet(ItemDefinition item) {
+    return buildings.containsKey(item.buildingId) &&
+        charterStarRank >= item.minCharterStar;
+  }
+
+  /// Returns `true` when [itemId] is currently locked, all building & Charter
+  /// requirements are satisfied, and Treasury gold covers `unlockCost`.
+  bool canUnlockItem(String itemId) {
+    if (unlockedItemIds.contains(itemId)) {
+      return false;
+    }
+    final ItemDefinition? item = _findItemDefinition(itemId);
+    if (item == null || !areItemUnlockRequirementsMet(item)) {
+      return false;
+    }
+    return treasuryGold >= item.unlockCost;
+  }
+
+  /// Manually unlocks [itemId] for sale at its host building using Treasury
+  /// gold. Returns `false` if already unlocked, requirements are unmet, or
+  /// Treasury funds are insufficient.
+  bool unlockItem(String itemId) {
+    if (unlockedItemIds.contains(itemId)) {
+      return false;
+    }
+    final ItemDefinition? item = _findItemDefinition(itemId);
+    if (item == null ||
+        !areItemUnlockRequirementsMet(item) ||
+        treasuryGold < item.unlockCost) {
+      return false;
+    }
+    final BuildingState? hostBuilding = buildings[item.buildingId];
+    if (hostBuilding == null) {
+      return false;
+    }
+    treasuryGold -= item.unlockCost;
+    unlockedItemIds.add(item.id);
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.itemUnlocked,
+        position: hostBuilding.position.clone(),
+        value: item.unlockCost,
+        text: 'Unlocked ${item.name}',
+        entityId: item.id,
+      ),
+    );
+    return true;
+  }
+
+  ItemDefinition? _findItemDefinition(String itemId) {
+    for (final ItemDefinition item in config.items) {
+      if (item.id == itemId) {
+        return item;
+      }
+    }
+    return null;
+  }
+
   /// Researches a Guild Hall or Specialization Hall skill tome using Treasury gold.
   bool researchSkill(String skillId) {
     if (researchedSkillIds.contains(skillId)) {
@@ -1282,10 +1351,10 @@ class SimulationEngine {
       return false;
     }
     final BuildingState? guild = buildings[skill.buildingId];
-    if (skill.requiredClassId != null && guild == null) {
+    if (guild == null) {
       return false;
     }
-    if (skill.requiresGrandmasterWing && !(guild?.hasGrandmasterWing ?? false)) {
+    if (skill.requiresGrandmasterWing && !guild.hasGrandmasterWing) {
       return false;
     }
     treasuryGold -= skill.researchCost;
@@ -1294,7 +1363,7 @@ class SimulationEngine {
     _pendingEvents.add(
       SimulationEvent(
         type: SimulationEventType.skillResearched,
-        position: (guild?.position ?? config.world.townCenter).clone(),
+        position: guild.position.clone(),
         value: skill.researchCost,
         text: 'Researched ${skill.name}',
         entityId: skill.id,

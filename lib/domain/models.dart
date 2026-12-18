@@ -198,6 +198,7 @@ enum SimulationEventType {
   rentCollected,
   offlineCatchUp,
   skillResearched,
+  itemUnlocked,
   heroKnockedOut,
   heroRecovered,
   heroPromoted,
@@ -229,6 +230,7 @@ class ItemDefinition {
     required this.classReq,
     required this.minLevel,
     required this.price,
+    this.unlockCost = 0,
     this.minCharterStar = 1,
     this.healAmount = 0,
     this.atkBonus = 0,
@@ -256,6 +258,9 @@ class ItemDefinition {
 
   /// Minimum hero level required to buy and equip/use.
   final int minLevel;
+
+  /// Town Treasury gold cost to unlock this item for sale at its building.
+  final int unlockCost;
 
   /// Minimum Town Charter Star rank (`1..5`) required to stock this item.
   final int minCharterStar;

@@ -711,6 +711,7 @@
       "classReq": null,
       "minLevel": 1,
       "minCharterStar": 1,
+      "unlockCost": 30,
       "price": 15,
       "healAmount": 40
     },
@@ -722,6 +723,7 @@
       "classReq": null,
       "minLevel": 5,
       "minCharterStar": 2,
+      "unlockCost": 180,
       "price": 45,
       "healAmount": 110
     },
@@ -733,6 +735,7 @@
       "classReq": null,
       "minLevel": 14,
       "minCharterStar": 4,
+      "unlockCost": 600,
       "price": 140,
       "healAmount": 280
     },
@@ -744,6 +747,7 @@
       "classReq": null,
       "minLevel": 1,
       "minCharterStar": 2,
+      "unlockCost": 120,
       "price": 25,
       "hasteBonus": 0.15,
       "buffDurationSec": 45.0
@@ -756,6 +760,7 @@
       "classReq": null,
       "minLevel": 8,
       "minCharterStar": 3,
+      "unlockCost": 320,
       "price": 60,
       "hasteBonus": 0.25,
       "buffDurationSec": 60.0
@@ -767,6 +772,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -777,6 +783,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -787,6 +794,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "scout",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -797,6 +805,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "acolyte",
       "minLevel": 1,
+      "unlockCost": 60,
       "price": 45,
       "atkBonus": 4
     },
@@ -807,6 +816,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 25,
       "defBonus": 2
@@ -818,6 +828,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 15,
       "defBonus": 1,
@@ -830,6 +841,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "scout",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 20,
       "defBonus": 2
@@ -841,6 +853,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "acolyte",
       "minLevel": 2,
+      "unlockCost": 90,
       "price": 65,
       "hpBonus": 18,
       "defBonus": 2,
@@ -853,6 +866,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "squire",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 9
     },
@@ -863,6 +877,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "apprentice",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 9
     },
@@ -873,6 +888,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "scout",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 9
     },
@@ -883,6 +899,7 @@
       "buildingId": "weapon_smithy",
       "classReq": "acolyte",
       "minLevel": 4,
+      "unlockCost": 180,
       "price": 140,
       "atkBonus": 8,
       "mpBonus": 10
@@ -895,6 +912,7 @@
       "classReq": "squire",
       "minLevel": 6,
       "minCharterStar": 2,
+      "unlockCost": 450,
       "price": 320,
       "atkBonus": 16
     },
@@ -906,6 +924,7 @@
       "classReq": "scout",
       "minLevel": 6,
       "minCharterStar": 2,
+      "unlockCost": 450,
       "price": 320,
       "atkBonus": 16
     },
@@ -917,6 +936,7 @@
       "classReq": "apprentice",
       "minLevel": 6,
       "minCharterStar": 2,
+      "unlockCost": 450,
       "price": 320,
       "atkBonus": 16
     },
@@ -928,6 +948,7 @@
       "classReq": "acolyte",
       "minLevel": 6,
       "minCharterStar": 2,
+      "unlockCost": 450,
       "price": 320,
       "atkBonus": 14,
       "mpBonus": 18
@@ -940,6 +961,7 @@
       "classReq": "squire",
       "minLevel": 6,
       "minCharterStar": 2,
+      "unlockCost": 480,
       "price": 340,
       "hpBonus": 70,
       "defBonus": 6
@@ -952,6 +974,7 @@
       "classReq": "squire",
       "minLevel": 12,
       "minCharterStar": 3,
+      "unlockCost": 1100,
       "price": 780,
       "atkBonus": 28
     },
@@ -963,6 +986,7 @@
       "classReq": "scout",
       "minLevel": 12,
       "minCharterStar": 3,
+      "unlockCost": 1100,
       "price": 780,
       "atkBonus": 28
     },
@@ -974,6 +998,7 @@
       "classReq": "squire",
       "minLevel": 18,
       "minCharterStar": 4,
+      "unlockCost": 2400,
       "price": 1650,
       "atkBonus": 46
     }

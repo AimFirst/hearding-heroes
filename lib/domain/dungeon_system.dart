@@ -271,6 +271,7 @@ class DungeonSystem {
     required void Function() onDungeonCleared,
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
     required List<SimulationEvent> events,
+    Set<String> unlockedItemIds = const <String>{},
     bool isWellRested = false,
     bool apexSovereignDefeated = false,
     double enemyStatMultiplier = 1.0,
@@ -324,6 +325,8 @@ class DungeonSystem {
             heroes: heroes,
             buildings: buildings,
             skillById: skillById,
+            charterStarRank: charterStarRank,
+            unlockedItemIds: unlockedItemIds,
             dt: dt,
             onShardsEarned: onShardsEarned,
             onDungeonCleared: onDungeonCleared,
@@ -539,6 +542,8 @@ class DungeonSystem {
     required List<HeroEntity> heroes,
     required Map<String, BuildingState> buildings,
     required Map<String, SkillDefinition> skillById,
+    required int charterStarRank,
+    required Set<String> unlockedItemIds,
     required double dt,
     required void Function(int gainedShards) onShardsEarned,
     required void Function() onDungeonCleared,
@@ -622,6 +627,15 @@ class DungeonSystem {
         allies: standing,
         allowFlee: false,
       );
+      int unlockedPotionHeal = 50;
+      for (final ItemDefinition item in config.items) {
+        if (item.type == ItemType.consumable &&
+            unlockedItemIds.contains(item.id) &&
+            item.minCharterStar <= charterStarRank &&
+            hero.level >= item.minLevel) {
+          unlockedPotionHeal = math.max(unlockedPotionHeal, item.healAmount);
+        }
+      }
       hero.targetMonsterId = action.targetMonsterId;
       combat.executeHeroCombatAction(
         hero: hero,
@@ -636,7 +650,7 @@ class DungeonSystem {
         mageSpellBonus: mageBonus,
         scoutSkillBonus: scoutBonus,
         acolyteSkillBonus: acolyteBonus,
-        potionBaseHeal: 50,
+        potionBaseHeal: unlockedPotionHeal,
         allHeroes: standing,
         skillBonuses: skillBonuses,
         events: events,
