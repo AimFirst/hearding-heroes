@@ -72,6 +72,7 @@ class DioramaWorld extends World {
       _PlazaWellComponent(
         center: engine.config.world.townCenter,
         viewModel: viewModel,
+        assets: assets,
       ),
     );
 
@@ -122,6 +123,7 @@ class DioramaWorld extends World {
       await add(
         DungeonPortalComponent(
           portal: portal,
+          assets: assets,
           onTapDungeon: viewModel.selectDungeon,
           isSelectedCallback: (String id) =>
               viewModel.selectionType == SelectionType.dungeon &&
@@ -306,21 +308,54 @@ class DioramaWorld extends World {
     final Offset eastGate = Offset(eg.x, eg.y);
 
     final Path trails = Path();
-    for (final dom.MonsterCamp camp in engine.camps) {
-      final Offset c = Offset(camp.position.x, camp.position.y);
+    void addTrail(Offset target, double bendSign) {
       final bool closerSouth =
-          (c - southGate).distance <= (c - eastGate).distance;
+          (target - southGate).distance <= (target - eastGate).distance;
       final Offset start = closerSouth ? southGate : eastGate;
       final Offset mid = Offset(
-        (start.dx + c.dx) * 0.5 + (closerSouth ? -32.0 : 32.0),
-        (start.dy + c.dy) * 0.5 + (closerSouth ? 26.0 : -26.0),
+        (start.dx + target.dx) * 0.5 +
+            (closerSouth ? -36.0 * bendSign : 36.0 * bendSign),
+        (start.dy + target.dy) * 0.5 +
+            (closerSouth ? 28.0 * bendSign : -28.0 * bendSign),
       );
       trails
         ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(mid.dx, mid.dy, c.dx, c.dy);
+        ..quadraticBezierTo(mid.dx, mid.dy, target.dx, target.dy);
     }
 
-    // Outer earthy shoulder
+    int idx = 0;
+    for (final dom.MonsterCamp camp in engine.camps) {
+      if (!camp.isUnlocked) {
+        continue;
+      }
+      addTrail(
+        Offset(camp.position.x, camp.position.y),
+        idx.isEven ? 1.0 : -1.0,
+      );
+      idx++;
+    }
+    for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
+      if (!portal.isUnlocked) {
+        continue;
+      }
+      addTrail(
+        Offset(portal.position.x, portal.position.y),
+        idx.isEven ? 0.8 : -0.8,
+      );
+      idx++;
+    }
+
+    // Feathered earthy grassy border
+    canvas.drawPath(
+      trails,
+      Paint()
+        ..color = const Color(0x558F7648)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 40.0,
+    );
+    // Warm outer earthy shoulder
     canvas.drawPath(
       trails,
       Paint()
@@ -328,9 +363,9 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 36.0,
+        ..strokeWidth = 30.0,
     );
-    // Warm sunlit dirt path
+    // Sunlit cobblestone-sand path
     canvas.drawPath(
       trails,
       Paint()
@@ -338,7 +373,7 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 26.0,
+        ..strokeWidth = 22.0,
     );
     // Subtle lighter worn center track
     canvas.drawPath(
@@ -348,7 +383,7 @@ class DioramaWorld extends World {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 11.0,
+        ..strokeWidth = 9.0,
     );
   }
 
@@ -417,14 +452,34 @@ class DioramaWorld extends World {
         ..strokeWidth = 26.0,
     );
 
-    // Central circular plaza stone apron.
-    canvas.drawCircle(center, 66.0, Paint()..color = const Color(0x66A9997D));
-    canvas.drawCircle(center, 58.0, Paint()..color = const Color(0xFFD9CBAF));
+    // Central radial cobblestone plaza ring & warm stone curb.
+    canvas.drawCircle(center, 64.0, Paint()..color = const Color(0x559E8E72));
+    canvas.drawCircle(center, 56.0, Paint()..color = const Color(0xFFCCBFA3));
+    for (int ring = 0; ring < 2; ring++) {
+      final double r = ring == 0 ? 45.0 : 31.0;
+      final int count = ring == 0 ? 18 : 12;
+      for (int k = 0; k < count; k++) {
+        final double a = (k / count) * math.pi * 2.0;
+        final Offset stonePos =
+            Offset(center.dx + math.cos(a) * r, center.dy + math.sin(a) * r);
+        paverFill.color = stoneTones[k % stoneTones.length];
+        canvas.save();
+        canvas.translate(stonePos.dx, stonePos.dy);
+        canvas.rotate(a);
+        final RRect cobble = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-5.0, -6.5, 10.0, 13.0),
+          const Radius.circular(3.0),
+        );
+        canvas.drawRRect(cobble, paverFill);
+        canvas.drawRRect(cobble, paverStroke);
+        canvas.restore();
+      }
+    }
     canvas.drawCircle(
       center,
-      58.0,
+      56.0,
       Paint()
-        ..color = const Color(0xFF8C7A60)
+        ..color = const Color(0xFF7B6B53)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0,
     );
@@ -515,14 +570,27 @@ class DioramaWorld extends World {
       canvas.drawRect(seg, topParapetPaint);
       canvas.drawRect(seg, inkPaint);
 
+      final Paint mortarPaint = Paint()
+        ..color = const Color(0x553B3025)
+        ..strokeWidth = 1.1;
       if (horizontal) {
         for (double x = seg.left + 12.0; x < seg.right - 16.0; x += 28.0) {
+          canvas.drawLine(
+            Offset(x, seg.bottom - 3.0),
+            Offset(x, seg.bottom + 8.0),
+            mortarPaint,
+          );
           final Rect merlon = Rect.fromLTWH(x, seg.top + 2.0, 12.0, 7.0);
           canvas.drawRect(merlon, merlonPaint);
           canvas.drawRect(merlon, inkPaint);
         }
       } else {
         for (double y = seg.top + 12.0; y < seg.bottom - 16.0; y += 28.0) {
+          canvas.drawLine(
+            Offset(seg.left + 1.0, y),
+            Offset(seg.right - 1.0, y),
+            mortarPaint,
+          );
           final Rect merlon = Rect.fromLTWH(seg.left + 2.0, y, 7.0, 12.0);
           canvas.drawRect(merlon, merlonPaint);
           canvas.drawRect(merlon, inkPaint);
@@ -621,11 +689,10 @@ class DioramaWorld extends World {
   }
 
   void _paintMonsterCamps(Canvas canvas) {
-    final Paint dirtClearing = Paint()..color = const Color(0x706D563B);
-    final Paint clearingEdge = Paint()
-      ..color = const Color(0x504E3D28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+    // Soft feathered earthen camp clearings without harsh rings.
+    final Paint outerDirt = Paint()..color = const Color(0x45856C47);
+    final Paint innerDirt = Paint()..color = const Color(0x65A68A5D);
+    final Paint pebblePaint = Paint()..color = const Color(0x886E5C45);
     final Paint ink = Paint()
       ..color = const Color(0xFF2D1E12)
       ..style = PaintingStyle.stroke
@@ -634,13 +701,16 @@ class DioramaWorld extends World {
     for (final dom.MonsterCamp camp in engine.camps) {
       final Offset c = Offset(camp.position.x, camp.position.y);
       canvas.drawOval(
-        Rect.fromCenter(center: c, width: 92.0, height: 74.0),
-        dirtClearing,
+        Rect.fromCenter(center: c, width: 96.0, height: 76.0),
+        outerDirt,
       );
       canvas.drawOval(
-        Rect.fromCenter(center: c, width: 92.0, height: 74.0),
-        clearingEdge,
+        Rect.fromCenter(center: c, width: 72.0, height: 56.0),
+        innerDirt,
       );
+      canvas.drawCircle(c + const Offset(-32, 12), 2.5, pebblePaint);
+      canvas.drawCircle(c + const Offset(28, -16), 2.0, pebblePaint);
+      canvas.drawCircle(c + const Offset(-18, -22), 2.2, pebblePaint);
 
       // Archetype camp props.
       if (camp.monsterId == 'forest_slime') {
@@ -766,11 +836,17 @@ class DioramaWorld extends World {
           y <= maxY + 58) {
         continue;
       }
-      // Keep clear of monster camps.
+      // Keep clear of monster camps & dungeon portals.
       bool blocked = false;
       final dom.Vector2 candidate = dom.Vector2(x, y);
       for (final dom.MonsterCamp camp in engine.camps) {
         if (candidate.distanceTo(camp.position) < 96.0) {
+          blocked = true;
+          break;
+        }
+      }
+      for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
+        if (candidate.distanceTo(portal.position) < 105.0) {
           blocked = true;
           break;
         }
@@ -791,7 +867,28 @@ class DioramaWorld extends World {
       }
       placed.add(Offset(x, y));
       final double scale = 0.88 + rng.nextDouble() * 0.34;
-      if (i % 3 == 0) {
+      final bool isPine = i % 3 == 0;
+      final ui.Image? treeImg = assets.sprite(
+        isPine ? 'environment/tree_pine.png' : 'environment/tree_oak.png',
+      );
+      if (treeImg != null) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(x + 6.0 * scale, y + 3.0 * scale),
+            width: 34.0 * scale,
+            height: 14.0 * scale,
+          ),
+          Paint()..color = const Color(0x3D1A2312),
+        );
+        final double drawH = 62.0 * scale;
+        final double drawW = drawH * (treeImg.width / treeImg.height);
+        canvas.drawImageRect(
+          treeImg,
+          Rect.fromLTWH(0, 0, treeImg.width.toDouble(), treeImg.height.toDouble()),
+          Rect.fromLTWH(x - drawW / 2, y - drawH + 8.0, drawW, drawH),
+          Paint()..filterQuality = FilterQuality.medium,
+        );
+      } else if (isPine) {
         _paintPineTree(canvas, Offset(x, y), scale);
       } else {
         _paintOakTree(canvas, Offset(x, y), scale);
@@ -1095,9 +1192,10 @@ class _PlazaWellComponent extends PositionComponent
   _PlazaWellComponent({
     required dom.Vector2 center,
     required this.viewModel,
+    required this.assets,
   }) : super(
           position: Vector2(center.x, center.y),
-          size: Vector2(64.0, 64.0),
+          size: Vector2(72.0, 72.0),
           anchor: Anchor.center,
           priority: 30 + (center.y * 0.02).round(),
         ) {
@@ -1122,8 +1220,10 @@ class _PlazaWellComponent extends PositionComponent
   }
 
   final TownViewModel viewModel;
+  final GameAssetRegistry assets;
   bool _isHovered = false;
   late final TextPainter _labelPainter;
+  final Paint _spritePaint = Paint()..filterQuality = FilterQuality.medium;
 
   final Paint _shadowPaint = Paint()..color = const Color(0x441B140E);
   final Paint _stonePaint = Paint()..color = const Color(0xFF9E9890);
@@ -1185,55 +1285,76 @@ class _PlazaWellComponent extends PositionComponent
     // Bottom-right cast shadow.
     canvas.drawOval(
       Rect.fromCenter(
-        center: center + const Offset(6.0, 8.0),
-        width: 44.0,
-        height: 26.0,
+        center: center + const Offset(6.0, 10.0),
+        width: 48.0,
+        height: 28.0,
       ),
       _shadowPaint,
     );
 
-    // Stone well rim & cool blue water.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 4.0),
-        width: 34.0,
-        height: 22.0,
-      ),
-      _stonePaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 4.0),
-        width: 34.0,
-        height: 22.0,
-      ),
-      _inkPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: center + const Offset(0, 2.0),
-        width: 24.0,
-        height: 14.0,
-      ),
-      _waterPaint,
-    );
+    final ui.Image? wellImg = assets.sprite('environment/plaza_well.png');
+    if (wellImg != null) {
+      final double aspect = wellImg.width / wellImg.height;
+      double drawW = 64.0;
+      double drawH = drawW / aspect;
+      if (drawH > 68.0) {
+        drawH = 68.0;
+        drawW = drawH * aspect;
+      }
+      canvas.drawImageRect(
+        wellImg,
+        Rect.fromLTWH(0, 0, wellImg.width.toDouble(), wellImg.height.toDouble()),
+        Rect.fromCenter(
+          center: center + const Offset(0, -4.0),
+          width: drawW,
+          height: drawH,
+        ),
+        _spritePaint,
+      );
+    } else {
+      // Stone well rim & cool blue water fallback.
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center + const Offset(0, 4.0),
+          width: 34.0,
+          height: 22.0,
+        ),
+        _stonePaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center + const Offset(0, 4.0),
+          width: 34.0,
+          height: 22.0,
+        ),
+        _inkPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center + const Offset(0, 2.0),
+          width: 24.0,
+          height: 14.0,
+        ),
+        _waterPaint,
+      );
 
-    // Wooden support posts & terracotta rooflet.
-    canvas.drawRect(
-      Rect.fromLTWH(center.dx - 13.0, center.dy - 14.0, 3.5, 16.0),
-      _woodPaint,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(center.dx + 9.5, center.dy - 14.0, 3.5, 16.0),
-      _woodPaint,
-    );
-    final Path roof = Path()
-      ..moveTo(center.dx - 18.0, center.dy - 11.0)
-      ..lineTo(center.dx, center.dy - 26.0)
-      ..lineTo(center.dx + 18.0, center.dy - 11.0)
-      ..close();
-    canvas.drawPath(roof, _roofPaint);
-    canvas.drawPath(roof, _inkPaint);
+      // Wooden support posts & terracotta rooflet.
+      canvas.drawRect(
+        Rect.fromLTWH(center.dx - 13.0, center.dy - 14.0, 3.5, 16.0),
+        _woodPaint,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(center.dx + 9.5, center.dy - 14.0, 3.5, 16.0),
+        _woodPaint,
+      );
+      final Path roof = Path()
+        ..moveTo(center.dx - 18.0, center.dy - 11.0)
+        ..lineTo(center.dx, center.dy - 26.0)
+        ..lineTo(center.dx + 18.0, center.dy - 11.0)
+        ..close();
+      canvas.drawPath(roof, _roofPaint);
+      canvas.drawPath(roof, _inkPaint);
+    }
 
     if (_isHovered || selected) {
       final double pillW = _labelPainter.width + 12.0;

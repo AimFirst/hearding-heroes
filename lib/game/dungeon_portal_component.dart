@@ -1,10 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flutter/painting.dart';
 
 import '../domain/domain.dart' as dom;
+import 'asset_registry.dart';
 
 /// Renders an interactive Set-Piece Dungeon Portal on the Perimeter Wilds
 /// with glowing arcane vortex runes, muster/raid indicators, and Charter locks.
@@ -13,11 +15,12 @@ class DungeonPortalComponent extends PositionComponent
   /// Creates a portal component backed by [portal].
   DungeonPortalComponent({
     required this.portal,
+    required this.assets,
     required this.onTapDungeon,
     required this.isSelectedCallback,
   }) : super(
           position: Vector2(portal.position.x, portal.position.y),
-          size: Vector2(92.0, 92.0),
+          size: Vector2(104.0, 104.0),
           anchor: Anchor.center,
           priority: 26,
         ) {
@@ -36,6 +39,9 @@ class DungeonPortalComponent extends PositionComponent
 
   /// Domain portal state.
   final dom.DungeonPortalState portal;
+
+  /// Preloaded asset registry for stone archway sprites.
+  final GameAssetRegistry assets;
 
   /// Callback invoked when the player taps this portal.
   final void Function(String dungeonId) onTapDungeon;
@@ -58,6 +64,7 @@ class DungeonPortalComponent extends PositionComponent
     ..strokeWidth = 2.0
     ..strokeJoin = StrokeJoin.round;
   final Paint _vortexPaint = Paint();
+  final Paint _spritePaint = Paint()..filterQuality = FilterQuality.medium;
   final Paint _ringPaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.4;
@@ -143,26 +150,14 @@ class DungeonPortalComponent extends PositionComponent
       );
     }
 
-    // Cobbled threshold step.
-    final RRect baseStep = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(center.dx, center.dy + 20.0),
-        width: 68.0,
-        height: 16.0,
-      ),
-      const Radius.circular(6.0),
-    );
-    canvas.drawRRect(baseStep, _stoneDarkPaint);
-    canvas.drawRRect(baseStep, _outlinePaint);
-
-    // Swirling arcane portal interior.
+    // Swirling arcane portal interior (drawn behind the stone archway sprite).
     final Rect archInner = Rect.fromCenter(
       center: Offset(center.dx, center.dy - 2.0),
       width: 40.0,
       height: 50.0,
     );
     _vortexPaint.color = portal.isUnlocked
-        ? accent.withValues(alpha: 0.28 + 0.14 * math.sin(_animTime * 3.0))
+        ? accent.withValues(alpha: 0.34 + 0.14 * math.sin(_animTime * 3.0))
         : const Color(0x99263238);
     canvas.drawOval(archInner, _vortexPaint);
 
@@ -190,31 +185,64 @@ class DungeonPortalComponent extends PositionComponent
       }
     }
 
-    // Twin carved stone pillars + keystone arch.
-    final RRect leftPillar = RRect.fromRectAndRadius(
-      Rect.fromLTWH(center.dx - 29.0, center.dy - 22.0, 12.0, 42.0),
-      const Radius.circular(3.0),
-    );
-    final RRect rightPillar = RRect.fromRectAndRadius(
-      Rect.fromLTWH(center.dx + 17.0, center.dy - 22.0, 12.0, 42.0),
-      const Radius.circular(3.0),
-    );
-    final RRect lintel = RRect.fromRectAndRadius(
-      Rect.fromLTWH(center.dx - 32.0, center.dy - 33.0, 64.0, 14.0),
-      const Radius.circular(6.0),
-    );
-    canvas.drawRRect(leftPillar, _stonePaint);
-    canvas.drawRRect(leftPillar, _outlinePaint);
-    canvas.drawRRect(rightPillar, _stonePaint);
-    canvas.drawRRect(rightPillar, _outlinePaint);
-    canvas.drawRRect(lintel, _stonePaint);
-    canvas.drawRRect(lintel, _outlinePaint);
+    final ui.Image? portalImg = assets.sprite('environment/dungeon_portal.png');
+    if (portalImg != null) {
+      final Rect src = Rect.fromLTWH(
+        0,
+        0,
+        portalImg.width.toDouble(),
+        portalImg.height.toDouble(),
+      );
+      final double aspect = portalImg.width / portalImg.height;
+      double drawW = 92.0;
+      double drawH = drawW / aspect;
+      if (drawH > 92.0) {
+        drawH = 92.0;
+        drawW = drawH * aspect;
+      }
+      final Rect dst = Rect.fromCenter(
+        center: Offset(center.dx, center.dy - 4.0),
+        width: drawW,
+        height: drawH,
+      );
+      canvas.drawImageRect(portalImg, src, dst, _spritePaint);
+    } else {
+      // Cobbled threshold step & twin carved stone pillars fallback.
+      final RRect baseStep = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(center.dx, center.dy + 20.0),
+          width: 68.0,
+          height: 16.0,
+        ),
+        const Radius.circular(6.0),
+      );
+      canvas.drawRRect(baseStep, _stoneDarkPaint);
+      canvas.drawRRect(baseStep, _outlinePaint);
 
-    // Central keystone crest.
-    _vortexPaint.color =
-        portal.isUnlocked ? accent : const Color(0xFF78909C);
-    canvas.drawCircle(Offset(center.dx, center.dy - 26.0), 5.0, _vortexPaint);
-    canvas.drawCircle(Offset(center.dx, center.dy - 26.0), 5.0, _outlinePaint);
+      final RRect leftPillar = RRect.fromRectAndRadius(
+        Rect.fromLTWH(center.dx - 29.0, center.dy - 22.0, 12.0, 42.0),
+        const Radius.circular(3.0),
+      );
+      final RRect rightPillar = RRect.fromRectAndRadius(
+        Rect.fromLTWH(center.dx + 17.0, center.dy - 22.0, 12.0, 42.0),
+        const Radius.circular(3.0),
+      );
+      final RRect lintel = RRect.fromRectAndRadius(
+        Rect.fromLTWH(center.dx - 32.0, center.dy - 33.0, 64.0, 14.0),
+        const Radius.circular(6.0),
+      );
+      canvas.drawRRect(leftPillar, _stonePaint);
+      canvas.drawRRect(leftPillar, _outlinePaint);
+      canvas.drawRRect(rightPillar, _stonePaint);
+      canvas.drawRRect(rightPillar, _outlinePaint);
+      canvas.drawRRect(lintel, _stonePaint);
+      canvas.drawRRect(lintel, _outlinePaint);
+
+      _vortexPaint.color =
+          portal.isUnlocked ? accent : const Color(0xFF78909C);
+      canvas.drawCircle(Offset(center.dx, center.dy - 26.0), 5.0, _vortexPaint);
+      canvas.drawCircle(Offset(center.dx, center.dy - 26.0), 5.0, _outlinePaint);
+    }
 
     // Pulsing beacon when mustering or active raid.
     if (portal.status == dom.DungeonStatus.mustering ||

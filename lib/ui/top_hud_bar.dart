@@ -263,7 +263,7 @@ class _ToolbarChip extends StatelessWidget {
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 4),
           decoration: BoxDecoration(
             color: active
                 ? const Color(0xFFD99335)
