@@ -555,6 +555,7 @@ class CombatSystem {
     int potionBaseHeal = 40,
     SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
+    bool emitInDungeon = false,
   }) {
     if (action.type == CombatActionType.idle) {
       hero.velocity = Vector2.zero();
@@ -604,6 +605,7 @@ class CombatSystem {
           acolyteSkillBonus: acolyteSkillBonus,
           skillBonuses: skillBonuses,
           events: events,
+          emitInDungeon: emitInDungeon,
         );
         return;
       }
@@ -628,6 +630,7 @@ class CombatSystem {
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
+          emitInDungeon: emitInDungeon,
         );
         return;
       }
@@ -674,6 +677,7 @@ class CombatSystem {
         events: events,
         onMonsterDefeated: onMonsterDefeated,
         onHeroKnockedOut: onHeroKnockedOut,
+        emitInDungeon: emitInDungeon,
       );
     }
   }
@@ -808,6 +812,7 @@ class CombatSystem {
         summonBuilder,
     required double dt,
     required List<SimulationEvent> events,
+    bool emitInDungeon = false,
   }) {
     if (standingParty.isEmpty) {
       return;
@@ -853,6 +858,7 @@ class CombatSystem {
           addedSummons: addedSummons,
           summonBuilder: summonBuilder,
           events: events,
+          emitInDungeon: emitInDungeon,
         );
         if (handledBoss) {
           continue;
@@ -864,11 +870,16 @@ class CombatSystem {
           heroes: standingParty,
           events: events,
           onHeroKnockedOut: (_) {},
+          emitInDungeon: emitInDungeon,
         );
         continue;
       }
 
       if (distToHero > monsterAttackRange) {
+        final Vector2 dir = (target.position - monster.position).normalized();
+        if (dir.length > 1e-6) {
+          monster.attackDirection = dir;
+        }
         monster.position.moveToward(
           target.position,
           monster.effectiveMoveSpeed * dt,
@@ -877,12 +888,33 @@ class CombatSystem {
         final double enrageRate = monster.hasEnraged ? 0.8 : 1.0;
         monster.attackCooldown = monster.attackInterval * enrageRate;
         monster.attackLungeRemaining = 0.20;
+        final Vector2 dir = (target.position - monster.position).normalized();
+        if (dir.length > 1e-6) {
+          monster.attackDirection = dir;
+        }
+        final SimulationEventType attackEventType = switch (monster.archetypeId) {
+          'forest_slime' => SimulationEventType.monsterSlimeSlam,
+          'thorn_goblin' => SimulationEventType.monsterGoblinBash,
+          'moss_golem' => SimulationEventType.monsterGroundSlam,
+          'deep_swamp_hydra' => SimulationEventType.monsterTripleSnap,
+          'glacial_wyrm' => SimulationEventType.monsterFrostfireBreath,
+          _ => SimulationEventType.monsterWolfClaw,
+        };
+        events.add(
+          SimulationEvent(
+            type: attackEventType,
+            position: monster.position.clone(),
+            targetPosition: target.position.clone(),
+            entityId: monster.id,
+          ),
+        );
         _dealMonsterDamage(
           monster: monster,
           target: target,
           atkMultiplier: monster.hasEnraged ? 1.4 : 1.0,
           events: events,
           onHeroKnockedOut: (_) {},
+          emitInDungeon: emitInDungeon,
         );
       }
     }
@@ -902,8 +934,14 @@ class CombatSystem {
     required MonsterEntity? Function(String archetypeId, Vector2 pos)
         summonBuilder,
     required List<SimulationEvent> events,
+    bool emitInDungeon = false,
   }) {
     final String skillId = boss.signatureSkillId ?? '';
+    boss.attackLungeRemaining = 0.24;
+    final Vector2 dir = (primaryTarget.position - boss.position).normalized();
+    if (dir.length > 1e-6) {
+      boss.attackDirection = dir;
+    }
     switch (skillId) {
       case 'wild_charge':
         boss.signatureCooldown = boss.signatureCooldownSec;
@@ -916,6 +954,7 @@ class CombatSystem {
           atkMultiplier: 1.35,
           events: events,
           onHeroKnockedOut: (_) {},
+          emitInDungeon: emitInDungeon,
         );
         events.add(
           SimulationEvent(
@@ -938,6 +977,7 @@ class CombatSystem {
               atkMultiplier: 0.85,
               events: events,
               onHeroKnockedOut: (_) {},
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -973,6 +1013,7 @@ class CombatSystem {
               atkMultiplier: 1.25,
               events: events,
               onHeroKnockedOut: (_) {},
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -997,6 +1038,7 @@ class CombatSystem {
               atkMultiplier: 1.15,
               events: events,
               onHeroKnockedOut: (_) {},
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -1040,6 +1082,7 @@ class CombatSystem {
               atkMultiplier: (useMeteorSlam ? 1.35 : 1.05) * enrageMult,
               events: events,
               onHeroKnockedOut: (_) {},
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -1066,6 +1109,7 @@ class CombatSystem {
               atkMultiplier: voidMult,
               events: events,
               onHeroKnockedOut: (_) {},
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -1089,6 +1133,7 @@ class CombatSystem {
     required double atkMultiplier,
     required List<SimulationEvent> events,
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
+    bool emitInDungeon = false,
   }) {
     if (target.isKnockedOut || target.isDungeonDowned) {
       return;
@@ -1105,7 +1150,7 @@ class CombatSystem {
     }
     final int roundedDmg = math.max(1, dmg.round());
     target.applyDamage(roundedDmg.toDouble());
-    if (!target.isInDungeon) {
+    if (!target.isInDungeon || emitInDungeon) {
       events.add(
         SimulationEvent(
           type: SimulationEventType.damageNumber,
@@ -1133,6 +1178,7 @@ class CombatSystem {
     required List<HeroEntity> heroes,
     required List<SimulationEvent> events,
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
+    bool emitInDungeon = false,
   }) {
     monster.signatureCooldown = monster.signatureCooldownSec;
     monster.attackCooldown = monster.attackInterval * 0.8;
@@ -1167,6 +1213,7 @@ class CombatSystem {
               atkMultiplier: 1.2,
               events: events,
               onHeroKnockedOut: onHeroKnockedOut,
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -1221,6 +1268,7 @@ class CombatSystem {
               atkMultiplier: 0.9,
               events: events,
               onHeroKnockedOut: onHeroKnockedOut,
+              emitInDungeon: emitInDungeon,
             );
             hits++;
             if (hits >= 3) {
@@ -1262,6 +1310,7 @@ class CombatSystem {
               atkMultiplier: 1.25,
               events: events,
               onHeroKnockedOut: onHeroKnockedOut,
+              emitInDungeon: emitInDungeon,
             );
           }
         }
@@ -1276,6 +1325,7 @@ class CombatSystem {
     required double acolyteSkillBonus,
     required SkillTreeBonuses skillBonuses,
     required List<SimulationEvent> events,
+    bool emitInDungeon = false,
   }) {
     caster.velocity = Vector2.zero();
     caster.skillCooldowns[skill.id] =
@@ -1321,7 +1371,7 @@ class CombatSystem {
           );
         }
       }
-      if (!caster.isInDungeon) {
+      if (!caster.isInDungeon || emitInDungeon) {
         events.add(
           SimulationEvent(
             type: skill.requiredClassId != null
@@ -1343,7 +1393,7 @@ class CombatSystem {
     if (skill.id == SkillCatalog.blessingOfHaste.id) {
       targetHero.hasteBuffRemaining = skill.durationSec * (1.0 + acolyteSkillBonus);
       targetHero.hasteMultiplier = skill.hasteBonus;
-      if (!caster.isInDungeon) {
+      if (!caster.isInDungeon || emitInDungeon) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.hasteBlessingCast,
@@ -1359,7 +1409,7 @@ class CombatSystem {
     if (skill.id == SkillCatalog.sanctuaryWard.id) {
       targetHero.sanctuaryBuffRemaining =
           skill.durationSec * (1.0 + acolyteSkillBonus);
-      if (!caster.isInDungeon) {
+      if (!caster.isInDungeon || emitInDungeon) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.sanctuaryWardCast,
@@ -1389,6 +1439,7 @@ class CombatSystem {
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
+    bool emitInDungeon = false,
   }) {
     hero.velocity = Vector2.zero();
     hero.skillCooldowns[skill.id] =
@@ -1407,7 +1458,7 @@ class CombatSystem {
       }
       if (skill.atkMultiplier <= 0.0) {
         hero.attackLungeRemaining = 0.20;
-        if (!hero.isInDungeon) {
+        if (!hero.isInDungeon || emitInDungeon) {
           events.add(
             SimulationEvent(
               type: SimulationEventType.t2SkillCast,
@@ -1424,7 +1475,7 @@ class CombatSystem {
     if (skill.id == SkillCatalog.aegisAura.id) {
       hero.aegisBuffRemaining = skill.durationSec * (1.0 + warriorSkillBonus);
       hero.attackLungeRemaining = 0.20;
-      if (!hero.isInDungeon) {
+      if (!hero.isInDungeon || emitInDungeon) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.aegisCast,
@@ -1445,7 +1496,7 @@ class CombatSystem {
           (hero.position.y + away.y * tumbleDist).clamp(24.0, worldHeight - 24.0);
       hero.evasiveBuffRemaining = skill.durationSec * (1.0 + scoutSkillBonus);
       hero.attackLungeRemaining = 0.18;
-      if (!hero.isInDungeon) {
+      if (!hero.isInDungeon || emitInDungeon) {
         events.add(
           SimulationEvent(
             type: SimulationEventType.evasiveRollCast,
@@ -1531,7 +1582,7 @@ class CombatSystem {
       castType = SimulationEventType.fireballCast;
     }
 
-    if (!hero.isInDungeon) {
+    if (!hero.isInDungeon || emitInDungeon) {
       events.add(
         SimulationEvent(
           type: castType,
@@ -1569,6 +1620,7 @@ class CombatSystem {
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
+          emitInDungeon: emitInDungeon,
         );
       }
       return;
@@ -1591,6 +1643,7 @@ class CombatSystem {
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
+          emitInDungeon: emitInDungeon,
         );
       }
     }
@@ -1605,6 +1658,7 @@ class CombatSystem {
         onMonsterDefeated,
     double extraCritChance = 0.0,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
+    bool emitInDungeon = false,
   }) {
     final bool isCrit =
         _random.nextDouble() < (0.12 + extraCritChance).clamp(0.0, 0.65);
@@ -1615,7 +1669,7 @@ class CombatSystem {
     final int finalDamage = math.max(1, mitigated.round());
     target.applyDamage(finalDamage.toDouble());
 
-    if (!attacker.isInDungeon) {
+    if (!attacker.isInDungeon || emitInDungeon) {
       events.add(
         SimulationEvent(
           type: isCrit

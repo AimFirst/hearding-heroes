@@ -63,6 +63,7 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Level 20 Tier-3 Capstone Evolutions & Grandmaster Wing building upgrades — `lib/domain/simulation_engine.dart` (`upgradeToGrandmasterWing`), `lib/game/building_component.dart`, `assets/data/v03_config.json`, & `test/domain/v03_evolutions_test.dart`
 - [x] Player-assigned Career Goal selection UI & hero-funded Promotion Crests — `lib/domain/economy_system.dart` (`buyPromotionCrest`), `lib/domain/hero_ai_state_machine.dart`, `lib/ui/contextual_drawer.dart` (`_CareerOptionChip`), & `test/ui/v03_ui_test.dart`
 - [x] Explicitly triggered Set-Piece Dungeon expeditions (`Forest Boar Alpha` at 1★, `Mire Witch Matron` at 2★, `Wyrmfang Lieutenant` at 3★, `Abyssal Gatekeeper` at 4★) with `Boss Shard` payouts & inter-room Cleric revives — `lib/domain/dungeon_system.dart`, `lib/game/dungeon_portal_component.dart`, `lib/ui/contextual_drawer.dart` (`_DungeonSheet`), & `test/domain/v03_dungeons_test.dart`
+- [x] Live bottom-docked **2D Side-Scroller Dungeon View** for in-progress expeditions (parallax chamber themes, scrolling flagstones, depth-sorted heroes & bosses, chamber combat VFX, & hero tap-to-inspect) — `lib/ui/dungeon_side_scroller.dart`, `lib/domain/dungeon_system.dart`, `lib/state/town_view_model.dart`, `test/domain/v03_dungeons_test.dart`, & `test/ui/dungeon_side_scroller_test.dart`
 - [x] Tactile SFX & background music integration (`flame_audio`) — `lib/game/audio_service.dart`, `assets/audio/*.wav`, `lib/ui/top_hud_bar.dart`, & `test/ui/v03_ui_test.dart`
 
 ---

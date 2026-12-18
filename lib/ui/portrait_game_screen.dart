@@ -70,11 +70,13 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
           right: 0,
           child: TopHudBar(),
         ),
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: ContextualDrawer(),
+          child: ContextualDrawer(
+            sprites: widget.game.assetRegistry.sprites,
+          ),
         ),
         Positioned.fill(
           child: Consumer<TownViewModel>(

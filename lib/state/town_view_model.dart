@@ -113,6 +113,30 @@ class CareerOptionSnapshot {
   bool get isUnlocked => isLevelMet && isBuildingMet && isWingMet;
 }
 
+/// Read-only snapshot of an active transient VFX inside a Set-Piece Dungeon.
+class DungeonVfxSnapshot {
+  /// Creates a dungeon chamber VFX snapshot.
+  const DungeonVfxSnapshot({
+    required this.kind,
+    required this.startX,
+    required this.startY,
+    required this.endX,
+    required this.endY,
+    required this.text,
+    required this.progress,
+    required this.colorHex,
+  });
+
+  final DungeonVfxKind kind;
+  final double startX;
+  final double startY;
+  final double endX;
+  final double endY;
+  final String text;
+  final double progress;
+  final int colorHex;
+}
+
 /// Read-only snapshot of an expedition hero inside a Set-Piece Dungeon.
 class DungeonPartyMemberSnapshot {
   /// Creates a dungeon party member snapshot.
@@ -124,6 +148,28 @@ class DungeonPartyMemberSnapshot {
     required this.level,
     required this.hpFraction,
     required this.isDowned,
+    this.classId = HeroClassId.squire,
+    this.classTier = 1,
+    this.currentHp = 100,
+    this.maxHp = 100,
+    this.posX = 60.0,
+    this.posY = 120.0,
+    this.velX = 0.0,
+    this.velY = 0.0,
+    this.facingLeft = false,
+    this.attackSwingRemaining = 0.0,
+    this.attackLungeRemaining = 0.0,
+    this.attackDirX = 1.0,
+    this.attackDirY = 0.0,
+    this.hitFlashRemaining = 0.0,
+    this.hitRecoilRemaining = 0.0,
+    this.hasAegisAura = false,
+    this.hasBarrierShield = false,
+    this.hasSanctuaryWard = false,
+    this.hasHasteBuff = false,
+    this.isStunned = false,
+    this.isSlowed = false,
+    this.hasEquippedWeapon = false,
   });
 
   final String heroId;
@@ -133,6 +179,28 @@ class DungeonPartyMemberSnapshot {
   final int level;
   final double hpFraction;
   final bool isDowned;
+  final HeroClassId classId;
+  final int classTier;
+  final int currentHp;
+  final int maxHp;
+  final double posX;
+  final double posY;
+  final double velX;
+  final double velY;
+  final bool facingLeft;
+  final double attackSwingRemaining;
+  final double attackLungeRemaining;
+  final double attackDirX;
+  final double attackDirY;
+  final double hitFlashRemaining;
+  final double hitRecoilRemaining;
+  final bool hasAegisAura;
+  final bool hasBarrierShield;
+  final bool hasSanctuaryWard;
+  final bool hasHasteBuff;
+  final bool isStunned;
+  final bool isSlowed;
+  final bool hasEquippedWeapon;
 }
 
 /// Read-only snapshot of an enemy inside an active Set-Piece Dungeon chamber.
@@ -145,6 +213,20 @@ class DungeonEnemySnapshot {
     required this.currentHp,
     required this.maxHp,
     required this.isBoss,
+    this.archetypeId = 'forest_slime',
+    this.posX = 270.0,
+    this.posY = 120.0,
+    this.visualScale = 1.0,
+    this.facingLeft = true,
+    this.attackLungeRemaining = 0.0,
+    this.attackDirX = -1.0,
+    this.attackDirY = 0.0,
+    this.hitFlashRemaining = 0.0,
+    this.hitRecoilRemaining = 0.0,
+    this.isSlowed = false,
+    this.hasThorns = false,
+    this.isMarked = false,
+    this.hasEnraged = false,
   });
 
   final String id;
@@ -153,6 +235,20 @@ class DungeonEnemySnapshot {
   final int currentHp;
   final int maxHp;
   final bool isBoss;
+  final String archetypeId;
+  final double posX;
+  final double posY;
+  final double visualScale;
+  final bool facingLeft;
+  final double attackLungeRemaining;
+  final double attackDirX;
+  final double attackDirY;
+  final double hitFlashRemaining;
+  final double hitRecoilRemaining;
+  final bool isSlowed;
+  final bool hasThorns;
+  final bool isMarked;
+  final bool hasEnraged;
 }
 
 /// Read-only snapshot of a Set-Piece Dungeon Portal and live expedition state.
@@ -184,6 +280,13 @@ class DungeonPortalSnapshot {
     this.crownSealReward = 0,
     this.requiresApexDefeated = false,
     this.apexDefeated = false,
+    this.currentRoomName = '',
+    this.interRoomPauseSec = 0.0,
+    this.elapsedAnimSec = 0.0,
+    this.scrollDistance = 0.0,
+    this.chamberWidth = DungeonPortalState.chamberWidth,
+    this.chamberHeight = DungeonPortalState.chamberHeight,
+    this.activeEffects = const <DungeonVfxSnapshot>[],
   });
 
   final String id;
@@ -211,6 +314,13 @@ class DungeonPortalSnapshot {
   final int crownSealReward;
   final bool requiresApexDefeated;
   final bool apexDefeated;
+  final String currentRoomName;
+  final double interRoomPauseSec;
+  final double elapsedAnimSec;
+  final double scrollDistance;
+  final double chamberWidth;
+  final double chamberHeight;
+  final List<DungeonVfxSnapshot> activeEffects;
 }
 
 /// Read-only snapshot of Town Charter promotion status & prerequisites.
@@ -723,6 +833,8 @@ class TownViewModel extends ChangeNotifier {
   bool _isSfxMuted = false;
   bool _isSkillTreeOpen = false;
   final Set<String> _selectedPioneerIds = <String>{};
+  final ValueNotifier<int> _dungeonFrameNotifier = ValueNotifier<int>(0);
+  String? _dismissedDungeonRunKey;
 
   static const double _notifyIntervalSec = 0.1; // ~10 Hz UI refresh rate
   static const double _heroInspectIntervalSec = 0.05; // ~20 Hz smooth clock sweep
@@ -983,6 +1095,58 @@ class TownViewModel extends ChangeNotifier {
             p.status == DungeonStatus.mustering ||
             p.status == DungeonStatus.inProgress,
       );
+
+  /// Frame pulse listenable incremented at simulation tick rate while a
+  /// dungeon expedition is actively in progress, driving smooth 2D side-scroller
+  /// repaints without rebuilding widget trees.
+  ValueListenable<int> get dungeonFrameListenable => _dungeonFrameNotifier;
+
+  /// Whether any Set-Piece Dungeon is currently in active room combat.
+  bool get hasInProgressDungeon => _engine.dungeonPortals.any(
+        (DungeonPortalState p) => p.status == DungeonStatus.inProgress,
+      );
+
+  /// Snapshot of the currently active in-progress Set-Piece Dungeon, if any.
+  DungeonPortalSnapshot? get activeInProgressDungeon {
+    for (final DungeonPortalState p in _engine.dungeonPortals) {
+      if (p.status == DungeonStatus.inProgress) {
+        return _snapshotForDungeon(p);
+      }
+    }
+    return null;
+  }
+
+  /// Whether the bottom side-scroller dungeon dock should appear automatically
+  /// when no other contextual drawer or placement mode is active.
+  bool get shouldShowDockedDungeonScroller {
+    if (_selectionType != SelectionType.none ||
+        _isRearrangeMode ||
+        _pendingBuildBlueprintId != null) {
+      return false;
+    }
+    for (final DungeonPortalState p in _engine.dungeonPortals) {
+      if (p.status == DungeonStatus.inProgress) {
+        final String runKey = '${p.config.id}_${p.clearCount}';
+        return _dismissedDungeonRunKey != runKey;
+      }
+    }
+    return false;
+  }
+
+  /// Dismisses the docked or inspected in-progress dungeon view for this run.
+  void dismissActiveDungeonView() {
+    for (final DungeonPortalState p in _engine.dungeonPortals) {
+      if (p.status == DungeonStatus.inProgress) {
+        _dismissedDungeonRunKey = '${p.config.id}_${p.clearCount}';
+        break;
+      }
+    }
+    if (_selectionType == SelectionType.dungeon) {
+      _selectionType = SelectionType.none;
+      _selectedId = null;
+    }
+    notifyListeners();
+  }
 
   /// Read-only list of all Set-Piece Dungeon Portals on the Perimeter Wilds.
   List<DungeonPortalSnapshot> get dungeonPortals {
@@ -1299,11 +1463,16 @@ class TownViewModel extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (hasInProgressDungeon && _engine.timeScale > 0.0) {
+      _dungeonFrameNotifier.value =
+          (_dungeonFrameNotifier.value + 1) & 0x7fffffff;
+    }
     _notifyAccumulator += rawDt;
     final double interval =
         (_selectionType == SelectionType.hero ||
                 _selectionType == SelectionType.monster ||
-                _selectionType == SelectionType.dungeon)
+                _selectionType == SelectionType.dungeon ||
+                hasInProgressDungeon)
             ? _heroInspectIntervalSec
             : _notifyIntervalSec;
     if (_notifyAccumulator >= interval) {
@@ -1446,6 +1615,7 @@ class TownViewModel extends ChangeNotifier {
     final bool ok = _engine.foundNewCharter(chosen);
     if (ok) {
       _selectedPioneerIds.clear();
+      _dismissedDungeonRunKey = null;
       _selectionType = SelectionType.none;
       _selectedId = null;
       _isRearrangeMode = false;
@@ -1462,6 +1632,7 @@ class TownViewModel extends ChangeNotifier {
     _isRearrangeMode = false;
     _movingBuildingId = null;
     _pendingBuildBlueprintId = null;
+    _dismissedDungeonRunKey = null;
     _selectionType = SelectionType.dungeon;
     _selectedId = dungeonId;
     if (focusCamera) {
@@ -1486,6 +1657,7 @@ class TownViewModel extends ChangeNotifier {
       bonusIncentiveGold: bonusIncentiveGold,
     );
     if (ok) {
+      _dismissedDungeonRunKey = null;
       notifyListeners();
     }
     return ok;
@@ -2092,6 +2264,10 @@ class TownViewModel extends ChangeNotifier {
     for (final String heroId in portal.partyHeroIds) {
       for (final HeroEntity h in _engine.heroes) {
         if (h.id == heroId) {
+          final bool facingLeft = h.attackLungeRemaining > 0.0 &&
+                  h.attackDirection.x.abs() > 0.05
+              ? h.attackDirection.x < 0.0
+              : (h.velocity.x.abs() > 2.0 ? h.velocity.x < 0.0 : false);
           party.add(
             DungeonPartyMemberSnapshot(
               heroId: h.id,
@@ -2101,6 +2277,28 @@ class TownViewModel extends ChangeNotifier {
               level: h.level,
               hpFraction: h.hpRatio,
               isDowned: h.isDungeonDowned || h.isKnockedOut,
+              classId: h.classId,
+              classTier: h.classTier,
+              currentHp: h.currentHp.round(),
+              maxHp: h.maxHp,
+              posX: h.position.x,
+              posY: h.position.y,
+              velX: h.velocity.x,
+              velY: h.velocity.y,
+              facingLeft: facingLeft,
+              attackSwingRemaining: h.attackSwingRemaining,
+              attackLungeRemaining: h.attackLungeRemaining,
+              attackDirX: h.attackDirection.x,
+              attackDirY: h.attackDirection.y,
+              hitFlashRemaining: h.hitFlashRemaining,
+              hitRecoilRemaining: h.hitRecoilRemaining,
+              hasAegisAura: h.hasAegisAura,
+              hasBarrierShield: h.hasBarrierShield,
+              hasSanctuaryWard: h.hasSanctuaryWard,
+              hasHasteBuff: h.hasHasteBuff,
+              isStunned: h.isStunned,
+              isSlowed: h.isSlowed,
+              hasEquippedWeapon: h.equippedWeapon != null,
             ),
           );
           break;
@@ -2117,6 +2315,35 @@ class TownViewModel extends ChangeNotifier {
             currentHp: m.currentHp.round(),
             maxHp: m.maxHp,
             isBoss: m.archetypeId == portal.config.bossId,
+            archetypeId: m.archetypeId,
+            posX: m.position.x,
+            posY: m.position.y,
+            visualScale: m.visualScale,
+            facingLeft: m.attackDirection.x <= 0.1,
+            attackLungeRemaining: m.attackLungeRemaining,
+            attackDirX: m.attackDirection.x,
+            attackDirY: m.attackDirection.y,
+            hitFlashRemaining: m.hitFlashRemaining,
+            hitRecoilRemaining: m.hitRecoilRemaining,
+            isSlowed: m.isSlowed,
+            hasThorns: m.hasThorns,
+            isMarked: m.isMarked,
+            hasEnraged: m.hasEnraged,
+          ),
+        )
+        .toList(growable: false);
+
+    final List<DungeonVfxSnapshot> effects = portal.activeEffects
+        .map(
+          (DungeonVisualEffect fx) => DungeonVfxSnapshot(
+            kind: fx.kind,
+            startX: fx.startPos.x,
+            startY: fx.startPos.y,
+            endX: fx.endPos.x,
+            endY: fx.endPos.y,
+            text: fx.text,
+            progress: fx.progress,
+            colorHex: fx.colorHex,
           ),
         )
         .toList(growable: false);
@@ -2161,6 +2388,13 @@ class TownViewModel extends ChangeNotifier {
       crownSealReward: portal.config.crownSealReward,
       requiresApexDefeated: portal.config.requiresApexDefeated,
       apexDefeated: _engine.apexSovereignDefeated,
+      currentRoomName: portal.currentRoomName,
+      interRoomPauseSec: portal.interRoomPauseSec,
+      elapsedAnimSec: portal.elapsedAnimSec,
+      scrollDistance: portal.scrollDistance,
+      chamberWidth: DungeonPortalState.chamberWidth,
+      chamberHeight: DungeonPortalState.chamberHeight,
+      activeEffects: effects,
     );
   }
 
@@ -2342,5 +2576,11 @@ class TownViewModel extends ChangeNotifier {
       PersonalityTrait.overconfident => 'Overconfident',
       PersonalityTrait.foodie => 'Foodie',
     };
+  }
+
+  @override
+  void dispose() {
+    _dungeonFrameNotifier.dispose();
+    super.dispose();
   }
 }

@@ -158,4 +158,60 @@ void main() {
     );
     expect(engine.rescueCart.queue.isNotEmpty || engine.rescueCart.targetHeroId != null, isTrue);
   });
+
+  test('Dungeon side-scroller advances scrollDistance, updates monster facing, and bounds VFX',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV03();
+    final DungeonPortalState boarPortal = engine.dungeonPortals
+        .firstWhere((DungeonPortalState p) => p.config.id == 'boar_alpha_den');
+
+    for (final HeroEntity h in engine.heroes) {
+      h.level = 8;
+      h.insideBuildingId = null;
+      h.buildingVisitRemaining = 0.0;
+      h.potions = 2;
+      h.position = boarPortal.position.clone();
+      if (h.role == HeroRole.apprentice) {
+        h.learnSkill(SkillCatalog.fireball);
+      }
+    }
+
+    expect(engine.soundExpeditionHorn('boar_alpha_den'), isTrue);
+    engine.tick(0.1);
+    expect(boarPortal.status, equals(DungeonStatus.inProgress));
+    expect(boarPortal.currentRoomName, equals('Mossy Burrow Gate'));
+
+    // Heroes face right at room entry; enemies face left.
+    expect(engine.heroes.first.attackDirection.x, greaterThan(0.0));
+    expect(boarPortal.roomEnemies.first.attackDirection.x, lessThan(0.0));
+
+    bool sawVfx = false;
+    bool sawInterRoomScroll = false;
+    double scrollBeforeTransition = 0.0;
+
+    for (int i = 0; i < 600; i++) {
+      engine.tick(0.1);
+      expect(
+        boarPortal.activeEffects.length,
+        lessThanOrEqualTo(DungeonPortalState.maxActiveEffects),
+      );
+      if (boarPortal.activeEffects.isNotEmpty) {
+        sawVfx = true;
+      }
+      if (boarPortal.interRoomPauseSec > 0.0) {
+        if (scrollBeforeTransition == 0.0) {
+          scrollBeforeTransition = boarPortal.scrollDistance;
+        }
+        engine.tick(0.2);
+        if (boarPortal.scrollDistance > scrollBeforeTransition + 20.0) {
+          sawInterRoomScroll = true;
+        }
+        break;
+      }
+    }
+
+    expect(boarPortal.elapsedAnimSec, greaterThan(0.0));
+    expect(sawVfx, isTrue);
+    expect(sawInterRoomScroll, isTrue);
+  });
 }

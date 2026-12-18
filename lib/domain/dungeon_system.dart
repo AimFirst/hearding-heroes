@@ -12,6 +12,65 @@ enum DungeonTier {
   abyssalEndgame,
 }
 
+/// Visual effect categories rendered inside the 2D side-scroller dungeon view.
+enum DungeonVfxKind {
+  slashArc,
+  arrow,
+  arcaneBolt,
+  holySmite,
+  fireball,
+  frostNova,
+  healBurst,
+  aegisRing,
+  bossSkill,
+  damageEnemy,
+  critEnemy,
+  damageHero,
+  statusBanner,
+}
+
+/// Bounded pure-Dart transient VFX item inside an active Set-Piece Dungeon.
+class DungeonVisualEffect {
+  /// Creates a dungeon chamber visual effect.
+  DungeonVisualEffect({
+    required this.kind,
+    required this.startPos,
+    required this.endPos,
+    required this.text,
+    required this.durationSec,
+    required this.colorHex,
+    this.elapsedSec = 0.0,
+  });
+
+  /// Effect category controlling how the side-scroller renders this item.
+  final DungeonVfxKind kind;
+
+  /// Chamber-space origin coordinates (`[0..360] x [0..240]`).
+  final Vector2 startPos;
+
+  /// Chamber-space destination coordinates (`[0..360] x [0..240]`).
+  final Vector2 endPos;
+
+  /// Optional floating damage, heal, or banner label.
+  final String text;
+
+  /// Total effect lifetime in seconds.
+  final double durationSec;
+
+  /// Elapsed time in seconds since creation.
+  double elapsedSec;
+
+  /// ARGB accent color hex.
+  final int colorHex;
+
+  /// Normalized progress in `[0.0, 1.0]`.
+  double get progress =>
+      durationSec > 0.0 ? (elapsedSec / durationSec).clamp(0.0, 1.0) : 1.0;
+
+  /// Whether this effect has finished its animation duration.
+  bool get isExpired => elapsedSec >= durationSec;
+}
+
 /// Immutable spawn entry inside one chamber of a Set-Piece Dungeon.
 class DungeonEnemySpawnConfig {
   /// Creates a dungeon enemy spawn entry.
@@ -126,12 +185,43 @@ class DungeonPortalState {
   /// Breather countdown between cleared rooms for Cleric revives.
   double interRoomPauseSec = 0.0;
 
+  /// Continuous animation clock (seconds) while an expedition is in progress.
+  double elapsedAnimSec = 0.0;
+
+  /// Cumulative horizontal side-scroll distance in logical pixels.
+  double scrollDistance = 0.0;
+
+  /// Active transient visual effects inside the current chamber.
+  final List<DungeonVisualEffect> activeEffects = <DungeonVisualEffect>[];
+
   /// Human-readable live summary shown in the Dungeon inspection drawer.
   String statusSummary = 'Awaiting Expedition Horn';
 
   /// Logical chamber dimensions used for autonomous positioning inside a room.
   static const double chamberWidth = 360.0;
   static const double chamberHeight = 240.0;
+
+  /// Duration of the inter-room advance transition pause.
+  static const double interRoomPauseDuration = 1.8;
+
+  /// Hard upper bound on concurrent chamber VFX to keep rendering O(1).
+  static const int maxActiveEffects = 24;
+
+  /// Active chamber display name, or empty string when not inside a room.
+  String get currentRoomName {
+    if (currentRoomNumber >= 1 && currentRoomNumber <= config.rooms.length) {
+      return config.rooms[currentRoomNumber - 1].name;
+    }
+    return '';
+  }
+
+  /// Appends [effect] while enforcing [maxActiveEffects].
+  void addVisualEffect(DungeonVisualEffect effect) {
+    while (activeEffects.length >= maxActiveEffects) {
+      activeEffects.removeAt(0);
+    }
+    activeEffects.add(effect);
+  }
 }
 
 /// Pure-Dart orchestrator for explicit Set-Piece Dungeon expeditions.
@@ -202,6 +292,9 @@ class DungeonSystem {
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
     portal.interRoomPauseSec = 0.0;
+    portal.elapsedAnimSec = 0.0;
+    portal.scrollDistance = 0.0;
+    portal.activeEffects.clear();
     portal.statusSummary =
         'Muster called (${eligible.length}/${portal.config.maxPartySize} heroes en route)';
 
@@ -483,10 +576,13 @@ class DungeonSystem {
       h.insideBuildingId = null;
       h.targetMonsterId = null;
       if (!h.isDungeonDowned) {
-        h.position = Vector2(
-          48.0 + (i.isEven ? 0.0 : 28.0),
-          68.0 + i * 32.0,
-        );
+        final bool isFrontline = h.aiRole == CombatAiRole.frontlineVanguard ||
+            h.aiRole == CombatAiRole.meleeBruiser;
+        final double slotX = isFrontline ? 84.0 : 46.0;
+        final double slotY = (60.0 + i * 36.0).clamp(44.0, 196.0);
+        h.position = Vector2(slotX, slotY);
+        h.velocity = Vector2.zero();
+        h.attackDirection = Vector2(1.0, 0.0);
         h.statusText = 'Clearing Room $roomIndex/${portal.config.rooms.length}';
       }
     }
@@ -501,35 +597,36 @@ class DungeonSystem {
       final String displayName =
           monsterNameResolver?.call(arch.id, arch.name) ?? arch.name;
       for (int k = 0; k < spawn.count; k++) {
-        final double posX = spawn.isBoss ? 286.0 : (240.0 + (enemySlot % 2) * 34.0);
+        final double posX = spawn.isBoss
+            ? 286.0
+            : (244.0 + (enemySlot % 2) * 32.0);
         final double posY =
-            spawn.isBoss ? 120.0 : (64.0 + (enemySlot * 38.0) % 130.0);
+            spawn.isBoss ? 120.0 : (62.0 + (enemySlot * 38.0) % 132.0);
         enemySlot++;
-        portal.roomEnemies.add(
-          MonsterEntity(
-            id: '${portal.config.id}_r${roomIndex}_${_nextEnemySeq++}',
-            archetypeId: arch.id,
-            campId: portal.config.id,
-            name: displayName,
-            level: arch.level,
-            maxHp: math.max(1, (arch.maxHp * enemyStatMultiplier).round()),
-            atk: math.max(1, (arch.atk * enemyStatMultiplier).round()),
-            def: arch.def,
-            moveSpeed: arch.moveSpeedPxPerSec,
-            attackInterval: arch.attackIntervalSec,
-            xpReward: math.max(1, (arch.xpReward * enemyRewardMultiplier).round()),
-            goldDrop: math.max(1, (arch.goldDrop * enemyRewardMultiplier).round()),
-            position: Vector2(posX, posY),
-            homePosition: Vector2(posX, posY),
-            ring: arch.ring,
-            visualScale: spawn.isBoss ? math.max(1.8, arch.visualScale) : arch.visualScale,
-            isElite: spawn.isBoss || arch.isElite,
-            signatureSkillId: arch.signatureSkillId,
-            signatureCooldownSec: arch.signatureCooldownSec,
-            bossShardDropChance: 0.0,
-            bossShardDropCount: 0,
-          ),
-        );
+        final MonsterEntity monster = MonsterEntity(
+          id: '${portal.config.id}_r${roomIndex}_${_nextEnemySeq++}',
+          archetypeId: arch.id,
+          campId: portal.config.id,
+          name: displayName,
+          level: arch.level,
+          maxHp: math.max(1, (arch.maxHp * enemyStatMultiplier).round()),
+          atk: math.max(1, (arch.atk * enemyStatMultiplier).round()),
+          def: arch.def,
+          moveSpeed: arch.moveSpeedPxPerSec,
+          attackInterval: arch.attackIntervalSec,
+          xpReward: math.max(1, (arch.xpReward * enemyRewardMultiplier).round()),
+          goldDrop: math.max(1, (arch.goldDrop * enemyRewardMultiplier).round()),
+          position: Vector2(posX, posY),
+          homePosition: Vector2(posX, posY),
+          ring: arch.ring,
+          visualScale: spawn.isBoss ? math.max(1.8, arch.visualScale) : arch.visualScale,
+          isElite: spawn.isBoss || arch.isElite,
+          signatureSkillId: arch.signatureSkillId,
+          signatureCooldownSec: arch.signatureCooldownSec,
+          bossShardDropChance: 0.0,
+          bossShardDropCount: 0,
+        )..attackDirection = Vector2(-1.0, 0.0);
+        portal.roomEnemies.add(monster);
       }
     }
 
@@ -569,11 +666,30 @@ class DungeonSystem {
       return;
     }
 
+    portal.elapsedAnimSec += dt;
+    for (final DungeonVisualEffect effect in portal.activeEffects) {
+      effect.elapsedSec += dt;
+    }
+    portal.activeEffects.removeWhere((DungeonVisualEffect e) => e.isExpired);
+
     // Handle brief breather pause before entering next room.
     if (portal.interRoomPauseSec > 0.0) {
       portal.interRoomPauseSec = math.max(0.0, portal.interRoomPauseSec - dt);
-      for (final HeroEntity h in party) {
+      portal.scrollDistance += 220.0 * dt;
+      for (int i = 0; i < party.length; i++) {
+        final HeroEntity h = party[i];
         h.tickTimers(dt);
+        if (!h.isDungeonDowned && !h.isKnockedOut) {
+          final bool isFrontline = h.aiRole == CombatAiRole.frontlineVanguard ||
+              h.aiRole == CombatAiRole.meleeBruiser;
+          final double targetX = isFrontline ? 84.0 : 46.0;
+          final double targetY = (60.0 + i * 36.0).clamp(44.0, 196.0);
+          h.position.moveToward(Vector2(targetX, targetY), 95.0 * dt);
+          h.velocity = Vector2(h.effectiveMoveSpeed, 0.0);
+          h.attackDirection = Vector2(1.0, 0.0);
+        } else {
+          h.velocity = Vector2.zero();
+        }
       }
       if (portal.interRoomPauseSec <= 0.0) {
         final int nextRoom = portal.currentRoomNumber + 1;
@@ -611,6 +727,8 @@ class DungeonSystem {
     final double mageBonus = buildings['mages_tower']?.totalBonus ?? 0.0;
     final double scoutBonus = buildings['scouts_lodge']?.totalBonus ?? 0.0;
     final double acolyteBonus = buildings['acolytes_chapel']?.totalBonus ?? 0.0;
+
+    final List<SimulationEvent> chamberEvents = <SimulationEvent>[];
 
     // 1. Tick standing heroes inside dungeon (allowFlee: false!).
     for (final HeroEntity hero in standing) {
@@ -653,7 +771,8 @@ class DungeonSystem {
         potionBaseHeal: unlockedPotionHeal,
         allHeroes: standing,
         skillBonuses: skillBonuses,
-        events: events,
+        events: chamberEvents,
+        emitInDungeon: true,
         onMonsterDefeated: (HeroEntity killer, MonsterEntity defeated) {
           killer.lifetimeKills += 1;
           final double mult = (isWellRested ? 1.25 : 1.0) *
@@ -664,10 +783,37 @@ class DungeonSystem {
               killer.pioneerXpMultiplier;
           final int xp = (defeated.xpReward * xpMult).round();
           killer.pocketGold += gold;
-          killer.grantXp(xp);
+          final bool leveledUp = killer.grantXp(xp);
+          if (leveledUp) {
+            chamberEvents.add(
+              SimulationEvent(
+                type: SimulationEventType.levelUp,
+                position: killer.position.clone(),
+                value: killer.level,
+                text: 'LEVEL UP!',
+                entityId: killer.id,
+              ),
+            );
+          }
         },
         onHeroKnockedOut: (_) {},
       );
+    }
+
+    // Smoothly track party X progress for subtle parallax drift during combat.
+    if (standing.isNotEmpty) {
+      double sumX = 0.0;
+      for (final HeroEntity h in standing) {
+        sumX += h.position.x;
+      }
+      final double avgX = sumX / standing.length;
+      final double avgProgress = ((avgX - 46.0) / 180.0).clamp(0.0, 1.0);
+      final double targetScroll =
+          (portal.currentRoomNumber - 1) * 420.0 + avgProgress * 64.0;
+      if (targetScroll > portal.scrollDistance) {
+        portal.scrollDistance +=
+            (targetScroll - portal.scrollDistance) * math.min(1.0, dt * 3.0);
+      }
     }
 
     // 2. Tick room enemies & boss signature skills against standing party members.
@@ -697,11 +843,14 @@ class DungeonSystem {
           homePosition: pos,
           ring: arch.ring,
           visualScale: arch.visualScale,
-        );
+        )..attackDirection = Vector2(-1.0, 0.0);
       },
       dt: dt,
-      events: events,
+      events: chamberEvents,
+      emitInDungeon: true,
     );
+
+    _recordChamberVisualEvents(portal, chamberEvents, events);
 
     portal.roomEnemies.removeWhere((MonsterEntity m) => !m.isAlive);
 
@@ -758,6 +907,16 @@ class DungeonSystem {
           h.currentMp = math.max(h.currentMp, h.maxMp * 0.25);
           h.statusText = 'Revived by Cleric (25% HP)!';
           revivedCount++;
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.healBurst,
+              startPos: h.position.clone(),
+              endPos: h.position.clone(),
+              text: 'REVIVED!',
+              durationSec: 0.9,
+              colorHex: 0xFF69F0AE,
+            ),
+          );
         }
       }
     }
@@ -782,9 +941,25 @@ class DungeonSystem {
           entityId: portal.config.id,
         ),
       );
+      portal.addVisualEffect(
+        DungeonVisualEffect(
+          kind: DungeonVfxKind.statusBanner,
+          startPos: Vector2(
+            DungeonPortalState.chamberWidth * 0.5,
+            DungeonPortalState.chamberHeight * 0.25,
+          ),
+          endPos: Vector2(
+            DungeonPortalState.chamberWidth * 0.5,
+            DungeonPortalState.chamberHeight * 0.25,
+          ),
+          text: 'CLERIC REVIVE ($revivedCount)!',
+          durationSec: 1.2,
+          colorHex: 0xFF69F0AE,
+        ),
+      );
     }
 
-    portal.interRoomPauseSec = 1.8;
+    portal.interRoomPauseSec = DungeonPortalState.interRoomPauseDuration;
     portal.statusSummary =
         'Room ${portal.currentRoomNumber} Cleared — Advancing...';
   }
@@ -872,6 +1047,10 @@ class DungeonSystem {
     portal.partyHeroIds.clear();
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
+    portal.interRoomPauseSec = 0.0;
+    portal.elapsedAnimSec = 0.0;
+    portal.scrollDistance = 0.0;
+    portal.activeEffects.clear();
     portal.status = DungeonStatus.cooldown;
     portal.timerSec = portal.config.cooldownDurationSec;
     portal.statusSummary =
@@ -912,6 +1091,10 @@ class DungeonSystem {
     portal.partyHeroIds.clear();
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
+    portal.interRoomPauseSec = 0.0;
+    portal.elapsedAnimSec = 0.0;
+    portal.scrollDistance = 0.0;
+    portal.activeEffects.clear();
     portal.status = DungeonStatus.cooldown;
     portal.timerSec = portal.config.cooldownDurationSec;
     portal.statusSummary = 'Expedition Failed (${portal.timerSec.ceil()}s)';
@@ -922,8 +1105,211 @@ class DungeonSystem {
     portal.partyHeroIds.clear();
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
+    portal.interRoomPauseSec = 0.0;
+    portal.elapsedAnimSec = 0.0;
+    portal.scrollDistance = 0.0;
+    portal.activeEffects.clear();
     portal.status = DungeonStatus.idle;
     portal.statusSummary = 'Awaiting Expedition Horn';
+  }
+
+  void _recordChamberVisualEvents(
+    DungeonPortalState portal,
+    List<SimulationEvent> chamberEvents,
+    List<SimulationEvent> worldEvents,
+  ) {
+    for (final SimulationEvent ev in chamberEvents) {
+      final Vector2 start = ev.position.clone();
+      final Vector2 end = (ev.targetPosition ?? ev.position).clone();
+      switch (ev.type) {
+        case SimulationEventType.squireSlash:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.slashArc,
+              startPos: start,
+              endPos: end,
+              text: '',
+              durationSec: 0.22,
+              colorHex: 0xFFE3F2FD,
+            ),
+          );
+        case SimulationEventType.scoutArrow:
+        case SimulationEventType.piercingVolleyCast:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.arrow,
+              startPos: start,
+              endPos: end,
+              text: '',
+              durationSec: 0.24,
+              colorHex: 0xFFFFE082,
+            ),
+          );
+        case SimulationEventType.arcaneBolt:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.arcaneBolt,
+              startPos: start,
+              endPos: end,
+              text: '',
+              durationSec: 0.28,
+              colorHex: 0xFF80D8FF,
+            ),
+          );
+        case SimulationEventType.acolyteSmite:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.holySmite,
+              startPos: start,
+              endPos: end,
+              text: '',
+              durationSec: 0.28,
+              colorHex: 0xFFFFF59D,
+            ),
+          );
+        case SimulationEventType.fireballCast:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.fireball,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.42,
+              colorHex: 0xFFFF7043,
+            ),
+          );
+        case SimulationEventType.frostNovaCast:
+        case SimulationEventType.monsterFrostfireBreath:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.frostNova,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.50,
+              colorHex: 0xFF4FC3F7,
+            ),
+          );
+        case SimulationEventType.sunbeamHealCast:
+        case SimulationEventType.potionDrink:
+        case SimulationEventType.monsterMurkyMend:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.healBurst,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.55,
+              colorHex: 0xFF69F0AE,
+            ),
+          );
+        case SimulationEventType.aegisCast:
+        case SimulationEventType.sanctuaryWardCast:
+        case SimulationEventType.hasteBlessingCast:
+        case SimulationEventType.evasiveRollCast:
+        case SimulationEventType.t2SkillCast:
+        case SimulationEventType.t3UltimateCast:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.aegisRing,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.45,
+              colorHex: 0xFF4DD0E1,
+            ),
+          );
+        case SimulationEventType.dungeonBossSkill:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.bossSkill,
+              startPos: Vector2(
+                DungeonPortalState.chamberWidth * 0.5,
+                DungeonPortalState.chamberHeight * 0.5,
+              ),
+              endPos: Vector2(
+                DungeonPortalState.chamberWidth * 0.5,
+                DungeonPortalState.chamberHeight * 0.5,
+              ),
+              text: ev.text,
+              durationSec: 0.85,
+              colorHex: portal.config.accentColorHex,
+            ),
+          );
+          worldEvents.add(
+            SimulationEvent(
+              type: SimulationEventType.dungeonBossSkill,
+              position: portal.position.clone(),
+              text: ev.text,
+              entityId: ev.entityId,
+            ),
+          );
+        case SimulationEventType.critNumber:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.critEnemy,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.75,
+              colorHex: 0xFFFFEB3B,
+            ),
+          );
+        case SimulationEventType.damageNumber:
+          final bool isHeroTarget =
+              ev.entityId != null && portal.partyHeroIds.contains(ev.entityId);
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: isHeroTarget
+                  ? DungeonVfxKind.damageHero
+                  : DungeonVfxKind.damageEnemy,
+              startPos: start,
+              endPos: end,
+              text: ev.text,
+              durationSec: 0.65,
+              colorHex: isHeroTarget ? 0xFFFF8A80 : 0xFFFFFFFF,
+            ),
+          );
+        case SimulationEventType.levelUp:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.statusBanner,
+              startPos: start,
+              endPos: start,
+              text: 'LEVEL UP! Lv.${ev.value}',
+              durationSec: 1.0,
+              colorHex: 0xFFFFEA70,
+            ),
+          );
+          worldEvents.add(
+            SimulationEvent(
+              type: SimulationEventType.levelUp,
+              position: portal.position.clone(),
+              value: ev.value,
+              text: ev.text,
+              entityId: ev.entityId,
+            ),
+          );
+        case SimulationEventType.monsterSlimeSlam:
+        case SimulationEventType.monsterGoblinBash:
+        case SimulationEventType.monsterWolfClaw:
+        case SimulationEventType.monsterGroundSlam:
+        case SimulationEventType.monsterTripleSnap:
+        case SimulationEventType.monsterThornyBulwark:
+          portal.addVisualEffect(
+            DungeonVisualEffect(
+              kind: DungeonVfxKind.slashArc,
+              startPos: start,
+              endPos: end,
+              text: '',
+              durationSec: 0.22,
+              colorHex: 0xFFFF8A65,
+            ),
+          );
+        default:
+          break;
+      }
+    }
   }
 
   HeroEntity? _findHero(List<HeroEntity> heroes, String id) {

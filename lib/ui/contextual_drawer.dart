@@ -1,16 +1,24 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/domain.dart';
 import '../state/town_view_model.dart';
+import 'dungeon_side_scroller.dart';
 
 /// Bottom contextual inspection sheet displaying details and actions for the
-/// currently tapped Building, Hero, or Monster.
+/// currently tapped Building, Hero, Monster, or active Set-Piece Dungeon.
 class ContextualDrawer extends StatelessWidget {
   /// Creates the bottom contextual inspection drawer.
-  const ContextualDrawer({super.key});
+  const ContextualDrawer({
+    this.sprites,
+    super.key,
+  });
+
+  /// Optional preloaded sprite map forwarded to the 2D dungeon side-scroller.
+  final Map<String, ui.Image>? sprites;
 
   @override
   Widget build(BuildContext context) {
@@ -83,21 +91,31 @@ class ContextualDrawer extends StatelessWidget {
               ),
             ),
           SelectionType.dungeon when vm.selectedDungeon != null =>
-            _DrawerCard(
-              child: _DungeonSheet(
-                dungeon: vm.selectedDungeon!,
-                treasuryGold: vm.treasuryGold,
-                onSoundHorn: (int bonusGold) => vm.soundExpeditionHorn(
-                  vm.selectedDungeon!.id,
-                  bonusIncentiveGold: bonusGold,
-                ),
-                onCancelMuster: () =>
-                    vm.cancelDungeonMuster(vm.selectedDungeon!.id),
-                onSelectHero: vm.selectHero,
-                onOpenList: vm.openDungeonList,
-                onClose: vm.clearSelection,
-              ),
-            ),
+            vm.selectedDungeon!.status == DungeonStatus.inProgress
+                ? DungeonSideScrollerView(
+                    dungeon: vm.selectedDungeon!,
+                    liveSnapshotProvider: () => vm.selectedDungeon,
+                    frameListenable: vm.dungeonFrameListenable,
+                    sprites: sprites,
+                    onSelectHero: vm.selectHero,
+                    onOpenList: vm.openDungeonList,
+                    onClose: vm.dismissActiveDungeonView,
+                  )
+                : _DrawerCard(
+                    child: _DungeonSheet(
+                      dungeon: vm.selectedDungeon!,
+                      treasuryGold: vm.treasuryGold,
+                      onSoundHorn: (int bonusGold) => vm.soundExpeditionHorn(
+                        vm.selectedDungeon!.id,
+                        bonusIncentiveGold: bonusGold,
+                      ),
+                      onCancelMuster: () =>
+                          vm.cancelDungeonMuster(vm.selectedDungeon!.id),
+                      onSelectHero: vm.selectHero,
+                      onOpenList: vm.openDungeonList,
+                      onClose: vm.clearSelection,
+                    ),
+                  ),
           _ when vm.isRearrangeMode || vm.pendingBuildBlueprintId != null =>
             _DrawerCard(
               child: _PlacementModeSheet(
@@ -107,8 +125,25 @@ class ContextualDrawer extends StatelessWidget {
                 onCancel: vm.cancelPlacementMode,
               ),
             ),
+          _
+              when vm.shouldShowDockedDungeonScroller &&
+                  vm.activeInProgressDungeon != null =>
+            DungeonSideScrollerView(
+              dungeon: vm.activeInProgressDungeon!,
+              liveSnapshotProvider: () => vm.activeInProgressDungeon,
+              frameListenable: vm.dungeonFrameListenable,
+              sprites: sprites,
+              isDocked: true,
+              onSelectHero: vm.selectHero,
+              onOpenList: vm.openDungeonList,
+              onClose: vm.dismissActiveDungeonView,
+            ),
           _ => null,
         };
+
+        final bool dungeonLive = vm.selectionType == SelectionType.dungeon &&
+            vm.selectedDungeon?.status == DungeonStatus.inProgress;
+        final bool docked = vm.shouldShowDockedDungeonScroller;
 
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 180),
@@ -118,7 +153,7 @@ class ContextualDrawer extends StatelessWidget {
                   top: false,
                   child: Padding(
                     key: ValueKey<String>(
-                      '${vm.selectionType.name}_${vm.selectedId}_${vm.isRearrangeMode}_${vm.pendingBuildBlueprintId}',
+                      '${vm.selectionType.name}_${vm.selectedId}_${dungeonLive}_${docked}_${vm.isRearrangeMode}_${vm.pendingBuildBlueprintId}',
                     ),
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: content,
