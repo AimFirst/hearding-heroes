@@ -1237,6 +1237,43 @@ class VfxFactory {
             maxRadius: event.radius > 0 ? event.radius : 64.0,
           ),
         );
+      case dom.SimulationEventType.apexSovereignDefeated:
+      case dom.SimulationEventType.charterFounded:
+        world.add(LevelUpPillarComponent(position: pos));
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -48),
+            text: event.text,
+            color: const Color(0xFFFFEA70),
+            fontSize: 15.0,
+            duration: 2.0,
+          ),
+        );
+      case dom.SimulationEventType.abyssalRaidCleared:
+      case dom.SimulationEventType.crownSealsEarned:
+      case dom.SimulationEventType.skillNodeUnlocked:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: const Color(0xFFCE93D8),
+            fontSize: 14.0,
+            duration: 1.6,
+          ),
+        );
+      case dom.SimulationEventType.caravanTariffArrived:
+        world.add(CoinPopComponent(position: pos));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -36),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.5,
+            duration: 1.3,
+          ),
+        );
     }
   }
 }

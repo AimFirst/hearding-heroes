@@ -11,18 +11,35 @@ class EconomySystem {
   /// Simulation economic tuning rules.
   final SimulationRulesConfig rules;
 
-  /// Effective shop sales tax rate accounting for Smithy's Master Anvil.
-  double effectiveSalesTaxCut(BuildingState? smithy) {
-    final double bonus = smithy?.totalBonus ?? 0.0;
-    return (rules.baseSalesTaxCut + bonus).clamp(0.0, 0.85);
+  /// Effective shop sales tax rate accounting for Smithy's Master Anvil,
+  /// Royal Tax Office (`Creative Accounting`), and `C2_MARKET_SAVVY`.
+  double effectiveSalesTaxCut(
+    BuildingState? smithy, {
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
+  }) {
+    final double smithyBonus = smithy?.totalBonus ?? 0.0;
+    final double officeBonus = royalTaxOffice?.totalBonus ?? 0.0;
+    return (rules.baseSalesTaxCut + smithyBonus + officeBonus + skillTreeTaxBonus)
+        .clamp(0.0, 0.85);
   }
 
   /// Computes the Treasury tax gold yielded from a shop transaction of [price].
-  int computeSalesTax(int price, BuildingState? smithy) {
+  int computeSalesTax(
+    int price,
+    BuildingState? smithy, {
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
+  }) {
     if (price <= 0) {
       return 0;
     }
-    return (price * effectiveSalesTaxCut(smithy)).floor();
+    final double cut = effectiveSalesTaxCut(
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+    );
+    return (price * cut).floor();
   }
 
   /// Returns `true` if [hero] wants to buy Minor Health Vials at the Apothecary.
@@ -38,13 +55,20 @@ class EconomySystem {
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
   }) {
     int bought = 0;
     while (hero.potions < hero.maxPotions && hero.pocketGold >= potionItem.price) {
       hero.pocketGold -= potionItem.price;
       hero.potions += 1;
       bought += 1;
-      final int tax = computeSalesTax(potionItem.price, smithy);
+      final int tax = computeSalesTax(
+        potionItem.price,
+        smithy,
+        royalTaxOffice: royalTaxOffice,
+        skillTreeTaxBonus: skillTreeTaxBonus,
+      );
       setTreasury(getTreasury() + tax);
     }
     return bought;
@@ -144,6 +168,8 @@ class EconomySystem {
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
   }) {
     if (pastry.type != ItemType.pastry || hero.pocketGold < pastry.price) {
       return false;
@@ -152,7 +178,12 @@ class EconomySystem {
     hero.pocketGold -= pastry.price;
     hero.pastryHasteBonus = pastry.hasteBonus * (1.0 + ovenBonus);
     hero.pastryBuffRemaining = pastry.buffDurationSec * (1.0 + ovenBonus);
-    final int tax = computeSalesTax(pastry.price, smithy);
+    final int tax = computeSalesTax(
+      pastry.price,
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }
@@ -224,6 +255,8 @@ class EconomySystem {
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
   }) {
     if (hero.level < item.minLevel || hero.pocketGold < item.price) {
       return false;
@@ -237,6 +270,8 @@ class EconomySystem {
         return false;
       }
       hero.equippedWeapon = item;
+      hero.highestWeaponAtkThisRun =
+          math.max(hero.highestWeaponAtkThisRun, item.atkBonus);
     } else if (item.type == ItemType.armor) {
       final int current = hero.equippedArmor?.powerScore ?? 0;
       if (item.powerScore <= current) {
@@ -248,7 +283,12 @@ class EconomySystem {
     }
 
     hero.pocketGold -= item.price;
-    final int tax = computeSalesTax(item.price, smithy);
+    final int tax = computeSalesTax(
+      item.price,
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }
@@ -304,6 +344,8 @@ class EconomySystem {
     required BuildingState? smithy,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
   }) {
     if (!canPurchaseCareerGoal(hero, buildings)) {
       return false;
@@ -319,7 +361,12 @@ class EconomySystem {
     hero.promotionPulseRemaining = 2.2;
     hero.statusText = 'Promoted to ${def.displayName}!';
 
-    final int tax = computeSalesTax(def.crestCost, smithy);
+    final int tax = computeSalesTax(
+      def.crestCost,
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }
@@ -369,6 +416,8 @@ class EconomySystem {
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     Map<String, BuildingState> buildings = const <String, BuildingState>{},
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
   }) {
     final bool classAllowed = skill.requiredClassId == null ||
         ClassEvolutionCatalog.matchesOrDescendsFrom(
@@ -388,7 +437,12 @@ class EconomySystem {
     }
     hero.pocketGold -= skill.heroBuyCost;
     hero.learnSkill(skill);
-    final int tax = computeSalesTax(skill.heroBuyCost, smithy);
+    final int tax = computeSalesTax(
+      skill.heroBuyCost,
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }

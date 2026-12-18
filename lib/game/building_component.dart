@@ -303,6 +303,12 @@ class BuildingComponent extends PositionComponent
       'runic_forge' => (const Color(0xFF357C96), const Color(0xFF205366)),
       'grand_cathedral' => (const Color(0xFFE6B53C), const Color(0xFFB5861D)),
       'monastery' => (const Color(0xFFD97E2E), const Color(0xFF9C5418)),
+      'guild_training_yard' =>
+        (const Color(0xFFC2593F), const Color(0xFF8C3B28)),
+      'grand_marketplace' =>
+        (const Color(0xFFD49A34), const Color(0xFF9C6E1D)),
+      'royal_tax_office' =>
+        (const Color(0xFF5D6D7E), const Color(0xFF3E4B57)),
       _ => (const Color(0xFFD85A3A), const Color(0xFFA13C24)),
     };
 

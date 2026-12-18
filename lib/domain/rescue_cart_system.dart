@@ -18,19 +18,21 @@ class RescueCartSystem {
   /// Economy helper used for Hot Cocoa recovery fee processing.
   final EconomySystem economy;
 
-  /// Computes knockout recovery nap duration in seconds using Cozy Beds and
-  /// residential housing scaling:
-  /// `min(300, HeroLevel * baseNapSecondsPerLevel) / (1.0 + CozyBeds + Housing)`.
+  /// Computes knockout recovery nap duration in seconds using Cozy Beds,
+  /// Devout Vows (`A2_DEVOUT_VOWS`), and residential housing scaling:
+  /// `min(300, HeroLevel * baseNapSecondsPerLevel) / (1.0 + CozyBeds + Housing + DevoutVows)`.
   double computeNapDurationSeconds({
     required int heroLevel,
     required BuildingState? innBuilding,
     double housingBonus = 0.0,
+    double skillTreeRecoveryBonus = 0.0,
   }) {
     final int safeLevel = math.max(1, heroLevel);
     final double baseSec =
         math.min(300.0, safeLevel * rules.baseNapSecondsPerLevel);
     final double cozyBedsBonus = innBuilding?.totalBonus ?? 0.0;
-    final double divisor = 1.0 + cozyBedsBonus + housingBonus;
+    final double divisor =
+        1.0 + cozyBedsBonus + housingBonus + skillTreeRecoveryBonus;
     return baseSec / divisor;
   }
 
@@ -52,6 +54,7 @@ class RescueCartSystem {
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
     Map<String, BuildingState>? buildings,
+    double skillTreeRecoveryBonus = 0.0,
   }) {
     // Ensure any knocked-out hero not yet tracked gets queued.
     for (final HeroEntity hero in heroes) {
@@ -110,6 +113,7 @@ class RescueCartSystem {
             getTreasury: getTreasury,
             setTreasury: setTreasury,
             events: events,
+            skillTreeRecoveryBonus: skillTreeRecoveryBonus,
           );
         }
         cart.targetHeroId = null;
@@ -141,6 +145,7 @@ class RescueCartSystem {
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
+    double skillTreeRecoveryBonus = 0.0,
   }) {
     hero.isCarriedByCart = false;
     hero.position = lodging.position.clone();
@@ -158,6 +163,7 @@ class RescueCartSystem {
       heroLevel: hero.level,
       innBuilding: innBuilding,
       housingBonus: hero.housingRecoveryBonus,
+      skillTreeRecoveryBonus: skillTreeRecoveryBonus,
     );
     hero.recoveryNapTotal = napSec;
     hero.recoveryNapRemaining = napSec;

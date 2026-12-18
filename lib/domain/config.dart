@@ -124,6 +124,8 @@ class BuildingBlueprintConfig {
     this.grandmasterWingCost = 0,
     this.tier2ClassId,
     this.tier3ClassId,
+    this.requiredSkillNodeId,
+    this.requiredWingSkillNodeId,
   });
 
   final String id;
@@ -141,6 +143,8 @@ class BuildingBlueprintConfig {
   final int grandmasterWingCost;
   final HeroClassId? tier2ClassId;
   final HeroClassId? tier3ClassId;
+  final String? requiredSkillNodeId;
+  final String? requiredWingSkillNodeId;
   final String upgradeId;
   final String upgradeName;
   final String upgradeDescription;
@@ -418,6 +422,253 @@ class BuildingBlueprintConfig {
       grandmasterWingCost: 1400,
       tier2ClassId: HeroClassId.battleMonk,
       tier3ClassId: HeroClassId.divineBrawler,
+      upgradeId: 'iron_palm_katas',
+      upgradeName: 'Iron Palm Katas',
+      upgradeDescription: '+0.5% Monk strike & Ki potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+  ];
+
+  /// Canonical v0.4 buildable catalog adding Civic & Commerce buildings and
+  /// Radial Royal Guild Skill Tree node gating for specialization halls & wings.
+  static const List<BuildingBlueprintConfig> defaultV04Catalog =
+      <BuildingBlueprintConfig>[
+    ...defaultV02Catalog,
+    BuildingBlueprintConfig(
+      id: 'guild_training_yard',
+      name: 'Guild Training Yard',
+      description:
+          '+0.5% town-wide XP per level. At 3★, recruits arrive at Level 5!',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.service,
+      buildCost: 400,
+      requiredCharterStar: 2,
+      basePassiveGoldPerMin: 75,
+      requiredSkillNodeId: 'C3_TRAINING_YARD',
+      upgradeId: 'combat_curriculum',
+      upgradeName: 'Combat Curriculum',
+      upgradeDescription: '+0.5% town-wide kill XP gain per level',
+      upgradeBaseCost: 70,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'grand_marketplace',
+      name: 'Grand Marketplace',
+      description:
+          'Bustling commercial bazaar; at 4★ hosts periodic Merchant Caravans.',
+      footprintWidthTiles: 4,
+      footprintHeightTiles: 4,
+      kind: BuildingKind.service,
+      buildCost: 950,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 240,
+      requiredSkillNodeId: 'C3_GRAND_MARKET',
+      upgradeId: 'trade_tariffs',
+      upgradeName: 'Trade Tariffs',
+      upgradeDescription: '+0.5% passive Treasury trade yield per level',
+      upgradeBaseCost: 95,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'royal_tax_office',
+      name: 'Royal Tax Office',
+      description: 'Amplifies shop sales tax cuts & Treasury efficiency.',
+      footprintWidthTiles: 2,
+      footprintHeightTiles: 2,
+      kind: BuildingKind.service,
+      buildCost: 1500,
+      requiredCharterStar: 4,
+      basePassiveGoldPerMin: 180,
+      requiredSkillNodeId: 'C5_ROYAL_TAX_OFFICE',
+      upgradeId: 'creative_accounting',
+      upgradeName: 'Creative Accounting',
+      upgradeDescription: '+0.5% town sales tax cut per level',
+      upgradeBaseCost: 110,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'paladin_barracks',
+      name: 'Paladin Barracks',
+      description: 'Promotes Lv.10 Squires to Paladin (Lv.20 Templar Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.squire,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.paladin,
+      tier3ClassId: HeroClassId.templarVanguard,
+      requiredSkillNodeId: 'M3_PALADIN_HALL',
+      requiredWingSkillNodeId: 'M5_TEMPLAR_WING',
+      upgradeId: 'bastion_drills',
+      upgradeName: 'Bastion Drills',
+      upgradeDescription: '+0.5% Paladin armor & shield potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'berserker_pit',
+      name: 'Berserker Pit',
+      description: 'Promotes Lv.10 Squires to Berserker (Lv.20 Juggernaut Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.squire,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.berserker,
+      tier3ClassId: HeroClassId.juggernautMarauder,
+      requiredSkillNodeId: 'M3_BERSERKER_PIT',
+      requiredWingSkillNodeId: 'M5_JUGGERNAUT_WING',
+      upgradeId: 'frenzy_sparring',
+      upgradeName: 'Frenzy Sparring',
+      upgradeDescription: '+0.5% Berserker cleave potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'archery_range',
+      name: 'Archery Range',
+      description: 'Promotes Lv.10 Scouts to Sharpshooter (Lv.20 Hawkeye Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.scout,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.sharpshooter,
+      tier3ClassId: HeroClassId.hawkeyeRanger,
+      requiredSkillNodeId: 'M3_ARCHERY_RANGE',
+      requiredWingSkillNodeId: 'M5_HAWKEYE_WING',
+      upgradeId: 'wind_sighting',
+      upgradeName: 'Wind Sighting',
+      upgradeDescription: '+0.5% Sharpshooter precision per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'shadow_guild',
+      name: 'Shadow Guild',
+      description: 'Promotes Lv.10 Scouts to Treasure Hunter (Lv.20 Assassin Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.scout,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.treasureHunter,
+      tier3ClassId: HeroClassId.shadowAssassin,
+      requiredSkillNodeId: 'M3_SHADOW_GUILD',
+      requiredWingSkillNodeId: 'M5_ASSASSIN_WING',
+      upgradeId: 'vault_heists',
+      upgradeName: 'Vault Heists',
+      upgradeDescription: '+0.5% Shadow strike potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'arcane_observatory',
+      name: 'Arcane Observatory',
+      description: 'Promotes Lv.10 Apprentices to Archmage (Lv.20 Elementalist Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.apprentice,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.archmage,
+      tier3ClassId: HeroClassId.elementalistSovereign,
+      requiredSkillNodeId: 'A3_ARCANE_OBS',
+      requiredWingSkillNodeId: 'A5_ELEMENTALIST_WING',
+      upgradeId: 'starlight_lens',
+      upgradeName: 'Starlight Lens',
+      upgradeDescription: '+0.5% Archmage spell potency per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'runic_forge',
+      name: 'Runic Forge',
+      description: 'Promotes Lv.10 Apprentices to Spellblade (Lv.20 Arcane Knight Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.apprentice,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.spellblade,
+      tier3ClassId: HeroClassId.arcaneKnight,
+      requiredSkillNodeId: 'A3_RUNIC_FORGE',
+      requiredWingSkillNodeId: 'A5_ARCANE_KNIGHT_WING',
+      upgradeId: 'runic_quenching',
+      upgradeName: 'Runic Quenching',
+      upgradeDescription: '+0.5% Spellblade barrier & slash per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'grand_cathedral',
+      name: 'Grand Cathedral',
+      description: 'Promotes Lv.10 Acolytes to High Cleric (Lv.20 Saint of Dawn Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.acolyte,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.highCleric,
+      tier3ClassId: HeroClassId.saintOfDawn,
+      requiredSkillNodeId: 'A3_CATHEDRAL',
+      requiredWingSkillNodeId: 'A5_SAINT_WING',
+      upgradeId: 'sunlit_relics',
+      upgradeName: 'Sunlit Relics',
+      upgradeDescription: '+0.5% Cathedral healing & cleanse per level',
+      upgradeBaseCost: 85,
+      upgradeCostMultiplier: 1.12,
+      upgradeBonusPerLevel: 0.005,
+    ),
+    BuildingBlueprintConfig(
+      id: 'monastery',
+      name: 'Monastery',
+      description: 'Promotes Lv.10 Acolytes to Battle Monk (Lv.20 Divine Brawler Wing).',
+      footprintWidthTiles: 3,
+      footprintHeightTiles: 3,
+      kind: BuildingKind.specializationHall,
+      guildClass: HeroRole.acolyte,
+      buildCost: 650,
+      requiredCharterStar: 3,
+      basePassiveGoldPerMin: 120,
+      grandmasterWingCost: 1400,
+      tier2ClassId: HeroClassId.battleMonk,
+      tier3ClassId: HeroClassId.divineBrawler,
+      requiredSkillNodeId: 'A3_MONASTERY',
+      requiredWingSkillNodeId: 'A5_BRAWLER_WING',
       upgradeId: 'iron_palm_katas',
       upgradeName: 'Iron Palm Katas',
       upgradeDescription: '+0.5% Monk strike & Ki potency per level',
@@ -1068,6 +1319,160 @@ class GameConfig {
       dungeons: defaultV03Dungeons,
     );
   }
+
+  /// Built-in default v0.4 configuration adding the Regional Apex Sovereign,
+  /// repeatable Abyssal Sanctum Warden raid, and Skill Tree gated structures.
+  factory GameConfig.defaultV04() {
+    final GameConfig base = GameConfig.defaultV03();
+    final Map<String, MonsterArchetypeConfig> v04Monsters =
+        <String, MonsterArchetypeConfig>{
+      ...base.monsters,
+      'regional_apex_sovereign': const MonsterArchetypeConfig(
+        id: 'regional_apex_sovereign',
+        name: 'Regional Apex Sovereign',
+        level: 25,
+        maxHp: 26000,
+        atk: 160,
+        def: 32,
+        moveSpeedPxPerSec: 58.0,
+        attackIntervalSec: 1.45,
+        xpReward: 4000,
+        goldDrop: 1500,
+        ring: 3,
+        visualScale: 2.2,
+        isElite: true,
+        signatureSkillId: 'apex_sovereign_wrath',
+        signatureCooldownSec: 7.0,
+      ),
+      'abyssal_sanctum_warden': const MonsterArchetypeConfig(
+        id: 'abyssal_sanctum_warden',
+        name: 'Abyssal Sanctum Warden',
+        level: 30,
+        maxHp: 48000,
+        atk: 220,
+        def: 40,
+        moveSpeedPxPerSec: 56.0,
+        attackIntervalSec: 1.4,
+        xpReward: 8000,
+        goldDrop: 3000,
+        ring: 3,
+        visualScale: 2.2,
+        isElite: true,
+        signatureSkillId: 'abyssal_void_aura',
+        signatureCooldownSec: 6.5,
+      ),
+    };
+
+    return GameConfig(
+      version: '0.4.0',
+      simulation: base.simulation,
+      world: base.world,
+      buildings: base.buildings,
+      classes: base.classes,
+      startingHeroes: base.startingHeroes,
+      items: base.items,
+      skills: base.skills,
+      monsters: v04Monsters,
+      monsterCamps: base.monsterCamps,
+      charterTiers: base.charterTiers,
+      buildableCatalog: BuildingBlueprintConfig.defaultV04Catalog,
+      dungeons: defaultV04Dungeons,
+    );
+  }
+
+  /// Canonical v0.4 dungeon roster adding the 5-Star Regional Apex Sovereign
+  /// encounter and repeatable Abyssal Sanctum Warden endgame raid.
+  static final List<DungeonConfig> defaultV04Dungeons = <DungeonConfig>[
+    ...defaultV03Dungeons,
+    DungeonConfig(
+      id: 'regional_apex_citadel',
+      name: "Apex Sovereign's Throne",
+      bossId: 'regional_apex_sovereign',
+      bossName: 'Regional Apex Sovereign',
+      bossMechanicSummary:
+          'Meteor Slam, Royal Roar stun & <25% HP Enrage — Unlocks Prestige',
+      recommendedLevel: 25,
+      requiredCharterStar: 5,
+      bossShardReward: 0,
+      partyGoldReward: 12000,
+      position: Vector2(640.0, 620.0),
+      accentColorHex: 0xFFFFD54F,
+      tier: DungeonTier.apexSovereign,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Sovereign Outer Bastion',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'briar_dreadknight', count: 2),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Royal Vanguard Hall',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'glacial_wyrm', count: 1),
+            DungeonEnemySpawnConfig(archetypeId: 'briar_dreadknight', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: 'Throne of the Sovereign',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'regional_apex_sovereign',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+    DungeonConfig(
+      id: 'abyssal_sanctum',
+      name: 'Abyssal Sanctum',
+      bossId: 'abyssal_sanctum_warden',
+      bossName: 'Abyssal Sanctum Warden',
+      bossMechanicSummary:
+          'Stacking Void Auras • Repeatable +15 Crown Seals Endgame Raid',
+      recommendedLevel: 30,
+      requiredCharterStar: 5,
+      requiresApexDefeated: true,
+      bossShardReward: 0,
+      crownSealReward: 15,
+      partyGoldReward: 20000,
+      position: Vector2(1600.0, 290.0),
+      accentColorHex: 0xFFE040FB,
+      tier: DungeonTier.abyssalEndgame,
+      rooms: const <DungeonRoomConfig>[
+        DungeonRoomConfig(
+          roomIndex: 1,
+          name: 'Shattered Threshold',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'glacial_wyrm', count: 2),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 2,
+          name: 'Void Conduit',
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(archetypeId: 'abyssal_gatekeeper', count: 1),
+            DungeonEnemySpawnConfig(archetypeId: 'briar_dreadknight', count: 1),
+          ],
+        ),
+        DungeonRoomConfig(
+          roomIndex: 3,
+          name: "Warden's Abyssal Core",
+          spawns: <DungeonEnemySpawnConfig>[
+            DungeonEnemySpawnConfig(
+              archetypeId: 'abyssal_sanctum_warden',
+              count: 1,
+              isBoss: true,
+            ),
+          ],
+        ),
+      ],
+    ),
+  ];
 
   /// Canonical 4 Set-Piece Dungeons spanning 1-Star through 4-Star gates.
   static final List<DungeonConfig> defaultV03Dungeons = <DungeonConfig>[
@@ -2359,6 +2764,8 @@ class GameConfig {
     final Object? guildRaw = m['guildClass'];
     final Object? t2Raw = m['tier2ClassId'];
     final Object? t3Raw = m['tier3ClassId'];
+    final Object? reqSkillRaw = m['requiredSkillNodeId'];
+    final Object? reqWingRaw = m['requiredWingSkillNodeId'];
     return BuildingBlueprintConfig(
       id: _reqString(m, 'id'),
       name: _reqString(m, 'name'),
@@ -2379,6 +2786,8 @@ class GameConfig {
           t2Raw is String ? ClassEvolutionCatalog.parseClassId(t2Raw) : null,
       tier3ClassId:
           t3Raw is String ? ClassEvolutionCatalog.parseClassId(t3Raw) : null,
+      requiredSkillNodeId: reqSkillRaw is String ? reqSkillRaw : null,
+      requiredWingSkillNodeId: reqWingRaw is String ? reqWingRaw : null,
       upgradeId: _reqString(upg, 'id'),
       upgradeName: _reqString(upg, 'name'),
       upgradeDescription: _reqString(upg, 'description'),
@@ -2421,6 +2830,13 @@ class GameConfig {
       );
     }).toList(growable: false);
 
+    final Object? tierRaw = m['tier'];
+    final DungeonTier tier = switch (tierRaw) {
+      'apexSovereign' => DungeonTier.apexSovereign,
+      'abyssalEndgame' => DungeonTier.abyssalEndgame,
+      _ => DungeonTier.standard,
+    };
+
     return DungeonConfig(
       id: _reqString(m, 'id'),
       name: _reqString(m, 'name'),
@@ -2429,7 +2845,7 @@ class GameConfig {
       bossMechanicSummary: _reqString(m, 'bossMechanicSummary'),
       recommendedLevel: _reqInt(m, 'recommendedLevel', min: 1, max: 99),
       requiredCharterStar: _reqInt(m, 'requiredCharterStar', min: 1, max: 5),
-      bossShardReward: _reqInt(m, 'bossShardReward', min: 1, max: 100),
+      bossShardReward: _reqInt(m, 'bossShardReward', min: 0, max: 100),
       partyGoldReward: _reqInt(m, 'partyGoldReward', min: 0),
       position: _reqVector2(m, 'position'),
       rooms: rooms,
@@ -2453,6 +2869,10 @@ class GameConfig {
         'accentColorHex',
         defaultValue: 0xFFFFB74D,
       ),
+      tier: tier,
+      crownSealReward: _optInt(m, 'crownSealReward', defaultValue: 0, min: 0),
+      requiresApexDefeated:
+          _optBool(m, 'requiresApexDefeated', defaultValue: false),
     );
   }
 

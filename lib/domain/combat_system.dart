@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'dungeon_system.dart';
 import 'models.dart';
+import 'skill_tree.dart';
 
 /// Decision output produced by [CombatSystem.evaluateHeroAction].
 class CombatAction {
@@ -552,6 +553,7 @@ class CombatSystem {
     double scoutSkillBonus = 0.0,
     double acolyteSkillBonus = 0.0,
     int potionBaseHeal = 40,
+    SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     if (action.type == CombatActionType.idle) {
@@ -562,7 +564,8 @@ class CombatSystem {
     if (action.type == CombatActionType.drinkPotion) {
       if (hero.potions > 0) {
         hero.potions -= 1;
-        final double healAmt = potionBaseHeal * (1.0 + potionPotencyBonus);
+        final double healAmt = potionBaseHeal *
+            (1.0 + potionPotencyBonus + skillBonuses.potionRecoveryBonus);
         hero.heal(healAmt);
         events.add(
           SimulationEvent(
@@ -599,6 +602,7 @@ class CombatSystem {
           targetHero: _findHero(allHeroes, action.targetHeroId) ?? hero,
           allHeroes: allHeroes,
           acolyteSkillBonus: acolyteSkillBonus,
+          skillBonuses: skillBonuses,
           events: events,
         );
         return;
@@ -620,6 +624,7 @@ class CombatSystem {
           mageSpellBonus: mageSpellBonus,
           scoutSkillBonus: scoutSkillBonus,
           acolyteSkillBonus: acolyteSkillBonus,
+          skillBonuses: skillBonuses,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
@@ -869,12 +874,13 @@ class CombatSystem {
           monster.effectiveMoveSpeed * dt,
         );
       } else if (monster.attackCooldown <= 0.0) {
-        monster.attackCooldown = monster.attackInterval;
+        final double enrageRate = monster.hasEnraged ? 0.8 : 1.0;
+        monster.attackCooldown = monster.attackInterval * enrageRate;
         monster.attackLungeRemaining = 0.20;
         _dealMonsterDamage(
           monster: monster,
           target: target,
-          atkMultiplier: 1.0,
+          atkMultiplier: monster.hasEnraged ? 1.4 : 1.0,
           events: events,
           onHeroKnockedOut: (_) {},
         );
@@ -999,6 +1005,75 @@ class CombatSystem {
             type: SimulationEventType.dungeonBossSkill,
             position: portal.position.clone(),
             text: 'SHADOW NOVA!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      case 'apex_sovereign_wrath':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        if (!boss.hasEnraged &&
+            boss.maxHp > 0 &&
+            (boss.currentHp / boss.maxHp) < 0.25) {
+          boss.hasEnraged = true;
+          events.add(
+            SimulationEvent(
+              type: SimulationEventType.dungeonBossSkill,
+              position: portal.position.clone(),
+              text: 'SOVEREIGN ENRAGE!',
+              entityId: boss.id,
+            ),
+          );
+        }
+        final double enrageMult = boss.hasEnraged ? 1.4 : 1.0;
+        boss.attackCooldown = boss.attackInterval * (boss.hasEnraged ? 0.8 : 1.0);
+        final bool useMeteorSlam = boss.voidAuraStacks.isEven;
+        boss.voidAuraStacks += 1;
+        for (final HeroEntity h in standingParty) {
+          if (!h.isDungeonDowned && !h.isKnockedOut) {
+            if (!useMeteorSlam) {
+              h.stunRemaining = math.max(h.stunRemaining, 1.2);
+              h.applySlow(0.40, 3.0);
+            }
+            _dealMonsterDamage(
+              monster: boss,
+              target: h,
+              atkMultiplier: (useMeteorSlam ? 1.35 : 1.05) * enrageMult,
+              events: events,
+              onHeroKnockedOut: (_) {},
+            );
+          }
+        }
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: useMeteorSlam ? 'METEOR SLAM!' : 'ROYAL ROAR!',
+            entityId: boss.id,
+          ),
+        );
+        return true;
+      case 'abyssal_void_aura':
+        boss.signatureCooldown = boss.signatureCooldownSec;
+        boss.attackCooldown = boss.attackInterval;
+        boss.voidAuraStacks = math.min(10, boss.voidAuraStacks + 1);
+        final double voidMult = 1.0 + boss.voidAuraStacks * 0.15;
+        for (final HeroEntity h in standingParty) {
+          if (!h.isDungeonDowned && !h.isKnockedOut) {
+            h.applySlow(0.35, 2.5);
+            _dealMonsterDamage(
+              monster: boss,
+              target: h,
+              atkMultiplier: voidMult,
+              events: events,
+              onHeroKnockedOut: (_) {},
+            );
+          }
+        }
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.dungeonBossSkill,
+            position: portal.position.clone(),
+            text: 'VOID AURA x${boss.voidAuraStacks}!',
             entityId: boss.id,
           ),
         );
@@ -1199,10 +1274,12 @@ class CombatSystem {
     required HeroEntity targetHero,
     required List<HeroEntity> allHeroes,
     required double acolyteSkillBonus,
+    required SkillTreeBonuses skillBonuses,
     required List<SimulationEvent> events,
   }) {
     caster.velocity = Vector2.zero();
-    caster.skillCooldowns[skill.id] = skill.cooldownSec;
+    caster.skillCooldowns[skill.id] =
+        skill.cooldownSec * (1.0 - skillBonuses.cooldownReduction).clamp(0.4, 1.0);
     caster.attackCooldown = caster.effectiveAttackInterval * 0.7;
     caster.attackSwingRemaining = 0.22;
     caster.attackLungeRemaining = 0.18;
@@ -1211,8 +1288,14 @@ class CombatSystem {
       caster.attackDirection = dir;
     }
 
+    final double specMysticBonus = skill.requiredClassId != null
+        ? skillBonuses.mysticSkillPotencyBonus
+        : 0.0;
+    final double totalHealBonus =
+        acolyteSkillBonus + skillBonuses.magicHealBonus + specMysticBonus;
+
     if (skill.healAmount > 0) {
-      final int healAmt = (skill.healAmount * (1.0 + acolyteSkillBonus)).round();
+      final int healAmt = (skill.healAmount * (1.0 + totalHealBonus)).round();
       final List<HeroEntity> recipients = skill.isPartyAoe
           ? allHeroes
               .where(
@@ -1301,13 +1384,15 @@ class CombatSystem {
     required double mageSpellBonus,
     required double scoutSkillBonus,
     required double acolyteSkillBonus,
+    required SkillTreeBonuses skillBonuses,
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     hero.velocity = Vector2.zero();
-    hero.skillCooldowns[skill.id] = skill.cooldownSec;
+    hero.skillCooldowns[skill.id] =
+        skill.cooldownSec * (1.0 - skillBonuses.cooldownReduction).clamp(0.4, 1.0);
 
     if (skill.shieldRatio > 0.0) {
       hero.barrierShieldHp = math.max(
@@ -1388,11 +1473,20 @@ class CombatSystem {
     }
 
     final Vector2 epicenter = anchor.position;
+    final bool isPhysical =
+        hero.role == HeroRole.squire || hero.role == HeroRole.scout;
+    final double specBonus = skill.requiredClassId != null
+        ? (isPhysical
+            ? skillBonuses.martialSkillPotencyBonus
+            : skillBonuses.mysticSkillPotencyBonus)
+        : 0.0;
     final double roleScale = switch (hero.role) {
-      HeroRole.squire => 1.0 + warriorSkillBonus,
-      HeroRole.scout => 1.0 + scoutSkillBonus,
-      HeroRole.apprentice => 1.0 + mageSpellBonus,
-      HeroRole.acolyte => 1.0 + acolyteSkillBonus,
+      HeroRole.squire => 1.0 + warriorSkillBonus + specBonus,
+      HeroRole.scout => 1.0 + scoutSkillBonus + specBonus,
+      HeroRole.apprentice =>
+        1.0 + mageSpellBonus + skillBonuses.magicHealBonus + specBonus,
+      HeroRole.acolyte =>
+        1.0 + acolyteSkillBonus + skillBonuses.magicHealBonus + specBonus,
     };
     final double spellDamage = hero.effectiveAtk * skill.atkMultiplier * roleScale;
 

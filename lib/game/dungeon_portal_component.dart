@@ -80,7 +80,9 @@ class DungeonPortalComponent extends PositionComponent
 
     final String nextStatus;
     if (!portal.isUnlocked) {
-      nextStatus = 'Unlocks ${portal.config.requiredCharterStar}★';
+      nextStatus = portal.config.requiresApexDefeated
+          ? 'Defeat Apex Sovereign'
+          : 'Unlocks ${portal.config.requiredCharterStar}★';
     } else if (portal.status == dom.DungeonStatus.mustering) {
       nextStatus = 'Muster ${portal.timerSec.ceil()}s';
     } else if (portal.status == dom.DungeonStatus.inProgress) {
@@ -88,6 +90,11 @@ class DungeonPortalComponent extends PositionComponent
           'Raid ${portal.currentRoomNumber}/${portal.config.rooms.length}';
     } else if (portal.status == dom.DungeonStatus.cooldown) {
       nextStatus = '${portal.timerSec.ceil()}s';
+    } else if (portal.config.tier == dom.DungeonTier.apexSovereign) {
+      nextStatus = 'Apex Lv.${portal.config.recommendedLevel} • Prestige';
+    } else if (portal.config.tier == dom.DungeonTier.abyssalEndgame) {
+      nextStatus =
+          'Abyssal Lv.${portal.config.recommendedLevel} • +${portal.config.crownSealReward}♛';
     } else {
       nextStatus =
           'Lv.${portal.config.recommendedLevel} • +${portal.config.bossShardReward}◆';

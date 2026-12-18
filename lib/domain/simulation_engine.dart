@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'biome_theme.dart';
 import 'combat_system.dart';
 import 'config.dart';
 import 'dungeon_system.dart';
@@ -7,7 +8,9 @@ import 'economy_system.dart';
 import 'hero_ai_state_machine.dart';
 import 'models.dart';
 import 'offline_catchup_system.dart';
+import 'prestige_system.dart';
 import 'rescue_cart_system.dart';
+import 'skill_tree.dart';
 
 /// Diagnostic status of requirements for the next Town Charter promotion.
 class CharterProgressStatus {
@@ -43,8 +46,11 @@ class SimulationEngine {
   SimulationEngine._({
     required this.config,
     required math.Random random,
+    AccountMetaState? accountMeta,
   })  : _random = random,
-        treasuryGold = config.simulation.startingTreasuryGold,
+        accountMeta = accountMeta ?? AccountMetaState(),
+        treasuryGold = config.simulation.startingTreasuryGold +
+            (accountMeta?.skillTree.computeBonuses().seedCapitalGold ?? 0),
         activeTownGridSize = config.world.townGridSize,
         economy = EconomySystem(config.simulation),
         combat = CombatSystem(random: random),
@@ -138,20 +144,24 @@ class SimulationEngine {
       dungeonPortals.add(
         DungeonPortalState(
           config: d,
-          isUnlocked: d.requiredCharterStar <= charterStarRank,
+          isUnlocked: d.requiredCharterStar <= charterStarRank &&
+              (!d.requiresApexDefeated || apexSovereignDefeated),
         ),
       );
     }
+    _syncHeroSkillBonuses();
   }
 
   /// Creates a simulation engine from a parsed [GameConfig].
   factory SimulationEngine.fromConfig(
     GameConfig config, {
     int seed = 42,
+    AccountMetaState? accountMeta,
   }) {
     return SimulationEngine._(
       config: config,
       random: math.Random(seed),
+      accountMeta: accountMeta,
     );
   }
 
@@ -180,8 +190,27 @@ class SimulationEngine {
     );
   }
 
+  /// Creates a simulation engine with built-in default v0.4 tuning
+  /// (Prestige, Pioneer Caravan, Biome Themes & Radial Skill Tree).
+  factory SimulationEngine.createDefaultV04({
+    int seed = 42,
+    AccountMetaState? accountMeta,
+  }) {
+    return SimulationEngine.fromConfig(
+      GameConfig.defaultV04(),
+      seed: seed,
+      accountMeta: accountMeta,
+    );
+  }
+
   /// Immutable configuration driving this simulation.
   final GameConfig config;
+
+  /// Account-wide meta-progression state persisting across Prestiges.
+  final AccountMetaState accountMeta;
+
+  /// Prestige valuation & Pioneer Caravan evaluator.
+  final PrestigeSystem prestigeSystem = const PrestigeSystem();
 
   final math.Random _random;
 
@@ -211,6 +240,15 @@ class SimulationEngine {
 
   /// Cumulative number of victorious Set-Piece Dungeon expeditions.
   int totalDungeonsCleared = 0;
+
+  /// Whether the 5-Star Regional Apex Sovereign has been vanquished this run.
+  bool apexSovereignDefeated = false;
+
+  /// Abyssal Sanctum Warden clears completed during this Charter run.
+  int abyssalClearsThisRun = 0;
+
+  /// Incremented on every Prestige reset so Flame components cleanly re-sync.
+  int worldGeneration = 0;
 
   /// Current Town Charter star rank (`1..5`).
   int charterStarRank = 1;
@@ -260,6 +298,51 @@ class SimulationEngine {
   int _nextBuildingSeq = 1;
   int _nextHeroSeq = 100;
   double _recruitTimerSec = 18.0;
+  double _landmarkTributeTimerSec = 10.0;
+  double _caravanTariffTimerSec = 90.0;
+
+  /// Active infinite Frontier Prestige rank (`1, 2, 3...`).
+  int get frontierRank => accountMeta.frontierRank;
+
+  /// Active rotating visual biome theme for this Frontier.
+  BiomeTheme get currentBiome => accountMeta.currentBiome;
+
+  /// Spendable Crown Seals meta-currency.
+  int get crownSeals => accountMeta.crownSeals;
+
+  /// Account-wide Radial Royal Guild Skill Tree state.
+  RoyalSkillTreeState get skillTree => accountMeta.skillTree;
+
+  /// Computed gameplay modifiers from all invested Skill Tree nodes.
+  SkillTreeBonuses get skillBonuses => accountMeta.skillTree.computeBonuses();
+
+  /// Current Pioneer Caravan capacity (`2..5`).
+  int get pioneerCaravanCapacity => skillBonuses.caravanSlotCapacity;
+
+  /// Number of migrated Pioneer heroes currently residing in town.
+  int get pioneerCount =>
+      heroes.where((HeroEntity h) => h.isPioneer).length;
+
+  /// Deterministic Town Valuation for Crown Seals prestige scaling.
+  int get townValuation => prestigeSystem.computeTownValuation(
+        treasuryGold: treasuryGold,
+        buildings: buildings,
+        heroes: heroes,
+        catalog: config.buildableCatalog,
+      );
+
+  /// Evaluates Crown Seal payouts and readiness for Founding a New Charter.
+  PrestigePreview evaluatePrestige() => prestigeSystem.evaluatePrestige(
+        meta: accountMeta,
+        charterStarRank: charterStarRank,
+        apexSovereignDefeated: apexSovereignDefeated,
+        builtCottages: builtHousingCount,
+        townValuation: townValuation,
+        abyssalClearsThisRun: abyssalClearsThisRun,
+      );
+
+  /// Whether the town has reached 5-Star Charter and defeated the Apex Sovereign.
+  bool get canFoundNewCharter => evaluatePrestige().canFoundNewCharter;
 
   /// Current Town Charter tier definition.
   CharterTierConfig get currentCharter {
@@ -328,6 +411,7 @@ class SimulationEngine {
     }
 
     // 1. Advance all heroes' daily FSMs and combat actions.
+    final SkillTreeBonuses bonuses = skillBonuses;
     for (final HeroEntity hero in heroes) {
       heroAi.tickHero(
         hero: hero,
@@ -344,12 +428,15 @@ class SimulationEngine {
         charterStarRank: charterStarRank,
         allHeroes: heroes,
         dungeonPortals: dungeonPortals,
+        skillBonuses: bonuses,
         onHeroKnockedOut: _handleHeroKnockedOut,
       );
     }
 
     // 1b. Advance Set-Piece Dungeon musters & multi-room combat.
     if (dungeonPortals.isNotEmpty) {
+      final double trainingYardXp =
+          buildings['guild_training_yard']?.totalBonus ?? 0.0;
       dungeonSystem.tick(
         portals: dungeonPortals,
         heroes: heroes,
@@ -359,10 +446,38 @@ class SimulationEngine {
         getTreasury: () => treasuryGold,
         setTreasury: (int val) => treasuryGold = math.max(0, val),
         onShardsEarned: (int gained) => bossShards += math.max(0, gained),
-        onDungeonCleared: () => totalDungeonsCleared += 1,
+        onDungeonCleared: () {
+          totalDungeonsCleared += 1;
+          accountMeta.lifetimeDungeonsCleared += 1;
+        },
         onHeroKnockedOut: _handleHeroKnockedOut,
         events: _pendingEvents,
         isWellRested: isWellRested,
+        apexSovereignDefeated: apexSovereignDefeated,
+        enemyStatMultiplier: accountMeta.enemyStatMultiplier,
+        enemyRewardMultiplier: accountMeta.enemyRewardMultiplier,
+        monsterNameResolver: currentBiome.skinNameFor,
+        skillBonuses: bonuses,
+        globalXpMultiplier: 1.0 + bonuses.globalXpBonus + trainingYardXp,
+        onCrownSealsEarned: (int gainedSeals) {
+          accountMeta.crownSeals += math.max(0, gainedSeals);
+          accountMeta.lifetimeCrownSealsEarned += math.max(0, gainedSeals);
+        },
+        onSpecialDungeonCleared: (DungeonConfig clearedConfig) {
+          if (clearedConfig.tier == DungeonTier.apexSovereign) {
+            apexSovereignDefeated = true;
+            for (final DungeonPortalState portal in dungeonPortals) {
+              if (!portal.isUnlocked &&
+                  portal.config.requiredCharterStar <= charterStarRank &&
+                  portal.config.requiresApexDefeated) {
+                portal.isUnlocked = true;
+              }
+            }
+          } else if (clearedConfig.tier == DungeonTier.abyssalEndgame) {
+            abyssalClearsThisRun += 1;
+            accountMeta.totalAbyssalClears += 1;
+          }
+        },
       );
     }
 
@@ -391,6 +506,7 @@ class SimulationEngine {
         getTreasury: () => treasuryGold,
         setTreasury: (int val) => treasuryGold = math.max(0, val),
         events: _pendingEvents,
+        skillTreeRecoveryBonus: bonuses.potionRecoveryBonus,
       );
     }
 
@@ -457,7 +573,8 @@ class SimulationEngine {
     }
     for (final DungeonPortalState portal in dungeonPortals) {
       if (!portal.isUnlocked &&
-          portal.config.requiredCharterStar <= charterStarRank) {
+          portal.config.requiredCharterStar <= charterStarRank &&
+          (!portal.config.requiresApexDefeated || apexSovereignDefeated)) {
         portal.isUnlocked = true;
       }
     }
@@ -577,7 +694,9 @@ class SimulationEngine {
         break;
       }
     }
-    if (bp == null || charterStarRank < bp.requiredCharterStar) {
+    if (bp == null ||
+        charterStarRank < bp.requiredCharterStar ||
+        !isBlueprintUnlockedBySkillTree(bp)) {
       return null;
     }
     if (treasuryGold < bp.buildCost) {
@@ -747,14 +866,37 @@ class SimulationEngine {
     lastOfflineReport = null;
   }
 
+  /// Whether [bp]'s optional Royal Guild Skill Tree prerequisite is unlocked.
+  bool isBlueprintUnlockedBySkillTree(BuildingBlueprintConfig bp) {
+    final String? nodeId = bp.requiredSkillNodeId;
+    if (nodeId == null) {
+      return true;
+    }
+    return skillTree.hasUnlockedNode(nodeId);
+  }
+
+  /// Whether [buildingId]'s optional Grandmaster Wing Skill Tree prerequisite
+  /// is unlocked.
+  bool isGrandmasterWingUnlockedBySkillTree(String buildingId) {
+    for (final BuildingBlueprintConfig bp in config.buildableCatalog) {
+      if (bp.id == buildingId) {
+        final String? nodeId = bp.requiredWingSkillNodeId;
+        return nodeId == null || skillTree.hasUnlockedNode(nodeId);
+      }
+    }
+    return true;
+  }
+
   /// Purchases the next infinite micro-upgrade tier for [buildingId] if
-  /// Treasury funds are sufficient. Returns `true` on success.
+  /// Treasury funds are sufficient (applying `C4_THRIFTY_ARCHITECT` discount).
   bool upgradeBuilding(String buildingId) {
     final BuildingState? building = buildings[buildingId];
     if (building == null) {
       return false;
     }
-    final int cost = building.nextUpgradeCost;
+    final int cost = building.nextUpgradeCostWithDiscount(
+      skillBonuses.microUpgradeCostDiscount,
+    );
     if (treasuryGold < cost) {
       return false;
     }
@@ -808,6 +950,9 @@ class SimulationEngine {
     if (charterStarRank < 4) {
       return false;
     }
+    if (!isGrandmasterWingUnlockedBySkillTree(buildingId)) {
+      return false;
+    }
     final BuildingState? b = buildings[buildingId];
     if (b == null ||
         b.kind != BuildingKind.specializationHall ||
@@ -847,10 +992,261 @@ class SimulationEngine {
           setTreasury: (int val) => treasuryGold = math.max(0, val),
           events: _pendingEvents,
           bonusIncentiveGold: bonusIncentiveGold,
+          apexSovereignDefeated: apexSovereignDefeated,
         );
       }
     }
     return false;
+  }
+
+  /// Spends Crown Seals to unlock or rank up [nodeId] in the Royal Guild Skill Tree.
+  bool unlockSkillNode(String nodeId) {
+    final int? spent = skillTree.upgradeNode(nodeId, accountMeta.crownSeals);
+    if (spent == null) {
+      return false;
+    }
+    accountMeta.crownSeals = math.max(0, accountMeta.crownSeals - spent);
+    _syncHeroSkillBonuses();
+    final SkillNodeDefinition? node = SkillTreeCatalog.byId(nodeId);
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.skillNodeUnlocked,
+        position: config.world.townCenter.clone(),
+        value: spent,
+        text: '${node?.name ?? nodeId} Lv.${skillTree.rankOf(nodeId)}',
+        entityId: nodeId,
+      ),
+    );
+    return true;
+  }
+
+  /// Executes the Prestige ritual (`Found a New Charter`) at 5-Star Charter
+  /// after defeating the Regional Apex Sovereign:
+  /// - Awards scaled Crown Seals & archives the town as a preserved landmark.
+  /// - Migrates up to [pioneerCaravanCapacity] selected heroes with +1 Pioneer
+  ///   Star (capped at 5), retained class evolution & learned Guild Hall skills,
+  ///   reset to Level 1 with empty gear.
+  /// - Advances `frontierRank` +1, rotates to the next biome, and resets town state.
+  bool foundNewCharter(List<String> selectedPioneerHeroIds) {
+    final PrestigePreview preview = evaluatePrestige();
+    if (!preview.canFoundNewCharter) {
+      return false;
+    }
+
+    final SkillTreeBonuses bonuses = skillBonuses;
+    final List<PioneerRecord> pioneers = prestigeSystem.buildPioneerCaravan(
+      heroes: heroes,
+      selectedHeroIds: selectedPioneerHeroIds,
+      capacity: bonuses.caravanSlotCapacity,
+      heirloomEnchantUnlocked: bonuses.heirloomEnchantUnlocked,
+    );
+
+    final int awardedSeals = preview.totalProjectedSeals;
+    accountMeta.crownSeals += awardedSeals;
+    accountMeta.lifetimeCrownSealsEarned += awardedSeals;
+    accountMeta.preservedLandmarks.add(
+      PreservedCharterLandmark(
+        frontierRank: accountMeta.frontierRank,
+        biomeId: accountMeta.currentBiome.id,
+        townTitle: currentCharter.title,
+        cottagesBuilt: preview.builtCottages,
+        townValuation: preview.townValuation,
+        crownSealsAwarded: awardedSeals,
+        pioneerNames:
+            pioneers.map((PioneerRecord p) => p.name).toList(growable: false),
+      ),
+    );
+
+    accountMeta.frontierRank += 1;
+    accountMeta.unlockedBiomeBadges.add(accountMeta.currentBiome.id);
+
+    // Reset run-scoped town state.
+    treasuryGold = config.simulation.startingTreasuryGold + bonuses.seedCapitalGold;
+    bossShards = 0;
+    totalDungeonsCleared = 0;
+    charterStarRank = 1;
+    activeTownGridSize = config.world.townGridSize;
+    apexSovereignDefeated = false;
+    abyssalClearsThisRun = 0;
+    wellRestedRemainingSec = 0.0;
+    lastOfflineReport = null;
+    researchedSkillIds.clear();
+    _nextMonsterSeq = 1;
+    _nextBuildingSeq = 1;
+    _nextHeroSeq = 100;
+    _recruitTimerSec = 18.0;
+    _landmarkTributeTimerSec = 10.0;
+    _caravanTariffTimerSec = 90.0;
+
+    buildings.clear();
+    for (int i = 0; i < config.buildings.length; i++) {
+      final BuildingConfig b = config.buildings[i];
+      final BuildingState state = b.toState();
+      state.passiveIncomeTimerSec = 4.0 + (i % 5) * 1.5;
+      buildings[b.id] = state;
+    }
+
+    final BuildingState? inn = buildings['inn_cozy_tavern'];
+    final Vector2 innPos = inn?.position ?? config.world.townCenter;
+    rescueCart.position = innPos.clone();
+    rescueCart.state = RescueCartState.idleAtInn;
+    rescueCart.targetHeroId = null;
+    rescueCart.queue.clear();
+
+    // Rebuild hero roster: migrated Pioneer Caravan champions + rookie recruits.
+    heroes.clear();
+    for (int i = 0; i < pioneers.length; i++) {
+      final PioneerRecord p = pioneers[i];
+      final HeroClassConfig? cls = config.classes[p.role];
+      if (cls == null) {
+        continue;
+      }
+      final double offsetX = (i.isEven ? -1.0 : 1.0) * 18.0;
+      final double offsetY = (i < 2 ? -1.0 : 1.0) * 14.0;
+      final HeroEntity migrated = HeroEntity(
+        id: 'pioneer_${accountMeta.frontierRank}_${i + 1}',
+        name: p.name,
+        role: p.role,
+        aiRole: p.aiRole,
+        trait: p.trait,
+        level: 1,
+        baseHp: cls.baseHp,
+        baseMp: cls.baseMp,
+        baseAtk: cls.baseAtk,
+        baseDef: cls.baseDef,
+        moveSpeed: cls.moveSpeedPxPerSec,
+        attackRange: cls.attackRangePx,
+        kiteMinDistance: cls.kiteMinDistancePx,
+        attackInterval: cls.attackIntervalSec,
+        potionHpThreshold: cls.potionHpThreshold,
+        fleeHpThreshold: cls.fleeHpThreshold,
+        maxPotions: cls.maxPotions,
+        pocketGold: 60,
+        xpCurveBase: config.simulation.xpCurveBase,
+        xpCurveExponent: config.simulation.xpCurveExponent,
+        position: Vector2(innPos.x + offsetX, innPos.y + offsetY),
+        insideBuildingId: inn?.id,
+        buildingVisitRemaining: 0.8 + i * 0.4,
+        barkCooldown: 3.0 + i * 2.5,
+        pioneerStars: p.pioneerStars,
+        lifetimeKills: p.lifetimeKills,
+        heirloomAtkBonus: p.heirloomAtkBonus,
+        classId: p.classId,
+      );
+      for (final SkillDefinition skill in p.learnedSkills) {
+        migrated.learnSkill(skill);
+      }
+      migrated.currentHp = migrated.maxHp.toDouble();
+      migrated.currentMp = migrated.maxMp.toDouble();
+      heroes.add(migrated);
+    }
+
+    final int targetInitialCount = config.startingHeroes.length;
+    for (int i = 0; heroes.length < targetInitialCount && i < config.startingHeroes.length; i++) {
+      final StartingHeroConfig sh = config.startingHeroes[i];
+      final HeroClassConfig? cls = config.classes[sh.heroClass];
+      if (cls == null) {
+        continue;
+      }
+      final int idx = heroes.length;
+      final double offsetX = (idx.isEven ? -1.0 : 1.0) * 18.0;
+      final double offsetY = (idx < 2 ? -1.0 : 1.0) * 14.0;
+      heroes.add(
+        HeroEntity(
+          id: 'hero_f${accountMeta.frontierRank}_${idx + 1}',
+          name: sh.name,
+          role: sh.heroClass,
+          aiRole: cls.aiRole,
+          trait: sh.trait,
+          level: sh.level,
+          baseHp: cls.baseHp,
+          baseMp: cls.baseMp,
+          baseAtk: cls.baseAtk,
+          baseDef: cls.baseDef,
+          moveSpeed: cls.moveSpeedPxPerSec,
+          attackRange: cls.attackRangePx,
+          kiteMinDistance: cls.kiteMinDistancePx,
+          attackInterval: cls.attackIntervalSec,
+          potionHpThreshold: cls.potionHpThreshold,
+          fleeHpThreshold: cls.fleeHpThreshold,
+          maxPotions: cls.maxPotions,
+          pocketGold: sh.pocketGold,
+          xpCurveBase: config.simulation.xpCurveBase,
+          xpCurveExponent: config.simulation.xpCurveExponent,
+          position: Vector2(innPos.x + offsetX, innPos.y + offsetY),
+          insideBuildingId: inn?.id,
+          buildingVisitRemaining: 0.8 + idx * 0.4,
+          barkCooldown: 3.0 + idx * 2.5,
+        ),
+      );
+    }
+
+    monsters.clear();
+    camps.clear();
+    for (final MonsterCampConfig c in config.monsterCamps) {
+      final bool unlocked = c.requiredCharterStar <= charterStarRank;
+      final MonsterCamp camp = MonsterCamp(
+        id: c.id,
+        monsterId: c.monsterId,
+        position: c.position,
+        spawnCount: c.spawnCount,
+        respawnDelaySec: c.respawnDelaySec,
+        ring: c.ring,
+        requiredCharterStar: c.requiredCharterStar,
+        isUnlocked: unlocked,
+      );
+      camps.add(camp);
+      if (unlocked) {
+        _spawnCampWave(camp);
+      }
+    }
+
+    dungeonPortals.clear();
+    for (final DungeonConfig d in config.dungeons) {
+      dungeonPortals.add(
+        DungeonPortalState(
+          config: d,
+          isUnlocked: d.requiredCharterStar <= charterStarRank &&
+              (!d.requiresApexDefeated || apexSovereignDefeated),
+        ),
+      );
+    }
+
+    _syncHeroSkillBonuses();
+    layoutVersion += 1;
+    worldGeneration += 1;
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.charterFounded,
+        position: config.world.townCenter.clone(),
+        value: awardedSeals,
+        text: 'Frontier Rank $frontierRank • ${currentBiome.displayName}!',
+      ),
+    );
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.crownSealsEarned,
+        position: config.world.townCenter.clone(),
+        value: awardedSeals,
+        text: '+$awardedSeals♛ Crown Seals!',
+      ),
+    );
+    return true;
+  }
+
+  void _syncHeroSkillBonuses() {
+    final SkillTreeBonuses b = skillBonuses;
+    for (final HeroEntity h in heroes) {
+      final int prevMaxHp = h.maxHp;
+      h.skillTreePhysicalAtkBonus = b.physicalAtkBonus;
+      h.skillTreeMagicBonus = b.magicHealBonus;
+      h.skillTreeHpDefBonus = b.hpDefBonus;
+      h.skillTreeSpeedBonus = b.speedBonus;
+      if (h.maxHp > prevMaxHp && !h.isKnockedOut && !h.isDungeonDowned) {
+        h.currentHp += (h.maxHp - prevMaxHp).toDouble();
+      }
+    }
   }
 
   /// Cancels an active dungeon muster before entry and refunds incentive gold.
@@ -935,12 +1331,15 @@ class SimulationEngine {
   }
 
   void _handleMonsterDefeated(HeroEntity killer, MonsterEntity defeated) {
+    killer.lifetimeKills += 1;
+    final SkillTreeBonuses bonuses = skillBonuses;
     final int bountyBonus =
         defeated.hasBountyFlag ? config.simulation.bountyBonusReward : 0;
     final double wrMult = isWellRested
         ? (1.0 + OfflineCatchUpSystem.wellRestedBonusMultiplier)
         : 1.0;
-    final double goldMult = wrMult * (1.0 + killer.bonusGoldMultiplier);
+    final double goldMult =
+        wrMult * (1.0 + killer.bonusGoldMultiplier + bonuses.lootGoldBonus);
     final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
@@ -985,7 +1384,15 @@ class SimulationEngine {
       );
     }
 
-    final int adjustedXp = (defeated.xpReward * wrMult).round();
+    final double trainingYardXp =
+        buildings['guild_training_yard']?.totalBonus ?? 0.0;
+    final double mentorshipBonus = killer.isPioneer
+        ? 0.0
+        : pioneerCount * bonuses.veteranMentorshipPerPioneer;
+    final double xpMult = wrMult *
+        killer.pioneerXpMultiplier *
+        (1.0 + bonuses.globalXpBonus + trainingYardXp + mentorshipBonus);
+    final int adjustedXp = (defeated.xpReward * xpMult).round();
     final bool leveledUp = killer.grantXp(adjustedXp);
     if (leveledUp) {
       _pendingEvents.add(
@@ -1102,7 +1509,16 @@ class SimulationEngine {
       b.passiveIncomeTimerSec -= dt;
       if (b.passiveIncomeTimerSec <= 0.0) {
         b.passiveIncomeTimerSec = 10.0;
-        final int payout = math.max(1, (perMin / 6.0).round());
+        double pioneerRentScale = 1.0;
+        if (b.kind == BuildingKind.residentialLot && b.ownerHeroId != null) {
+          for (final HeroEntity h in heroes) {
+            if (h.id == b.ownerHeroId) {
+              pioneerRentScale += h.pioneerRentBonus;
+              break;
+            }
+          }
+        }
+        final int payout = math.max(1, ((perMin / 6.0) * pioneerRentScale).round());
         treasuryGold += payout;
         _pendingEvents.add(
           SimulationEvent(
@@ -1111,6 +1527,45 @@ class SimulationEngine {
             value: payout,
             text: '+${payout}g',
             entityId: b.id,
+          ),
+        );
+      }
+    }
+
+    // Passive tributes from preserved 5-Star Charter landmarks.
+    final int landmarkPerMin = accountMeta.landmarkTributeGoldPerMin;
+    if (landmarkPerMin > 0) {
+      _landmarkTributeTimerSec -= dt;
+      if (_landmarkTributeTimerSec <= 0.0) {
+        _landmarkTributeTimerSec = 10.0;
+        final int payout = math.max(1, (landmarkPerMin / 6.0).round());
+        treasuryGold += payout;
+        _pendingEvents.add(
+          SimulationEvent(
+            type: SimulationEventType.rentCollected,
+            position: config.world.townCenter.clone(),
+            value: payout,
+            text: '+${payout}g Tribute',
+          ),
+        );
+      }
+    }
+
+    // 4-Star Grand Marketplace Traveling Merchant Caravan lump-sum tariff.
+    final BuildingState? marketplace = buildings['grand_marketplace'];
+    if (charterStarRank >= 4 && marketplace != null) {
+      _caravanTariffTimerSec -= dt;
+      if (_caravanTariffTimerSec <= 0.0) {
+        _caravanTariffTimerSec = 90.0;
+        final int tariff = 300 + marketplace.upgradeLevel * 30;
+        treasuryGold += tariff;
+        _pendingEvents.add(
+          SimulationEvent(
+            type: SimulationEventType.caravanTariffArrived,
+            position: marketplace.position.clone(),
+            value: tariff,
+            text: 'Merchant Caravan +${tariff}g!',
+            entityId: marketplace.id,
           ),
         );
       }
@@ -1168,35 +1623,45 @@ class SimulationEngine {
         PersonalityTrait.values[seq % PersonalityTrait.values.length];
     final BuildingState? inn = buildings['inn_cozy_tavern'];
     final Vector2 innPos = inn?.position ?? config.world.townCenter;
+    final int recruitLevel =
+        (charterStarRank >= 3 && buildings.containsKey('guild_training_yard'))
+            ? 5
+            : 1;
+    final SkillTreeBonuses bonuses = skillBonuses;
 
-    heroes.add(
-      HeroEntity(
-        id: 'hero_recruit_$seq',
-        name: heroName,
-        role: chosenRole,
-        aiRole: cls.aiRole,
-        trait: trait,
-        level: 1,
-        baseHp: cls.baseHp,
-        baseMp: cls.baseMp,
-        baseAtk: cls.baseAtk,
-        baseDef: cls.baseDef,
-        moveSpeed: cls.moveSpeedPxPerSec,
-        attackRange: cls.attackRangePx,
-        kiteMinDistance: cls.kiteMinDistancePx,
-        attackInterval: cls.attackIntervalSec,
-        potionHpThreshold: cls.potionHpThreshold,
-        fleeHpThreshold: cls.fleeHpThreshold,
-        maxPotions: cls.maxPotions,
-        pocketGold: 50,
-        xpCurveBase: config.simulation.xpCurveBase,
-        xpCurveExponent: config.simulation.xpCurveExponent,
-        position: innPos.clone(),
-        insideBuildingId: inn?.id,
-        buildingVisitRemaining: 1.5,
-        cozyBedsBonus: inn?.totalBonus ?? 0.0,
-      ),
-    );
+    final HeroEntity recruit = HeroEntity(
+      id: 'hero_recruit_$seq',
+      name: heroName,
+      role: chosenRole,
+      aiRole: cls.aiRole,
+      trait: trait,
+      level: recruitLevel,
+      baseHp: cls.baseHp,
+      baseMp: cls.baseMp,
+      baseAtk: cls.baseAtk,
+      baseDef: cls.baseDef,
+      moveSpeed: cls.moveSpeedPxPerSec,
+      attackRange: cls.attackRangePx,
+      kiteMinDistance: cls.kiteMinDistancePx,
+      attackInterval: cls.attackIntervalSec,
+      potionHpThreshold: cls.potionHpThreshold,
+      fleeHpThreshold: cls.fleeHpThreshold,
+      maxPotions: cls.maxPotions,
+      pocketGold: 50,
+      xpCurveBase: config.simulation.xpCurveBase,
+      xpCurveExponent: config.simulation.xpCurveExponent,
+      position: innPos.clone(),
+      insideBuildingId: inn?.id,
+      buildingVisitRemaining: 1.5,
+      cozyBedsBonus: inn?.totalBonus ?? 0.0,
+    )
+      ..skillTreePhysicalAtkBonus = bonuses.physicalAtkBonus
+      ..skillTreeMagicBonus = bonuses.magicHealBonus
+      ..skillTreeHpDefBonus = bonuses.hpDefBonus
+      ..skillTreeSpeedBonus = bonuses.speedBonus;
+    recruit.currentHp = recruit.maxHp.toDouble();
+    recruit.currentMp = recruit.maxMp.toDouble();
+    heroes.add(recruit);
   }
 
   void _spawnCampWave(MonsterCamp camp) {
@@ -1204,6 +1669,9 @@ class SimulationEngine {
     if (arch == null) {
       return;
     }
+    final double statMult = accountMeta.enemyStatMultiplier;
+    final double rewardMult = accountMeta.enemyRewardMultiplier;
+    final String displayName = currentBiome.skinNameFor(arch.id, arch.name);
     for (int i = 0; i < camp.spawnCount; i++) {
       final double angle =
           (i * math.pi) + (_random.nextDouble() - 0.5) * 0.6;
@@ -1219,15 +1687,15 @@ class SimulationEngine {
           id: '${camp.id}_${_nextMonsterSeq++}',
           archetypeId: arch.id,
           campId: camp.id,
-          name: arch.name,
+          name: displayName,
           level: arch.level,
-          maxHp: arch.maxHp,
-          atk: arch.atk,
+          maxHp: math.max(1, (arch.maxHp * statMult).round()),
+          atk: math.max(1, (arch.atk * statMult).round()),
           def: arch.def,
           moveSpeed: arch.moveSpeedPxPerSec,
           attackInterval: arch.attackIntervalSec,
-          xpReward: arch.xpReward,
-          goldDrop: arch.goldDrop,
+          xpReward: math.max(1, (arch.xpReward * rewardMult).round()),
+          goldDrop: math.max(1, (arch.goldDrop * rewardMult).round()),
           position: spawnPos,
           homePosition: camp.position,
           ring: arch.ring,

@@ -3,6 +3,14 @@ import 'dart:math' as math;
 import 'combat_system.dart';
 import 'config.dart';
 import 'models.dart';
+import 'skill_tree.dart';
+
+/// Progression tier classifying Set-Piece, Apex Sovereign, and Abyssal raids.
+enum DungeonTier {
+  standard,
+  apexSovereign,
+  abyssalEndgame,
+}
 
 /// Immutable spawn entry inside one chamber of a Set-Piece Dungeon.
 class DungeonEnemySpawnConfig {
@@ -51,6 +59,9 @@ class DungeonConfig {
     this.musterDurationSec = 18.0,
     this.cooldownDurationSec = 12.0,
     this.accentColorHex = 0xFFFFB74D,
+    this.tier = DungeonTier.standard,
+    this.crownSealReward = 0,
+    this.requiresApexDefeated = false,
   });
 
   final String id;
@@ -68,6 +79,9 @@ class DungeonConfig {
   final double musterDurationSec;
   final double cooldownDurationSec;
   final int accentColorHex;
+  final DungeonTier tier;
+  final int crownSealReward;
+  final bool requiresApexDefeated;
 }
 
 /// Mutable runtime state of a Set-Piece Dungeon Portal and any active raid.
@@ -147,9 +161,11 @@ class DungeonSystem {
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
     int bonusIncentiveGold = 0,
+    bool apexSovereignDefeated = false,
   }) {
     if (!portal.isUnlocked ||
         charterStarRank < portal.config.requiredCharterStar ||
+        (portal.config.requiresApexDefeated && !apexSovereignDefeated) ||
         portal.status != DungeonStatus.idle) {
       return false;
     }
@@ -256,14 +272,26 @@ class DungeonSystem {
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
     required List<SimulationEvent> events,
     bool isWellRested = false,
+    bool apexSovereignDefeated = false,
+    double enemyStatMultiplier = 1.0,
+    double enemyRewardMultiplier = 1.0,
+    String Function(String archetypeId, String fallbackName)?
+        monsterNameResolver,
+    SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
+    double globalXpMultiplier = 1.0,
+    void Function(int crownSeals)? onCrownSealsEarned,
+    void Function(DungeonConfig clearedConfig)? onSpecialDungeonCleared,
   }) {
     final Map<String, SkillDefinition> skillById = <String, SkillDefinition>{
       for (final SkillDefinition s in config.skills) s.id: s,
     };
 
     for (final DungeonPortalState portal in portals) {
+      final bool apexGateMet =
+          !portal.config.requiresApexDefeated || apexSovereignDefeated;
       if (!portal.isUnlocked &&
-          charterStarRank >= portal.config.requiredCharterStar) {
+          charterStarRank >= portal.config.requiredCharterStar &&
+          apexGateMet) {
         portal.isUnlocked = true;
       }
 
@@ -286,6 +314,9 @@ class DungeonSystem {
             dt: dt,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
+            enemyStatMultiplier: enemyStatMultiplier,
+            enemyRewardMultiplier: enemyRewardMultiplier,
+            monsterNameResolver: monsterNameResolver,
           );
         case DungeonStatus.inProgress:
           _tickInProgress(
@@ -299,6 +330,13 @@ class DungeonSystem {
             onHeroKnockedOut: onHeroKnockedOut,
             events: events,
             isWellRested: isWellRested,
+            enemyStatMultiplier: enemyStatMultiplier,
+            enemyRewardMultiplier: enemyRewardMultiplier,
+            monsterNameResolver: monsterNameResolver,
+            skillBonuses: skillBonuses,
+            globalXpMultiplier: globalXpMultiplier,
+            onCrownSealsEarned: onCrownSealsEarned,
+            onSpecialDungeonCleared: onSpecialDungeonCleared,
           );
       }
     }
@@ -343,6 +381,10 @@ class DungeonSystem {
     required double dt,
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
+    double enemyStatMultiplier = 1.0,
+    double enemyRewardMultiplier = 1.0,
+    String Function(String archetypeId, String fallbackName)?
+        monsterNameResolver,
   }) {
     portal.timerSec = math.max(0.0, portal.timerSec - dt);
 
@@ -391,7 +433,14 @@ class DungeonSystem {
       portal.partyHeroIds
         ..clear()
         ..addAll(entering.map((HeroEntity h) => h.id));
-      _enterRoom(portal, entering, roomIndex: 1);
+      _enterRoom(
+        portal,
+        entering,
+        roomIndex: 1,
+        enemyStatMultiplier: enemyStatMultiplier,
+        enemyRewardMultiplier: enemyRewardMultiplier,
+        monsterNameResolver: monsterNameResolver,
+      );
       return;
     }
 
@@ -415,6 +464,10 @@ class DungeonSystem {
     DungeonPortalState portal,
     List<HeroEntity> party, {
     required int roomIndex,
+    double enemyStatMultiplier = 1.0,
+    double enemyRewardMultiplier = 1.0,
+    String Function(String archetypeId, String fallbackName)?
+        monsterNameResolver,
   }) {
     portal.status = DungeonStatus.inProgress;
     portal.currentRoomNumber = roomIndex;
@@ -442,6 +495,8 @@ class DungeonSystem {
       if (arch == null) {
         continue;
       }
+      final String displayName =
+          monsterNameResolver?.call(arch.id, arch.name) ?? arch.name;
       for (int k = 0; k < spawn.count; k++) {
         final double posX = spawn.isBoss ? 286.0 : (240.0 + (enemySlot % 2) * 34.0);
         final double posY =
@@ -452,15 +507,15 @@ class DungeonSystem {
             id: '${portal.config.id}_r${roomIndex}_${_nextEnemySeq++}',
             archetypeId: arch.id,
             campId: portal.config.id,
-            name: arch.name,
+            name: displayName,
             level: arch.level,
-            maxHp: arch.maxHp,
-            atk: arch.atk,
+            maxHp: math.max(1, (arch.maxHp * enemyStatMultiplier).round()),
+            atk: math.max(1, (arch.atk * enemyStatMultiplier).round()),
             def: arch.def,
             moveSpeed: arch.moveSpeedPxPerSec,
             attackInterval: arch.attackIntervalSec,
-            xpReward: arch.xpReward,
-            goldDrop: arch.goldDrop,
+            xpReward: math.max(1, (arch.xpReward * enemyRewardMultiplier).round()),
+            goldDrop: math.max(1, (arch.goldDrop * enemyRewardMultiplier).round()),
             position: Vector2(posX, posY),
             homePosition: Vector2(posX, posY),
             ring: arch.ring,
@@ -490,6 +545,14 @@ class DungeonSystem {
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
     required List<SimulationEvent> events,
     required bool isWellRested,
+    double enemyStatMultiplier = 1.0,
+    double enemyRewardMultiplier = 1.0,
+    String Function(String archetypeId, String fallbackName)?
+        monsterNameResolver,
+    SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
+    double globalXpMultiplier = 1.0,
+    void Function(int crownSeals)? onCrownSealsEarned,
+    void Function(DungeonConfig clearedConfig)? onSpecialDungeonCleared,
   }) {
     final List<HeroEntity> party = portal.partyHeroIds
         .map((String id) => _findHero(heroes, id))
@@ -510,7 +573,14 @@ class DungeonSystem {
       if (portal.interRoomPauseSec <= 0.0) {
         final int nextRoom = portal.currentRoomNumber + 1;
         if (nextRoom <= portal.config.rooms.length) {
-          _enterRoom(portal, party, roomIndex: nextRoom);
+          _enterRoom(
+            portal,
+            party,
+            roomIndex: nextRoom,
+            enemyStatMultiplier: enemyStatMultiplier,
+            enemyRewardMultiplier: enemyRewardMultiplier,
+            monsterNameResolver: monsterNameResolver,
+          );
         }
       }
       return;
@@ -568,13 +638,17 @@ class DungeonSystem {
         acolyteSkillBonus: acolyteBonus,
         potionBaseHeal: 50,
         allHeroes: standing,
+        skillBonuses: skillBonuses,
         events: events,
         onMonsterDefeated: (HeroEntity killer, MonsterEntity defeated) {
-          final double mult =
-              (isWellRested ? 1.25 : 1.0) * (1.0 + killer.bonusGoldMultiplier);
+          killer.lifetimeKills += 1;
+          final double mult = (isWellRested ? 1.25 : 1.0) *
+              (1.0 + killer.bonusGoldMultiplier + skillBonuses.lootGoldBonus);
           final int gold = (defeated.goldDrop * mult).round();
-          final int xp =
-              (defeated.xpReward * (isWellRested ? 1.25 : 1.0)).round();
+          final double xpMult = (isWellRested ? 1.25 : 1.0) *
+              globalXpMultiplier *
+              killer.pioneerXpMultiplier;
+          final int xp = (defeated.xpReward * xpMult).round();
           killer.pocketGold += gold;
           killer.grantXp(xp);
         },
@@ -596,15 +670,15 @@ class DungeonSystem {
           id: '${portal.config.id}_add_${_nextEnemySeq++}',
           archetypeId: arch.id,
           campId: portal.config.id,
-          name: arch.name,
+          name: monsterNameResolver?.call(arch.id, arch.name) ?? arch.name,
           level: arch.level,
-          maxHp: arch.maxHp,
-          atk: arch.atk,
+          maxHp: math.max(1, (arch.maxHp * enemyStatMultiplier).round()),
+          atk: math.max(1, (arch.atk * enemyStatMultiplier).round()),
           def: arch.def,
           moveSpeed: arch.moveSpeedPxPerSec,
           attackInterval: arch.attackIntervalSec,
-          xpReward: arch.xpReward,
-          goldDrop: arch.goldDrop,
+          xpReward: math.max(1, (arch.xpReward * enemyRewardMultiplier).round()),
+          goldDrop: math.max(1, (arch.goldDrop * enemyRewardMultiplier).round()),
           position: pos,
           homePosition: pos,
           ring: arch.ring,
@@ -642,6 +716,9 @@ class DungeonSystem {
           onShardsEarned: onShardsEarned,
           onDungeonCleared: onDungeonCleared,
           events: events,
+          enemyRewardMultiplier: enemyRewardMultiplier,
+          onCrownSealsEarned: onCrownSealsEarned,
+          onSpecialDungeonCleared: onSpecialDungeonCleared,
         );
       }
     }
@@ -704,14 +781,26 @@ class DungeonSystem {
     required void Function(int gainedShards) onShardsEarned,
     required void Function() onDungeonCleared,
     required List<SimulationEvent> events,
+    double enemyRewardMultiplier = 1.0,
+    void Function(int crownSeals)? onCrownSealsEarned,
+    void Function(DungeonConfig clearedConfig)? onSpecialDungeonCleared,
   }) {
     final int shards = portal.config.bossShardReward;
-    onShardsEarned(shards);
+    if (shards > 0) {
+      onShardsEarned(shards);
+    }
     portal.clearCount += 1;
     onDungeonCleared();
 
-    final int totalGold =
-        portal.config.partyGoldReward + portal.bonusIncentiveGold;
+    final int seals = portal.config.crownSealReward;
+    if (seals > 0) {
+      onCrownSealsEarned?.call(seals);
+    }
+    onSpecialDungeonCleared?.call(portal.config);
+
+    final int scaledBaseGold =
+        (portal.config.partyGoldReward * enemyRewardMultiplier).round();
+    final int totalGold = scaledBaseGold + portal.bonusIncentiveGold;
     final int perHeroGold =
         party.isNotEmpty ? (totalGold / party.length).round() : 0;
 
@@ -733,15 +822,37 @@ class DungeonSystem {
       h.statusText = 'Victorious! +${perHeroGold}g';
     }
 
-    events.add(
-      SimulationEvent(
-        type: SimulationEventType.dungeonCleared,
-        position: portal.position.clone(),
-        value: shards,
-        text: '${portal.config.bossName} Slain! +$shards◆',
-        entityId: portal.config.id,
-      ),
-    );
+    if (portal.config.tier == DungeonTier.apexSovereign) {
+      events.add(
+        SimulationEvent(
+          type: SimulationEventType.apexSovereignDefeated,
+          position: portal.position.clone(),
+          value: 1,
+          text: 'APEX SOVEREIGN VANQUISHED! New Charter Unlocked!',
+          entityId: portal.config.id,
+        ),
+      );
+    } else if (portal.config.tier == DungeonTier.abyssalEndgame) {
+      events.add(
+        SimulationEvent(
+          type: SimulationEventType.abyssalRaidCleared,
+          position: portal.position.clone(),
+          value: seals,
+          text: 'ABYSSAL WARDEN SLAIN! +$seals♛',
+          entityId: portal.config.id,
+        ),
+      );
+    } else {
+      events.add(
+        SimulationEvent(
+          type: SimulationEventType.dungeonCleared,
+          position: portal.position.clone(),
+          value: shards,
+          text: '${portal.config.bossName} Slain! +$shards◆',
+          entityId: portal.config.id,
+        ),
+      );
+    }
 
     portal.bonusIncentiveGold = 0;
     portal.partyHeroIds.clear();

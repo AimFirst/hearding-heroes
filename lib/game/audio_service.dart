@@ -136,6 +136,8 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.rentCollected:
       case dom.SimulationEventType.bountyClaimed:
       case dom.SimulationEventType.bossShardDrop:
+      case dom.SimulationEventType.caravanTariffArrived:
+      case dom.SimulationEventType.crownSealsEarned:
         _playSfx('sfx_coin_chime.wav', volume: 0.32, minIntervalMs: 140);
       case dom.SimulationEventType.squireSlash:
       case dom.SimulationEventType.scoutArrow:
@@ -157,11 +159,15 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.charterPromoted:
         _playSfx('sfx_level_up.wav', volume: 0.55, minIntervalMs: 200);
       case dom.SimulationEventType.heroPromoted:
+      case dom.SimulationEventType.charterFounded:
+      case dom.SimulationEventType.skillNodeUnlocked:
         _playSfx('sfx_promotion_fanfare.wav', volume: 0.65, minIntervalMs: 250);
       case dom.SimulationEventType.dungeonHornSounded:
         _playSfx('sfx_expedition_horn.wav', volume: 0.65, minIntervalMs: 300);
       case dom.SimulationEventType.dungeonCleared:
       case dom.SimulationEventType.dungeonRoomCleared:
+      case dom.SimulationEventType.apexSovereignDefeated:
+      case dom.SimulationEventType.abyssalRaidCleared:
         _playSfx('sfx_dungeon_victory.wav', volume: 0.60, minIntervalMs: 250);
       case dom.SimulationEventType.damageNumber:
       case dom.SimulationEventType.critNumber:

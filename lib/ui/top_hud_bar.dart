@@ -39,35 +39,89 @@ class TopHudBar extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Row(
-                  children: <Widget>[
-                    _CharterBadge(
-                      starRank: vm.charterStarRank,
-                      canPromote: vm.canPromoteCharter,
-                      onTap: vm.openCharterSheet,
-                    ),
-                    const SizedBox(width: 5),
-                    _GoldPill(gold: vm.treasuryGold),
-                    const SizedBox(width: 5),
-                    _ShardPill(shards: vm.bossShards),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: _HeroesPill(
-                        activeCount: vm.activeHeroCount,
-                        restingCount: vm.restingHeroCount,
-                        popCap: vm.populationCap,
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final Widget currencyStrip = SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          _CharterBadge(
+                            starRank: vm.charterStarRank,
+                            canPromote: vm.canPromoteCharter,
+                            onTap: vm.openCharterSheet,
+                          ),
+                          const SizedBox(width: 5),
+                          _GoldPill(gold: vm.treasuryGold),
+                          const SizedBox(width: 4),
+                          _ShardPill(shards: vm.bossShards),
+                          const SizedBox(width: 4),
+                          _CrownSealPill(
+                            seals: vm.crownSeals,
+                            onTap: vm.openSkillTree,
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    _SpeedControls(
-                      timeScale: vm.timeScale,
-                      onSelect: vm.setTimeScale,
-                    ),
-                    const SizedBox(width: 4),
-                    _HomeRecenterButton(
-                      onTap: vm.requestCameraRecenter,
-                    ),
-                  ],
+                    );
+
+                    if (constraints.maxWidth < 360.0) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          currencyStrip,
+                          const SizedBox(height: 5),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _HeroesPill(
+                                  activeCount: vm.activeHeroCount,
+                                  restingCount: vm.restingHeroCount,
+                                  popCap: vm.populationCap,
+                                  textAlign: TextAlign.left,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _SpeedControls(
+                                timeScale: vm.timeScale,
+                                onSelect: vm.setTimeScale,
+                              ),
+                              const SizedBox(width: 4),
+                              _HomeRecenterButton(
+                                onTap: vm.requestCameraRecenter,
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      children: <Widget>[
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: currencyStrip,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: _HeroesPill(
+                            activeCount: vm.activeHeroCount,
+                            restingCount: vm.restingHeroCount,
+                            popCap: vm.populationCap,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        _SpeedControls(
+                          timeScale: vm.timeScale,
+                          onSelect: vm.setTimeScale,
+                        ),
+                        const SizedBox(width: 4),
+                        _HomeRecenterButton(
+                          onTap: vm.requestCameraRecenter,
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               Padding(
@@ -154,6 +208,54 @@ class TopHudBar extends StatelessWidget {
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xDD25202A),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Color(vm.currentBiome.ambientAccentHex)
+                                .withValues(alpha: 0.75),
+                          ),
+                        ),
+                        child: Text(
+                          'FR ${vm.frontierRank} • ${vm.currentBiome.displayName}',
+                          style: const TextStyle(
+                            color: Color(0xFFFFF8E1),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: 'Skill Tree',
+                        active: vm.isSkillTreeOpen,
+                        enabled: true,
+                        highlightReady: vm.hasAffordableSkillNode,
+                        onTap: vm.openSkillTree,
+                      ),
+                      const SizedBox(width: 6),
+                      _ToolbarChip(
+                        label: vm.canFoundNewCharter ? 'Prestige ★' : 'Prestige',
+                        active: vm.selectionType == SelectionType.prestige,
+                        enabled: true,
+                        highlightReady: vm.canFoundNewCharter,
+                        onTap: vm.openPrestigeSheet,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               if (report != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
@@ -235,6 +337,42 @@ class _ShardPill extends StatelessWidget {
           color: Color(0xFFE1BEE7),
           fontWeight: FontWeight.w800,
           fontSize: 11.5,
+        ),
+      ),
+    );
+  }
+}
+
+class _CrownSealPill extends StatelessWidget {
+  const _CrownSealPill({
+    required this.seals,
+    required this.onTap,
+  });
+
+  final int seals;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2E2138),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFCE93D8)),
+          ),
+          child: Text(
+            '$seals♛',
+            style: const TextStyle(
+              color: Color(0xFFF3E5F5),
+              fontWeight: FontWeight.w900,
+              fontSize: 11.5,
+            ),
+          ),
         ),
       ),
     );
@@ -446,18 +584,20 @@ class _HeroesPill extends StatelessWidget {
     required this.activeCount,
     required this.restingCount,
     required this.popCap,
+    this.textAlign = TextAlign.center,
   });
 
   final int activeCount;
   final int restingCount;
   final int popCap;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       '$activeCount/$popCap • $restingCount Rest',
       overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.center,
+      textAlign: textAlign,
       style: const TextStyle(
         color: Color(0xFFF5EFE6),
         fontSize: 11,

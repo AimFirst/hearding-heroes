@@ -314,6 +314,21 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       _renderKnockoutVisuals(canvas, center);
     } else {
       _renderHpBar(canvas);
+      if (hero.pioneerStars > 0) {
+        _renderPioneerStars(canvas);
+      }
+    }
+  }
+
+  void _renderPioneerStars(Canvas canvas) {
+    final int stars = hero.pioneerStars.clamp(1, 5);
+    const double spacing = 6.5;
+    final double startX = size.x / 2 - ((stars - 1) * spacing) / 2;
+    _fillPaint.color = const Color(0xFFFFD54F);
+    for (int i = 0; i < stars; i++) {
+      final Offset p = Offset(startX + i * spacing, -4.5);
+      canvas.drawCircle(p, 2.3, _fillPaint);
+      canvas.drawCircle(p, 2.3, _outlinePaint);
     }
   }
 

@@ -1,8 +1,11 @@
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
 
 import '../game/herding_heroes_game.dart';
+import '../state/town_view_model.dart';
 import 'contextual_drawer.dart';
+import 'skill_tree_overlay.dart';
 import 'top_hud_bar.dart';
 
 /// Root portrait (`9:16`) viewport framing the Flame diorama, Top HUD Bar,
@@ -72,6 +75,16 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
           right: 0,
           bottom: 0,
           child: ContextualDrawer(),
+        ),
+        Positioned.fill(
+          child: Consumer<TownViewModel>(
+            builder: (BuildContext context, TownViewModel vm, Widget? child) {
+              if (!vm.isSkillTreeOpen) {
+                return const SizedBox.shrink();
+              }
+              return const RadialSkillTreeOverlay();
+            },
+          ),
         ),
       ],
     );

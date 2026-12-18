@@ -27,6 +27,7 @@ flutter:
     - assets/data/v01_config.json
     - assets/data/v02_config.json
     - assets/data/v03_config.json
+    - assets/data/v04_config.json
     - assets/audio/
     - assets/sprites/heroes/
     - assets/sprites/monsters/

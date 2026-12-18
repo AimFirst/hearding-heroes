@@ -43,12 +43,15 @@ class DioramaWorld extends World {
   late final VfxFactory _vfx;
   final Map<String, BuildingComponent> _buildingComponents =
       <String, BuildingComponent>{};
-  final Set<String> _heroComponentIds = <String>{};
-  final Set<String> _portalComponentIds = <String>{};
+  final Map<String, HeroPaperDollComponent> _heroComponents =
+      <String, HeroPaperDollComponent>{};
+  final Map<String, DungeonPortalComponent> _portalComponents =
+      <String, DungeonPortalComponent>{};
   final Map<String, MonsterComponent> _monsterComponents =
       <String, MonsterComponent>{};
   ui.Picture? _worldPicture;
   int _bakedLayoutVersion = -1;
+  int _syncedWorldGeneration = 0;
 
   @override
   Future<void> onLoad() async {
@@ -85,6 +88,7 @@ class DioramaWorld extends World {
     // Pre-bake static terrain, walls, corner towers, plaza, camps & trees.
     _worldPicture = _recordStaticWorldPicture();
     _bakedLayoutVersion = engine.layoutVersion;
+    _syncedWorldGeneration = engine.worldGeneration;
     _syncMonsterComponents();
   }
 
@@ -98,6 +102,9 @@ class DioramaWorld extends World {
   @override
   void update(double dt) {
     super.update(dt);
+    if (_syncedWorldGeneration != engine.worldGeneration) {
+      _resetForWorldGeneration();
+    }
     _syncBuildingComponents();
     _syncDungeonPortalComponents();
     _syncHeroComponents();
@@ -114,22 +121,42 @@ class DioramaWorld extends World {
     }
   }
 
+  void _resetForWorldGeneration() {
+    for (final BuildingComponent c in _buildingComponents.values) {
+      c.removeFromParent();
+    }
+    _buildingComponents.clear();
+    for (final HeroPaperDollComponent c in _heroComponents.values) {
+      c.removeFromParent();
+    }
+    _heroComponents.clear();
+    for (final DungeonPortalComponent c in _portalComponents.values) {
+      c.removeFromParent();
+    }
+    _portalComponents.clear();
+    for (final MonsterComponent c in _monsterComponents.values) {
+      c.removeFromParent();
+    }
+    _monsterComponents.clear();
+    _syncedWorldGeneration = engine.worldGeneration;
+    _bakedLayoutVersion = -1;
+  }
+
   Future<void> _syncDungeonPortalComponents() async {
     for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
-      if (_portalComponentIds.contains(portal.config.id)) {
+      if (_portalComponents.containsKey(portal.config.id)) {
         continue;
       }
-      _portalComponentIds.add(portal.config.id);
-      await add(
-        DungeonPortalComponent(
-          portal: portal,
-          assets: assets,
-          onTapDungeon: viewModel.selectDungeon,
-          isSelectedCallback: (String id) =>
-              viewModel.selectionType == SelectionType.dungeon &&
-              viewModel.selectedId == id,
-        ),
+      final DungeonPortalComponent comp = DungeonPortalComponent(
+        portal: portal,
+        assets: assets,
+        onTapDungeon: viewModel.selectDungeon,
+        isSelectedCallback: (String id) =>
+            viewModel.selectionType == SelectionType.dungeon &&
+            viewModel.selectedId == id,
       );
+      _portalComponents[portal.config.id] = comp;
+      await add(comp);
     }
   }
 
@@ -157,20 +184,19 @@ class DioramaWorld extends World {
 
   Future<void> _syncHeroComponents() async {
     for (final dom.HeroEntity hero in engine.heroes) {
-      if (_heroComponentIds.contains(hero.id)) {
+      if (_heroComponents.containsKey(hero.id)) {
         continue;
       }
-      _heroComponentIds.add(hero.id);
-      await add(
-        HeroPaperDollComponent(
-          hero: hero,
-          assets: assets,
-          onTapHero: viewModel.selectHero,
-          isSelectedCallback: (String id) =>
-              viewModel.selectionType == SelectionType.hero &&
-              viewModel.selectedId == id,
-        ),
+      final HeroPaperDollComponent comp = HeroPaperDollComponent(
+        hero: hero,
+        assets: assets,
+        onTapHero: viewModel.selectHero,
+        isSelectedCallback: (String id) =>
+            viewModel.selectionType == SelectionType.hero &&
+            viewModel.selectedId == id,
       );
+      _heroComponents[hero.id] = comp;
+      await add(comp);
     }
   }
 
@@ -189,29 +215,35 @@ class DioramaWorld extends World {
     final dom.WorldConfig w = engine.config.world;
     final int gridSize = engine.activeTownGridSize;
 
-    _paintMeadowTerrain(canvas, w, gridSize);
-    _paintCurvedWildsTrails(canvas, w, gridSize);
-    _paintTownCourtyard(canvas, w, gridSize);
-    _paintMonsterCamps(canvas);
-    _paintTownWallsAndTowers(canvas, w, gridSize);
-    _paintPerimeterTrees(canvas, w, gridSize);
+    final dom.BiomeTheme biome = engine.currentBiome;
+    _paintMeadowTerrain(canvas, w, gridSize, biome);
+    _paintCurvedWildsTrails(canvas, w, gridSize, biome);
+    _paintTownCourtyard(canvas, w, gridSize, biome);
+    _paintMonsterCamps(canvas, biome);
+    _paintTownWallsAndTowers(canvas, w, gridSize, biome);
+    _paintPerimeterTrees(canvas, w, gridSize, biome);
 
     return recorder.endRecording();
   }
 
-  void _paintMeadowTerrain(Canvas canvas, dom.WorldConfig w, int gridSize) {
+  void _paintMeadowTerrain(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+  ) {
     final double minX = w.minXForGrid(gridSize);
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
     final double maxY = w.maxYForGrid(gridSize);
 
-    // Rich sunlit meadow base.
+    // Biome-tinted base terrain.
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w.width, w.height),
-      Paint()..color = const Color(0xFF72AA5C),
+      Paint()..color = Color(biome.baseTerrainHex),
     );
 
-    // Subtle Ring 3 frosted/briar northern highland tint & Ring 2 marsh accent.
+    // Subtle Ring 3 highland tint & Ring 2 marsh accent.
     if (w.width >= 2400.0) {
       canvas.drawOval(
         Rect.fromCenter(
@@ -219,7 +251,7 @@ class DioramaWorld extends World {
           width: 720.0,
           height: 520.0,
         ),
-        Paint()..color = const Color(0x28B3E5FC),
+        Paint()..color = Color(biome.ambientAccentHex).withValues(alpha: 0.14),
       );
       canvas.drawOval(
         Rect.fromCenter(
@@ -227,14 +259,14 @@ class DioramaWorld extends World {
           width: 680.0,
           height: 460.0,
         ),
-        Paint()..color = const Color(0x243E6B48),
+        Paint()..color = Color(biome.shadeGroveHex),
       );
     }
 
     // Soft organic sunlit clearings and shaded groves.
     final math.Random rng = math.Random(29);
-    final Paint sunlitPaint = Paint()..color = const Color(0x3895CC72);
-    final Paint shadePaint = Paint()..color = const Color(0x2E4E7F3E);
+    final Paint sunlitPaint = Paint()..color = Color(biome.sunlitClearingHex);
+    final Paint shadePaint = Paint()..color = Color(biome.shadeGroveHex);
     for (int i = 0; i < 28; i++) {
       final Offset c = Offset(
         80.0 + rng.nextDouble() * (w.width - 160.0),
@@ -249,12 +281,12 @@ class DioramaWorld extends World {
 
     // Seeded grass tuft blades outside the walled town.
     final Paint tuftPaint = Paint()
-      ..color = const Color(0xFF538642)
+      ..color = Color(biome.tuftDarkHex)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     final Paint brightTuftPaint = Paint()
-      ..color = const Color(0xFF8CC46D)
+      ..color = Color(biome.tuftBrightHex)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
       ..strokeCap = StrokeCap.round;
@@ -274,14 +306,12 @@ class DioramaWorld extends World {
       canvas.drawLine(Offset(x, y), Offset(x + 4.0, y - 5.5), p);
     }
 
-    // Tiny wildflower clusters (daisies, buttercups, lavender).
-    final List<Color> petalColors = <Color>[
-      const Color(0xFFFFF8E1),
-      const Color(0xFFFFD54F),
-      const Color(0xFFE1BEE7),
-    ];
+    // Tiny wildflower / ember / snowdrift clusters.
+    final List<Color> petalColors = biome.flowerHexes
+        .map((int hex) => Color(hex))
+        .toList(growable: false);
     final Paint petalPaint = Paint();
-    final Paint centerPaint = Paint()..color = const Color(0xFFFFB300);
+    final Paint centerPaint = Paint()..color = Color(biome.ambientAccentHex);
     for (int i = 0; i < 160; i++) {
       final double x = 36.0 + rng.nextDouble() * (w.width - 72.0);
       final double y = 36.0 + rng.nextDouble() * (w.height - 72.0);
@@ -301,7 +331,12 @@ class DioramaWorld extends World {
     }
   }
 
-  void _paintCurvedWildsTrails(Canvas canvas, dom.WorldConfig w, int gridSize) {
+  void _paintCurvedWildsTrails(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+  ) {
     final dom.Vector2 sg = w.southGateForGrid(gridSize);
     final dom.Vector2 eg = w.eastGateForGrid(gridSize);
     final Offset southGate = Offset(sg.x, sg.y);
@@ -349,7 +384,7 @@ class DioramaWorld extends World {
     canvas.drawPath(
       trails,
       Paint()
-        ..color = const Color(0x558F7648)
+        ..color = Color(biome.trailOuterHex)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -359,17 +394,17 @@ class DioramaWorld extends World {
     canvas.drawPath(
       trails,
       Paint()
-        ..color = const Color(0xFFB5965E)
+        ..color = Color(biome.trailMidHex)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 30.0,
     );
-    // Sunlit cobblestone-sand path
+    // Biome cobblestone-sand path
     canvas.drawPath(
       trails,
       Paint()
-        ..color = const Color(0xFFD9BE87)
+        ..color = Color(biome.trailInnerHex)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -379,7 +414,7 @@ class DioramaWorld extends World {
     canvas.drawPath(
       trails,
       Paint()
-        ..color = const Color(0xFFE6CE9B)
+        ..color = Color(biome.trailCenterHex)
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -387,7 +422,12 @@ class DioramaWorld extends World {
     );
   }
 
-  void _paintTownCourtyard(Canvas canvas, dom.WorldConfig w, int gridSize) {
+  void _paintTownCourtyard(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+  ) {
     final double minX = w.minXForGrid(gridSize);
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
@@ -397,17 +437,14 @@ class DioramaWorld extends World {
 
     final Rect townRect = Rect.fromLTRB(minX, minY, maxX, maxY);
 
-    // Warm sandy mortar base inside town enclosure.
-    canvas.drawRect(townRect, Paint()..color = const Color(0xFFCBB894));
+    // Warm mortar base inside town enclosure.
+    canvas.drawRect(townRect, Paint()..color = Color(biome.courtyardMortarHex));
 
     // Hand-laid cobblestone pavers across the courtyard.
     final math.Random rng = math.Random(73);
-    final List<Color> stoneTones = <Color>[
-      const Color(0xFFD6C7A9),
-      const Color(0xFFC2B295),
-      const Color(0xFFDFD2B6),
-      const Color(0xFFB8A88D),
-    ];
+    final List<Color> stoneTones = biome.stoneTonesHex
+        .map((int hex) => Color(hex))
+        .toList(growable: false);
     final Paint paverFill = Paint();
     final Paint paverStroke = Paint()
       ..color = const Color(0x446E5D47)
@@ -485,7 +522,12 @@ class DioramaWorld extends World {
     );
   }
 
-  void _paintTownWallsAndTowers(Canvas canvas, dom.WorldConfig w, int gridSize) {
+  void _paintTownWallsAndTowers(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+  ) {
     final double minX = w.minXForGrid(gridSize);
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
@@ -540,9 +582,9 @@ class DioramaWorld extends World {
     ];
 
     final Paint shadowPaint = Paint()..color = const Color(0x401E1710);
-    final Paint frontFacePaint = Paint()..color = const Color(0xFF726D68);
-    final Paint topParapetPaint = Paint()..color = const Color(0xFFB8B0A5);
-    final Paint merlonPaint = Paint()..color = const Color(0xFFCEC7BC);
+    final Paint frontFacePaint = Paint()..color = Color(biome.wallFrontHex);
+    final Paint topParapetPaint = Paint()..color = Color(biome.wallTopHex);
+    final Paint merlonPaint = Paint()..color = Color(biome.wallMerlonHex);
     final Paint inkPaint = Paint()
       ..color = const Color(0xFF2D1E12)
       ..style = PaintingStyle.stroke
@@ -610,14 +652,14 @@ class DioramaWorld extends World {
       Offset(eg.x, eg.y + gateHalf),
     );
 
-    // 4. Four Corner Watchtowers with terracotta conical roofs.
+    // 4. Four Corner Watchtowers with biome-themed conical roofs.
     for (final Offset corner in <Offset>[
       Offset(minX, minY),
       Offset(maxX, minY),
       Offset(minX, maxY),
       Offset(maxX, maxY),
     ]) {
-      _paintCornerTower(canvas, corner);
+      _paintCornerTower(canvas, corner, biome);
     }
   }
 
@@ -639,7 +681,7 @@ class DioramaWorld extends World {
     }
   }
 
-  void _paintCornerTower(Canvas canvas, Offset center) {
+  void _paintCornerTower(Canvas canvas, Offset center, dom.BiomeTheme biome) {
     // Angled bottom-right cast shadow.
     canvas.drawOval(
       Rect.fromCenter(
@@ -669,14 +711,14 @@ class DioramaWorld extends World {
       Paint()..color = const Color(0xFF2B231D),
     );
 
-    // Terracotta shingle conical roof matching Inn & Cozy Tavern.
+    // Terracotta / biome-themed shingle conical roof.
     final Path roof = Path()
       ..moveTo(center.dx - 21.0, center.dy - 4.0)
       ..lineTo(center.dx, center.dy - 30.0)
       ..lineTo(center.dx + 21.0, center.dy - 4.0)
       ..quadraticBezierTo(center.dx, center.dy + 3.0, center.dx - 21.0, center.dy - 4.0)
       ..close();
-    canvas.drawPath(roof, Paint()..color = const Color(0xFFD15638));
+    canvas.drawPath(roof, Paint()..color = Color(biome.towerRoofHex));
     canvas.drawPath(roof, ink);
 
     // Roof highlight facet on top-left slope.
@@ -688,7 +730,7 @@ class DioramaWorld extends World {
     canvas.drawPath(highlight, Paint()..color = const Color(0x38FFE0B2));
   }
 
-  void _paintMonsterCamps(Canvas canvas) {
+  void _paintMonsterCamps(Canvas canvas, dom.BiomeTheme biome) {
     // Soft feathered earthen camp clearings without harsh rings.
     final Paint outerDirt = Paint()..color = const Color(0x45856C47);
     final Paint innerDirt = Paint()..color = const Color(0x65A68A5D);
@@ -767,8 +809,9 @@ class DioramaWorld extends World {
       final String lockTag = camp.isUnlocked
           ? ''
           : ' (Unlocks ${camp.requiredCharterStar}★)';
-      final String baseName =
+      final String rawName =
           engine.config.monsters[camp.monsterId]?.name ?? 'Wild Camp';
+      final String baseName = biome.skinNameFor(camp.monsterId, rawName);
       final String label = '$baseName$lockTag';
       final TextPainter tp = TextPainter(
         text: TextSpan(
@@ -815,7 +858,12 @@ class DioramaWorld extends World {
     );
   }
 
-  void _paintPerimeterTrees(Canvas canvas, dom.WorldConfig w, int gridSize) {
+  void _paintPerimeterTrees(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+  ) {
     final double minX = w.minXForGrid(gridSize);
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
@@ -882,11 +930,18 @@ class DioramaWorld extends World {
         );
         final double drawH = 62.0 * scale;
         final double drawW = drawH * (treeImg.width / treeImg.height);
+        final Paint treePaint = Paint()..filterQuality = FilterQuality.medium;
+        if (biome.treeTintHex != 0) {
+          treePaint.colorFilter = ColorFilter.mode(
+            Color(biome.treeTintHex),
+            BlendMode.srcATop,
+          );
+        }
         canvas.drawImageRect(
           treeImg,
           Rect.fromLTWH(0, 0, treeImg.width.toDouble(), treeImg.height.toDouble()),
           Rect.fromLTWH(x - drawW / 2, y - drawH + 8.0, drawW, drawH),
-          Paint()..filterQuality = FilterQuality.medium,
+          treePaint,
         );
       } else if (isPine) {
         _paintPineTree(canvas, Offset(x, y), scale);

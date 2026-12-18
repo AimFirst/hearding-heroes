@@ -12,6 +12,66 @@ enum SelectionType {
   buildCatalog,
   dungeon,
   dungeonList,
+  prestige,
+}
+
+/// Read-only snapshot of a Royal Guild Skill Tree constellation node.
+class SkillNodeSnapshot {
+  /// Creates a skill tree node snapshot.
+  const SkillNodeSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.quadrant,
+    required this.currentRank,
+    required this.maxRank,
+    required this.nextCost,
+    required this.isKeystone,
+    required this.isMaxed,
+    required this.prereqsMet,
+    required this.canAfford,
+    required this.canUpgrade,
+    required this.position,
+    required this.requiredAllNodeIds,
+    required this.requiredAnyNodeIds,
+    required this.prerequisiteSummary,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final SkillTreeQuadrant quadrant;
+  final int currentRank;
+  final int maxRank;
+  final int? nextCost;
+  final bool isKeystone;
+  final bool isMaxed;
+  final bool prereqsMet;
+  final bool canAfford;
+  final bool canUpgrade;
+  final Vector2 position;
+  final List<String> requiredAllNodeIds;
+  final List<String> requiredAnyNodeIds;
+  final String prerequisiteSummary;
+}
+
+/// Read-only snapshot of Prestige readiness, Crown Seal payout, Pioneer Caravan
+/// selection, and preserved Kingdom landmarks.
+class PrestigeSnapshot {
+  /// Creates a prestige snapshot.
+  const PrestigeSnapshot({
+    required this.preview,
+    required this.preservedLandmarks,
+    required this.landmarkTributePerMin,
+    required this.candidateHeroes,
+    required this.selectedPioneerIds,
+  });
+
+  final PrestigePreview preview;
+  final List<PreservedCharterLandmark> preservedLandmarks;
+  final int landmarkTributePerMin;
+  final List<HeroSnapshot> candidateHeroes;
+  final Set<String> selectedPioneerIds;
 }
 
 /// Read-only snapshot of a Hero's Tier-2/3 Career Evolution option.
@@ -120,6 +180,10 @@ class DungeonPortalSnapshot {
     required this.canSoundHorn,
     required this.worldPosition,
     required this.accentColorHex,
+    this.tier = DungeonTier.standard,
+    this.crownSealReward = 0,
+    this.requiresApexDefeated = false,
+    this.apexDefeated = false,
   });
 
   final String id;
@@ -143,6 +207,10 @@ class DungeonPortalSnapshot {
   final bool canSoundHorn;
   final Vector2 worldPosition;
   final int accentColorHex;
+  final DungeonTier tier;
+  final int crownSealReward;
+  final bool requiresApexDefeated;
+  final bool apexDefeated;
 }
 
 /// Read-only snapshot of Town Charter promotion status & prerequisites.
@@ -216,6 +284,8 @@ class BuildableBlueprintSnapshot {
     required this.isUnlocked,
     required this.canAfford,
     required this.hasOpenSpace,
+    this.isSkillTreeUnlocked = true,
+    this.requiredSkillNodeName,
   });
 
   final String id;
@@ -231,10 +301,16 @@ class BuildableBlueprintSnapshot {
   final bool isUnlocked;
   final bool canAfford;
   final bool hasOpenSpace;
+  final bool isSkillTreeUnlocked;
+  final String? requiredSkillNodeName;
 
   /// Whether another instance can currently be built.
   bool get canBuild =>
-      isUnlocked && canAfford && hasOpenSpace && builtCount < maxCount;
+      isUnlocked &&
+      isSkillTreeUnlocked &&
+      canAfford &&
+      hasOpenSpace &&
+      builtCount < maxCount;
 }
 
 /// Read-only snapshot of a Guild Hall skill tome for UI rendering.
@@ -321,6 +397,8 @@ class BuildingSnapshot {
     this.hasGrandmasterWing = false,
     this.grandmasterWingCost = 0,
     this.canUpgradeGrandmasterWing = false,
+    this.isWingSkillTreeUnlocked = true,
+    this.requiredWingSkillNodeName,
     this.tier2ClassName,
     this.tier3ClassName,
   });
@@ -339,6 +417,8 @@ class BuildingSnapshot {
   final bool hasGrandmasterWing;
   final int grandmasterWingCost;
   final bool canUpgradeGrandmasterWing;
+  final bool isWingSkillTreeUnlocked;
+  final String? requiredWingSkillNodeName;
   final String? tier2ClassName;
   final String? tier3ClassName;
   final String upgradeName;
@@ -492,6 +572,9 @@ class HeroSnapshot {
     this.careerOptions = const <CareerOptionSnapshot>[],
     this.crestCost = 0,
     this.isInDungeon = false,
+    this.pioneerStars = 0,
+    this.lifetimeKills = 0,
+    this.heirloomAtkBonus = 0,
   });
 
   final String id;
@@ -505,6 +588,9 @@ class HeroSnapshot {
   final List<CareerOptionSnapshot> careerOptions;
   final int crestCost;
   final bool isInDungeon;
+  final int pioneerStars;
+  final int lifetimeKills;
+  final int heirloomAtkBonus;
   final String traitLabel;
   final int level;
   final int xp;
@@ -593,6 +679,8 @@ class TownViewModel extends ChangeNotifier {
   Vector2? _cameraFocusTarget;
   bool _isBgmMuted = false;
   bool _isSfxMuted = false;
+  bool _isSkillTreeOpen = false;
+  final Set<String> _selectedPioneerIds = <String>{};
 
   static const double _notifyIntervalSec = 0.1; // ~10 Hz UI refresh rate
   static const double _heroInspectIntervalSec = 0.05; // ~20 Hz smooth clock sweep
@@ -602,6 +690,89 @@ class TownViewModel extends ChangeNotifier {
 
   /// Current Boss Shards held in the Town Vault.
   int get bossShards => _engine.bossShards;
+
+  /// Permanent Crown Seals meta-currency.
+  int get crownSeals => _engine.crownSeals;
+
+  /// Active Frontier Prestige rank (`1, 2, 3...`).
+  int get frontierRank => _engine.frontierRank;
+
+  /// Active deterministic biome theme for this Frontier.
+  BiomeTheme get currentBiome => _engine.currentBiome;
+
+  /// Whether the 5-Star Regional Apex Sovereign has been defeated this run.
+  bool get apexSovereignDefeated => _engine.apexSovereignDefeated;
+
+  /// Whether Founding a New Charter is currently ready (5★ + Apex defeated).
+  bool get canFoundNewCharter => _engine.canFoundNewCharter;
+
+  /// Whether the full-screen Radial Royal Guild Skill Tree overlay is open.
+  bool get isSkillTreeOpen => _isSkillTreeOpen;
+
+  /// Maximum Pioneer Caravan carryover slots (`2..5`).
+  int get pioneerCaravanCapacity => _engine.pioneerCaravanCapacity;
+
+  /// Selected Pioneer hero IDs for the next New Charter migration.
+  Set<String> get selectedPioneerIds {
+    final Set<String> validIds =
+        _engine.heroes.map((HeroEntity h) => h.id).toSet();
+    _selectedPioneerIds.removeWhere((String id) => !validIds.contains(id));
+    return Set<String>.unmodifiable(_selectedPioneerIds);
+  }
+
+  /// Whether at least one Skill Tree node can currently be unlocked or ranked up.
+  bool get hasAffordableSkillNode => SkillTreeCatalog.allNodes.any(
+        (SkillNodeDefinition n) =>
+            _engine.skillTree.canUpgrade(n.id, _engine.crownSeals),
+      );
+
+  /// Read-only list of all 38 Radial Royal Guild Skill Tree nodes.
+  List<SkillNodeSnapshot> get skillTreeNodes {
+    return SkillTreeCatalog.allNodes.map((SkillNodeDefinition node) {
+      final int rank = _engine.skillTree.rankOf(node.id);
+      final bool maxed = _engine.skillTree.isMaxed(node.id);
+      final bool prereqsMet = _engine.skillTree.arePrerequisitesMet(node.id);
+      final int? cost = _engine.skillTree.nextCost(node.id);
+      final bool canAfford = cost != null && _engine.crownSeals >= cost;
+      final bool canUpgrade =
+          _engine.skillTree.canUpgrade(node.id, _engine.crownSeals);
+      return SkillNodeSnapshot(
+        id: node.id,
+        name: node.name,
+        description: node.description,
+        quadrant: node.quadrant,
+        currentRank: rank,
+        maxRank: node.maxRank,
+        nextCost: cost,
+        isKeystone: node.isKeystone,
+        isMaxed: maxed,
+        prereqsMet: prereqsMet,
+        canAfford: canAfford,
+        canUpgrade: canUpgrade,
+        position: node.treePosition,
+        requiredAllNodeIds: node.requiredAllNodeIds,
+        requiredAnyNodeIds: node.requiredAnyNodeIds,
+        prerequisiteSummary: _formatPrerequisiteSummary(node),
+      );
+    }).toList(growable: false);
+  }
+
+  /// Read-only snapshot of Prestige status, Crown Seals formula, and Pioneer Caravan.
+  PrestigeSnapshot get prestigeSnapshot {
+    final PrestigePreview preview = _engine.evaluatePrestige();
+    final List<HeroSnapshot> candidates = _engine.heroes
+        .map(_snapshotForHero)
+        .toList(growable: false);
+    return PrestigeSnapshot(
+      preview: preview,
+      preservedLandmarks: List<PreservedCharterLandmark>.unmodifiable(
+        _engine.accountMeta.preservedLandmarks,
+      ),
+      landmarkTributePerMin: _engine.accountMeta.landmarkTributeGoldPerMin,
+      candidateHeroes: candidates,
+      selectedPioneerIds: selectedPioneerIds,
+    );
+  }
 
   /// Current Town Charter star rank (`1..5`).
   int get charterStarRank => _engine.charterStarRank;
@@ -691,6 +862,11 @@ class TownViewModel extends ChangeNotifier {
           .length;
       final bool isUnlocked =
           _engine.charterStarRank >= bp.requiredCharterStar;
+      final bool isSkillUnlocked = _engine.isBlueprintUnlockedBySkillTree(bp);
+      final String? reqNodeName = bp.requiredSkillNodeId != null
+          ? (SkillTreeCatalog.byId(bp.requiredSkillNodeId!)?.name ??
+              bp.requiredSkillNodeId)
+          : null;
       final bool canAfford = _engine.treasuryGold >= bp.buildCost;
       final bool hasSpace = _engine.findFirstOpenTile(
             bp.footprintWidthTiles,
@@ -711,6 +887,8 @@ class TownViewModel extends ChangeNotifier {
         isUnlocked: isUnlocked,
         canAfford: canAfford,
         hasOpenSpace: hasSpace,
+        isSkillTreeUnlocked: isSkillUnlocked,
+        requiredSkillNodeName: reqNodeName,
       );
     }).toList(growable: false);
   }
@@ -846,6 +1024,19 @@ class TownViewModel extends ChangeNotifier {
     }
 
     final bool isSpecHall = b.kind == BuildingKind.specializationHall;
+    final int discountedCost = b.nextUpgradeCostWithDiscount(
+      _engine.skillBonuses.microUpgradeCostDiscount,
+    );
+    final bool wingSkillMet = _engine.isGrandmasterWingUnlockedBySkillTree(b.id);
+    String? reqWingNodeName;
+    for (final BuildingBlueprintConfig bp in _engine.config.buildableCatalog) {
+      if (bp.id == b.id && bp.requiredWingSkillNodeId != null) {
+        reqWingNodeName =
+            SkillTreeCatalog.byId(bp.requiredWingSkillNodeId!)?.name ??
+                bp.requiredWingSkillNodeId;
+        break;
+      }
+    }
     return BuildingSnapshot(
       id: b.id,
       name: b.name,
@@ -862,8 +1053,11 @@ class TownViewModel extends ChangeNotifier {
       grandmasterWingCost: b.grandmasterWingCost,
       canUpgradeGrandmasterWing: isSpecHall &&
           !b.hasGrandmasterWing &&
+          wingSkillMet &&
           _engine.charterStarRank >= 4 &&
           _engine.treasuryGold >= b.grandmasterWingCost,
+      isWingSkillTreeUnlocked: wingSkillMet,
+      requiredWingSkillNodeName: reqWingNodeName,
       tier2ClassName: b.tier2ClassId != null
           ? ClassEvolutionCatalog.byId(b.tier2ClassId!).displayName
           : null,
@@ -873,10 +1067,10 @@ class TownViewModel extends ChangeNotifier {
       upgradeName: b.upgradeName,
       upgradeDescription: b.upgradeDescription,
       upgradeLevel: b.upgradeLevel,
-      nextUpgradeCost: b.nextUpgradeCost,
+      nextUpgradeCost: discountedCost,
       currentBonusPercent: b.totalBonus * 100.0,
       nextBonusPercent: b.nextBonus * 100.0,
-      canAffordUpgrade: _engine.treasuryGold >= b.nextUpgradeCost,
+      canAffordUpgrade: _engine.treasuryGold >= discountedCost,
       skills: skills,
       occupants: occupants,
     );
@@ -897,6 +1091,10 @@ class TownViewModel extends ChangeNotifier {
     if (hero == null) {
       return null;
     }
+    return _snapshotForHero(hero);
+  }
+
+  HeroSnapshot _snapshotForHero(HeroEntity hero) {
     final HeroEntity resolvedHero = hero;
     final List<HeroSkillSnapshot> skills = resolvedHero.learnedSkills
         .map(
@@ -938,6 +1136,9 @@ class TownViewModel extends ChangeNotifier {
       careerOptions: careerOptions,
       crestCost: goalDef?.crestCost ?? 0,
       isInDungeon: hero.isInDungeon,
+      pioneerStars: hero.pioneerStars,
+      lifetimeKills: hero.lifetimeKills,
+      heirloomAtkBonus: hero.heirloomAtkBonus,
       traitLabel: _formatTrait(hero.trait),
       level: hero.level,
       xp: hero.xp,
@@ -1091,6 +1292,88 @@ class TownViewModel extends ChangeNotifier {
     _selectionType = SelectionType.dungeonList;
     _selectedId = 'dungeon_list';
     notifyListeners();
+  }
+
+  /// Opens the Prestige & Pioneer Caravan drawer.
+  void openPrestigeSheet() {
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _isSkillTreeOpen = false;
+    _selectionType = SelectionType.prestige;
+    _selectedId = 'prestige';
+    // Pre-populate caravan selection with highest-level heroes if empty.
+    if (_selectedPioneerIds.isEmpty) {
+      final List<HeroEntity> sorted = List<HeroEntity>.from(_engine.heroes)
+        ..sort((HeroEntity a, HeroEntity b) => b.level.compareTo(a.level));
+      for (final HeroEntity h in sorted.take(_engine.pioneerCaravanCapacity)) {
+        _selectedPioneerIds.add(h.id);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Opens the 360-degree Radial Royal Guild Skill Tree overlay.
+  void openSkillTree() {
+    _isSkillTreeOpen = true;
+    notifyListeners();
+  }
+
+  /// Closes the Radial Royal Guild Skill Tree overlay.
+  void closeSkillTree() {
+    if (!_isSkillTreeOpen) {
+      return;
+    }
+    _isSkillTreeOpen = false;
+    notifyListeners();
+  }
+
+  /// Toggles the Radial Royal Guild Skill Tree overlay.
+  void toggleSkillTree() {
+    _isSkillTreeOpen = !_isSkillTreeOpen;
+    notifyListeners();
+  }
+
+  /// Spends Crown Seals to unlock or upgrade [nodeId] in the Skill Tree.
+  bool unlockSkillNode(String nodeId) {
+    final bool ok = _engine.unlockSkillNode(nodeId);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Toggles [heroId] selection in the Pioneer Caravan up to [pioneerCaravanCapacity].
+  void togglePioneerSelection(String heroId) {
+    if (_selectedPioneerIds.contains(heroId)) {
+      _selectedPioneerIds.remove(heroId);
+      notifyListeners();
+      return;
+    }
+    if (_selectedPioneerIds.length >= _engine.pioneerCaravanCapacity) {
+      return;
+    }
+    if (_engine.heroes.any((HeroEntity h) => h.id == heroId)) {
+      _selectedPioneerIds.add(heroId);
+      notifyListeners();
+    }
+  }
+
+  /// Executes `Found a New Charter` Prestige migration with the chosen Pioneers.
+  bool executeFoundNewCharter() {
+    final List<String> chosen = selectedPioneerIds.toList(growable: false);
+    final bool ok = _engine.foundNewCharter(chosen);
+    if (ok) {
+      _selectedPioneerIds.clear();
+      _selectionType = SelectionType.none;
+      _selectedId = null;
+      _isRearrangeMode = false;
+      _movingBuildingId = null;
+      _pendingBuildBlueprintId = null;
+      _cameraResetSeq += 1;
+      notifyListeners();
+    }
+    return ok;
   }
 
   /// Selects a Set-Piece Dungeon Portal by [dungeonId] and pans camera if [focusCamera] is set.
@@ -1775,7 +2058,29 @@ class TownViewModel extends ChangeNotifier {
           hasReadyHero,
       worldPosition: portal.position.clone(),
       accentColorHex: portal.config.accentColorHex,
+      tier: portal.config.tier,
+      crownSealReward: portal.config.crownSealReward,
+      requiresApexDefeated: portal.config.requiresApexDefeated,
+      apexDefeated: _engine.apexSovereignDefeated,
     );
+  }
+
+  String _formatPrerequisiteSummary(SkillNodeDefinition node) {
+    if (node.requiredAllNodeIds.isEmpty && node.requiredAnyNodeIds.isEmpty) {
+      return 'Root Keystone (Always Unlocked)';
+    }
+    final List<String> parts = <String>[];
+    for (final String id in node.requiredAllNodeIds) {
+      final SkillNodeDefinition? req = SkillTreeCatalog.byId(id);
+      parts.add(req?.name ?? id);
+    }
+    if (node.requiredAnyNodeIds.isNotEmpty) {
+      final String anyStr = node.requiredAnyNodeIds
+          .map((String id) => SkillTreeCatalog.byId(id)?.name ?? id)
+          .join(' OR ');
+      parts.add('($anyStr)');
+    }
+    return 'Requires: ${parts.join(' + ')}';
   }
 
   List<CareerOptionSnapshot> _collectCareerOptions(HeroEntity hero) {

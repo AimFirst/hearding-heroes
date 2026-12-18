@@ -5,6 +5,7 @@ import 'config.dart';
 import 'dungeon_system.dart';
 import 'economy_system.dart';
 import 'models.dart';
+import 'skill_tree.dart';
 
 /// Deterministic daily finite-state-machine and gate pathfinder for heroes.
 class HeroAiStateMachine {
@@ -64,6 +65,7 @@ class HeroAiStateMachine {
     int charterStarRank = 1,
     List<HeroEntity> allHeroes = const <HeroEntity>[],
     List<DungeonPortalState> dungeonPortals = const <DungeonPortalState>[],
+    SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     if (hero.state == HeroState.dungeonCombat) {
@@ -83,6 +85,7 @@ class HeroAiStateMachine {
     final BuildingState? smithy = buildings['weapon_smithy'];
     final BuildingState? apothecary = buildings['apothecary'];
     final BuildingState? bakery = buildings['cozy_bakery'];
+    final BuildingState? royalTaxOffice = buildings['royal_tax_office'];
     final BuildingState? home = hero.homeBuildingId != null
         ? buildings[hero.homeBuildingId!]
         : null;
@@ -103,7 +106,13 @@ class HeroAiStateMachine {
 
     switch (hero.state) {
       case HeroState.restAtInn:
-        _tickRestAtLodging(hero, home ?? inn, gridSize, dt);
+        _tickRestAtLodging(
+          hero,
+          home ?? inn,
+          gridSize,
+          dt,
+          skillBonuses: skillBonuses,
+        );
       case HeroState.shopTown:
         _tickShopTown(
           hero: hero,
@@ -111,6 +120,8 @@ class HeroAiStateMachine {
           apothecary: apothecary,
           smithy: smithy,
           bakery: bakery,
+          royalTaxOffice: royalTaxOffice,
+          skillTreeTaxBonus: skillBonuses.salesTaxBonus,
           gridSize: gridSize,
           charterStarRank: charterStarRank,
           dt: dt,
@@ -124,6 +135,8 @@ class HeroAiStateMachine {
           buildings: buildings,
           fallbackGuild: guild,
           smithy: smithy,
+          royalTaxOffice: royalTaxOffice,
+          skillTreeTaxBonus: skillBonuses.salesTaxBonus,
           researchedSkillIds: researchedSkillIds,
           gridSize: gridSize,
           dt: dt,
@@ -141,6 +154,7 @@ class HeroAiStateMachine {
           gridSize: gridSize,
           charterStarRank: charterStarRank,
           allHeroes: allHeroes,
+          skillBonuses: skillBonuses,
           dt: dt,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
@@ -162,8 +176,9 @@ class HeroAiStateMachine {
     HeroEntity hero,
     BuildingState? lodging,
     int gridSize,
-    double dt,
-  ) {
+    double dt, {
+    SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
+  }) {
     if (lodging != null &&
         hero.insideBuildingId != lodging.id &&
         hero.position.distanceTo(lodging.position) > 14.0) {
@@ -190,8 +205,11 @@ class HeroAiStateMachine {
       return;
     }
 
-    final double regenFactor =
-        0.35 * (1.0 + hero.cozyBedsBonus + hero.housingRecoveryBonus);
+    final double regenFactor = 0.35 *
+        (1.0 +
+            hero.cozyBedsBonus +
+            hero.housingRecoveryBonus +
+            skillBonuses.potionRecoveryBonus);
     hero.heal(hero.maxHp * regenFactor * dt);
     hero.currentMp = math.min(
       hero.maxMp.toDouble(),
@@ -222,6 +240,8 @@ class HeroAiStateMachine {
     required BuildingState? apothecary,
     required BuildingState? smithy,
     required BuildingState? bakery,
+    required BuildingState? royalTaxOffice,
+    required double skillTreeTaxBonus,
     required int gridSize,
     required int charterStarRank,
     required double dt,
@@ -244,6 +264,8 @@ class HeroAiStateMachine {
             hero: hero,
             potionItem: potionItem,
             smithy: smithy,
+            royalTaxOffice: royalTaxOffice,
+            skillTreeTaxBonus: skillTreeTaxBonus,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
           );
@@ -302,6 +324,8 @@ class HeroAiStateMachine {
               hero: hero,
               item: upgrade,
               smithy: smithy,
+              royalTaxOffice: royalTaxOffice,
+              skillTreeTaxBonus: skillTreeTaxBonus,
               getTreasury: getTreasury,
               setTreasury: setTreasury,
             )) {
@@ -354,6 +378,8 @@ class HeroAiStateMachine {
             pastry: pastry,
             bakery: bakery,
             smithy: smithy,
+            royalTaxOffice: royalTaxOffice,
+            skillTreeTaxBonus: skillTreeTaxBonus,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
           )) {
@@ -463,6 +489,8 @@ class HeroAiStateMachine {
     required Map<String, BuildingState> buildings,
     required BuildingState? fallbackGuild,
     required BuildingState? smithy,
+    required BuildingState? royalTaxOffice,
+    required double skillTreeTaxBonus,
     required Set<String> researchedSkillIds,
     required int gridSize,
     required double dt,
@@ -487,6 +515,8 @@ class HeroAiStateMachine {
           hero: hero,
           buildings: buildings,
           smithy: smithy,
+          royalTaxOffice: royalTaxOffice,
+          skillTreeTaxBonus: skillTreeTaxBonus,
           getTreasury: getTreasury,
           setTreasury: setTreasury,
         )) {
@@ -537,6 +567,8 @@ class HeroAiStateMachine {
             skill: skill,
             researchedSkillIds: researchedSkillIds,
             smithy: smithy,
+            royalTaxOffice: royalTaxOffice,
+            skillTreeTaxBonus: skillTreeTaxBonus,
             getTreasury: getTreasury,
             setTreasury: setTreasury,
             buildings: buildings,
@@ -582,6 +614,7 @@ class HeroAiStateMachine {
     required int gridSize,
     required int charterStarRank,
     required List<HeroEntity> allHeroes,
+    required SkillTreeBonuses skillBonuses,
     required double dt,
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
@@ -717,6 +750,7 @@ class HeroAiStateMachine {
       acolyteSkillBonus: acolyteBonus,
       potionBaseHeal: bestPotion?.healAmount ?? 40,
       allHeroes: allHeroes,
+      skillBonuses: skillBonuses,
       events: events,
       onMonsterDefeated: onMonsterDefeated,
       onHeroKnockedOut: onHeroKnockedOut,

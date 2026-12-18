@@ -210,6 +210,12 @@ enum SimulationEventType {
   dungeonBossSkill,
   t2SkillCast,
   t3UltimateCast,
+  apexSovereignDefeated,
+  abyssalRaidCleared,
+  crownSealsEarned,
+  skillNodeUnlocked,
+  charterFounded,
+  caravanTariffArrived,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -1007,6 +1013,13 @@ class BuildingState {
     return math.max(1, raw.round());
   }
 
+  /// Gold cost to purchase the next upgrade tier after applying [discountRatio]
+  /// from the Royal Guild Skill Tree (`C4_THRIFTY_ARCHITECT`).
+  int nextUpgradeCostWithDiscount(double discountRatio) {
+    final double clamped = discountRatio.clamp(0.0, 0.5);
+    return math.max(1, (nextUpgradeCost * (1.0 - clamped)).round());
+  }
+
   /// Cumulative fractional bonus provided by this building's micro-upgrade.
   double get totalBonus => upgradeLevel * upgradeBonusPerLevel;
 
@@ -1051,6 +1064,10 @@ class HeroEntity {
     this.cozyBedsBonus = 0.0,
     this.barkCooldown = 4.0,
     this.statusText = 'Resting at Inn',
+    this.pioneerStars = 0,
+    this.lifetimeKills = 0,
+    this.heirloomAtkBonus = 0,
+    this.highestWeaponAtkThisRun = 0,
     HeroClassId? classId,
   })  : position = position.clone(),
         velocity = Vector2.zero(),
@@ -1368,6 +1385,42 @@ class HeroEntity {
   /// Short human-readable activity string for the inspection drawer.
   String statusText;
 
+  /// Permanent Pioneer Caravan rank (`0..5` stars).
+  int pioneerStars;
+
+  /// Cumulative lifetime monsters slain across prestige runs.
+  int lifetimeKills;
+
+  /// Permanent Heirloom Enchantment weapon ATK bonus carried into this run.
+  int heirloomAtkBonus;
+
+  /// Highest equipped weapon ATK seen in the current Charter run.
+  int highestWeaponAtkThisRun;
+
+  /// Synced Royal Guild Skill Tree physical ATK bonus (`M1_WEAPON_DRILLS`).
+  double skillTreePhysicalAtkBonus = 0.0;
+
+  /// Synced Royal Guild Skill Tree magic & heal bonus (`A1_ARCANE_STUDIES`).
+  double skillTreeMagicBonus = 0.0;
+
+  /// Synced Royal Guild Skill Tree Max HP & Defense bonus (`M2_IRON_STANCE`).
+  double skillTreeHpDefBonus = 0.0;
+
+  /// Synced Royal Guild Skill Tree Move & Attack Speed bonus (`M2_SWIFT_STRIDE`).
+  double skillTreeSpeedBonus = 0.0;
+
+  /// Whether this hero is a veteran Pioneer Caravan migrant.
+  bool get isPioneer => pioneerStars > 0;
+
+  /// Baseline HP/ATK/DEF multiplier granted by [pioneerStars] (`+3%` per star).
+  double get pioneerStatMultiplier => 1.0 + pioneerStars.clamp(0, 5) * 0.03;
+
+  /// XP acquisition multiplier granted by [pioneerStars] (`+5%` per star).
+  double get pioneerXpMultiplier => 1.0 + pioneerStars.clamp(0, 5) * 0.05;
+
+  /// Bonus cottage rent tribute percentage (`+5%` per Pioneer Star).
+  double get pioneerRentBonus => pioneerStars.clamp(0, 5) * 0.05;
+
   double _currentHp = 0.0;
   double _currentMp = 0.0;
 
@@ -1410,7 +1463,8 @@ class HeroEntity {
   double get effectiveKiteMinDistance =>
       classDef.kiteMinDistanceOverridePx ?? kiteMinDistance;
 
-  /// Effective maximum HP including level growth, armor, class tier & Cozy Beds.
+  /// Effective maximum HP including level growth, armor, class tier, Cozy Beds,
+  /// Pioneer Stars, and Skill Tree bonuses.
   int get maxHp {
     final int perLevel = switch (role) {
       HeroRole.squire => 14,
@@ -1421,7 +1475,12 @@ class HeroEntity {
     final int raw = baseHp + (level - 1) * perLevel + (equippedArmor?.hpBonus ?? 0);
     return math.max(
       1,
-      (raw * classDef.hpMult * (1.0 + cozyBedsBonus)).round(),
+      (raw *
+              classDef.hpMult *
+              (1.0 + cozyBedsBonus) *
+              pioneerStatMultiplier *
+              (1.0 + skillTreeHpDefBonus))
+          .round(),
     );
   }
 
@@ -1440,7 +1499,8 @@ class HeroEntity {
     );
   }
 
-  /// Effective attack power including level growth, weapon & class evolution.
+  /// Effective attack power including level growth, weapon, Heirloom charm,
+  /// class evolution, Pioneer Stars, and Skill Tree bonuses.
   int get effectiveAtk {
     final int perLevel = switch (role) {
       HeroRole.squire => 2,
@@ -1448,19 +1508,39 @@ class HeroEntity {
       HeroRole.scout => 3,
       HeroRole.apprentice => 3,
     };
-    final int raw = baseAtk + (level - 1) * perLevel + (equippedWeapon?.atkBonus ?? 0);
-    return math.max(1, (raw * classDef.atkMult).round());
+    final int raw = baseAtk +
+        (level - 1) * perLevel +
+        (equippedWeapon?.atkBonus ?? 0) +
+        heirloomAtkBonus;
+    final double treeAtkBonus =
+        (role == HeroRole.squire || role == HeroRole.scout)
+            ? skillTreePhysicalAtkBonus
+            : skillTreeMagicBonus;
+    return math.max(
+      1,
+      (raw * classDef.atkMult * pioneerStatMultiplier * (1.0 + treeAtkBonus))
+          .round(),
+    );
   }
 
-  /// Effective defense including level growth, armor & class evolution.
+  /// Effective defense including level growth, armor, class evolution,
+  /// Pioneer Stars, and Skill Tree bonuses.
   int get effectiveDef {
     final int raw = baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
-    return math.max(0, (raw * classDef.defMult).round());
+    return math.max(
+      0,
+      (raw *
+              classDef.defMult *
+              pioneerStatMultiplier *
+              (1.0 + skillTreeHpDefBonus))
+          .round(),
+    );
   }
 
-  /// Effective movement speed accounting for class tier, haste, pastry, evasive roll & slow.
+  /// Effective movement speed accounting for class tier, haste, pastry, evasive roll,
+  /// Skill Tree speed, & slow.
   double get effectiveMoveSpeed {
-    double mult = classDef.moveSpeedMult;
+    double mult = classDef.moveSpeedMult + skillTreeSpeedBonus;
     if (hasteBuffRemaining > 0.0) {
       mult += hasteMultiplier;
     }
@@ -1473,12 +1553,13 @@ class HeroEntity {
     if (slowRemaining > 0.0) {
       mult *= (1.0 - slowMultiplier).clamp(0.2, 1.0);
     }
-    return moveSpeed * mult.clamp(0.25, 2.5);
+    return moveSpeed * mult.clamp(0.25, 2.8);
   }
 
-  /// Effective attack cooldown interval accounting for class tier, haste & pastry buffs.
+  /// Effective attack cooldown interval accounting for class tier, haste, pastry,
+  /// and Skill Tree speed buffs.
   double get effectiveAttackInterval {
-    double speedMult = 1.0;
+    double speedMult = 1.0 + skillTreeSpeedBonus;
     if (hasteBuffRemaining > 0.0) {
       speedMult += hasteMultiplier;
     }
@@ -1486,7 +1567,7 @@ class HeroEntity {
       speedMult += pastryHasteBonus;
     }
     return ((attackInterval * classDef.attackIntervalMult) / speedMult)
-        .clamp(0.28, 5.0);
+        .clamp(0.25, 5.0);
   }
 
   /// HP ratio in `[0.0, 1.0]`.
@@ -2036,6 +2117,12 @@ class MonsterEntity {
 
   /// Whether the player placed a Priority Bounty Flag on this monster.
   bool hasBountyFlag = false;
+
+  /// Stacking void aura counter for Abyssal Sanctum Warden / Apex alternation.
+  int voidAuraStacks = 0;
+
+  /// Whether a multi-phase Apex Sovereign boss has triggered `<25% HP` Enrage.
+  bool hasEnraged = false;
 
   /// Currently targeted hero ID, or `null` when idle at camp.
   String? targetHeroId;

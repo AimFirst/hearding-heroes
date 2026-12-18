@@ -47,6 +47,7 @@ class ContextualDrawer extends StatelessWidget {
                 treasuryGold: vm.treasuryGold,
                 onPromote: vm.promoteCharter,
                 onOpenDungeons: vm.openDungeonList,
+                onOpenPrestige: vm.openPrestigeSheet,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -56,6 +57,17 @@ class ContextualDrawer extends StatelessWidget {
                 charterStarRank: vm.charterStarRank,
                 onPlace: vm.startPlacingBlueprint,
                 onAutoBuild: vm.autoConstructBlueprint,
+                onOpenSkillTree: vm.openSkillTree,
+                onClose: vm.clearSelection,
+              ),
+            ),
+          SelectionType.prestige => _DrawerCard(
+              child: _PrestigeSheet(
+                snapshot: vm.prestigeSnapshot,
+                onTogglePioneer: vm.togglePioneerSelection,
+                onFoundNewCharter: vm.executeFoundNewCharter,
+                onOpenSkillTree: vm.openSkillTree,
+                onOpenDungeons: vm.openDungeonList,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -255,7 +267,9 @@ class _BuildingSheet extends StatelessWidget {
                 ),
               if (building.isSpecializationHall && !building.hasGrandmasterWing)
                 _ActionButton(
-                  label: 'GM Wing (4★ • ${building.grandmasterWingCost}g)',
+                  label: building.isWingSkillTreeUnlocked
+                      ? 'GM Wing (4★ • ${building.grandmasterWingCost}g)'
+                      : 'GM Wing (${building.requiredWingSkillNodeName ?? 'Skill Tree'})',
                   enabled: building.canUpgradeGrandmasterWing,
                   activeColor: const Color(0xFF7E57C2),
                   activeTextColor: const Color(0xFFFFFFFF),
@@ -545,7 +559,9 @@ class _HeroSheetState extends State<_HeroSheet> {
               _HeaderRow(
                 badgeLabel: badgeCode,
                 badgeColor: badgeColor,
-                title: hero.name,
+                title: hero.pioneerStars > 0
+                    ? '${hero.name} ${'★' * hero.pioneerStars}'
+                    : hero.name,
                 subtitle: 'Lv.${hero.level} ${hero.classDisplayName}'
                     '${hero.classTier > 1 ? ' (T${hero.classTier})' : ''}'
                     ' • ${hero.traitLabel}'
@@ -585,7 +601,9 @@ class _HeroSheetState extends State<_HeroSheet> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Bag: ${hero.pocketGold}g • ATK ${hero.atk} • DEF ${hero.def}',
+                'Bag: ${hero.pocketGold}g • ATK ${hero.atk} • DEF ${hero.def}'
+                '${hero.pioneerStars > 0 ? ' • ${hero.lifetimeKills} Kills' : ''}'
+                '${hero.heirloomAtkBonus > 0 ? ' • +${hero.heirloomAtkBonus} Heirloom' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
@@ -2259,6 +2277,7 @@ class _CharterSheet extends StatelessWidget {
     required this.treasuryGold,
     required this.onPromote,
     required this.onOpenDungeons,
+    required this.onOpenPrestige,
     required this.onClose,
   });
 
@@ -2266,6 +2285,7 @@ class _CharterSheet extends StatelessWidget {
   final int treasuryGold;
   final VoidCallback onPromote;
   final VoidCallback onOpenDungeons;
+  final VoidCallback onOpenPrestige;
   final VoidCallback onClose;
 
   @override
@@ -2284,12 +2304,23 @@ class _CharterSheet extends StatelessWidget {
           onClose: onClose,
         ),
         const SizedBox(height: 8),
-        if (isMax)
+        if (isMax) ...<Widget>[
           const Text(
-            'Royal Charter attained! Maximum town enclosure (24x24) and population cap (20) unlocked.',
+            'Royal Charter attained! Vanquish the Regional Apex Sovereign to Found a New Charter with your Pioneer Caravan.',
             style: TextStyle(color: Color(0xFFA5D6A7), fontSize: 11.5),
-          )
-        else ...<Widget>[
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _ActionButton(
+              label: 'Prestige & Caravan',
+              enabled: true,
+              activeColor: const Color(0xFF7E57C2),
+              activeTextColor: const Color(0xFFFFFFFF),
+              onTap: onOpenPrestige,
+            ),
+          ),
+        ] else ...<Widget>[
           Text(
             'Next Promotion: ${charter.nextStarRank}-Star ${charter.nextTitle} '
             '(${charter.nextGridSize}x${charter.nextGridSize}, Pop ${charter.nextPopulationCap})',
@@ -2396,6 +2427,7 @@ class _BuildCatalogSheet extends StatelessWidget {
     required this.charterStarRank,
     required this.onPlace,
     required this.onAutoBuild,
+    required this.onOpenSkillTree,
     required this.onClose,
   });
 
@@ -2403,6 +2435,7 @@ class _BuildCatalogSheet extends StatelessWidget {
   final int charterStarRank;
   final void Function(String blueprintId) onPlace;
   final void Function(String blueprintId) onAutoBuild;
+  final VoidCallback onOpenSkillTree;
   final VoidCallback onClose;
 
   @override
@@ -2458,13 +2491,17 @@ class _BuildCatalogSheet extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  bp.isUnlocked
-                                      ? bp.description
-                                      : 'Unlocks at ${bp.requiredCharterStar}-Star Charter',
+                                  !bp.isSkillTreeUnlocked
+                                      ? 'Unlock in Skill Tree: ${bp.requiredSkillNodeName}'
+                                      : (bp.isUnlocked
+                                          ? bp.description
+                                          : 'Unlocks at ${bp.requiredCharterStar}-Star Charter'),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFFBCAAA4),
+                                  style: TextStyle(
+                                    color: !bp.isSkillTreeUnlocked
+                                        ? const Color(0xFFCE93D8)
+                                        : const Color(0xFFBCAAA4),
                                     fontSize: 10,
                                   ),
                                 ),
@@ -2480,6 +2517,14 @@ class _BuildCatalogSheet extends StatelessWidget {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                               ),
+                            )
+                          else if (!bp.isSkillTreeUnlocked)
+                            _ActionButton(
+                              label: 'Skill Tree',
+                              enabled: true,
+                              activeColor: const Color(0xFF6A4C93),
+                              activeTextColor: const Color(0xFFFFFFFF),
+                              onTap: onOpenSkillTree,
                             )
                           else ...<Widget>[
                             _ActionButton(
@@ -2712,8 +2757,14 @@ class _DungeonListSheet extends StatelessWidget {
                                 ),
                                 Text(
                                   d.isUnlocked
-                                      ? '${d.bossName} • +${d.bossShardReward}◆ • ${d.partyGoldReward}g split'
-                                      : 'Unlocks at ${d.requiredCharterStar}-Star Charter',
+                                      ? (d.tier == DungeonTier.abyssalEndgame
+                                          ? '${d.bossName} • +${d.crownSealReward}♛ • ${d.partyGoldReward}g split'
+                                          : (d.tier == DungeonTier.apexSovereign
+                                              ? '${d.bossName} • Unlocks Prestige • ${d.partyGoldReward}g'
+                                              : '${d.bossName} • +${d.bossShardReward}◆ • ${d.partyGoldReward}g split'))
+                                      : (d.requiresApexDefeated && !d.apexDefeated
+                                          ? 'Defeat Regional Apex Sovereign first (${d.requiredCharterStar}★)'
+                                          : 'Unlocks at ${d.requiredCharterStar}-Star Charter'),
                                   style: const TextStyle(
                                     color: Color(0xFFD7CCC8),
                                     fontSize: 10.5,
@@ -2785,8 +2836,11 @@ class _DungeonSheetState extends State<_DungeonSheet> {
           badgeLabel: 'D',
           badgeColor: Color(d.accentColorHex),
           title: d.name,
-          subtitle:
-              'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • +${d.bossShardReward}◆ • ${d.clearCount} Clears',
+          subtitle: d.tier == DungeonTier.abyssalEndgame
+              ? 'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • +${d.crownSealReward}♛ • ${d.clearCount} Clears'
+              : (d.tier == DungeonTier.apexSovereign
+                  ? 'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • Prestige Gate • ${d.clearCount} Clears'
+                  : 'Boss: ${d.bossName} (Lv.${d.recommendedLevel}) • +${d.bossShardReward}◆ • ${d.clearCount} Clears'),
           onClose: widget.onClose,
         ),
         const SizedBox(height: 6),
@@ -2840,7 +2894,9 @@ class _DungeonSheetState extends State<_DungeonSheet> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Requires ${d.requiredCharterStar}-Star Town Charter to enter.',
+                  d.requiresApexDefeated && !d.apexDefeated
+                      ? 'Requires ${d.requiredCharterStar}-Star Charter and defeating the Regional Apex Sovereign.'
+                      : 'Requires ${d.requiredCharterStar}-Star Town Charter to enter.',
                   style: const TextStyle(color: Color(0xFFBCAAA4), fontSize: 11),
                 ),
               ),
@@ -2981,6 +3037,233 @@ class _DungeonHeroChip extends StatelessWidget {
                   color: member.isDowned
                       ? const Color(0xFFEF9A9A)
                       : const Color(0xFFA5D6A7),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrestigeSheet extends StatelessWidget {
+  const _PrestigeSheet({
+    required this.snapshot,
+    required this.onTogglePioneer,
+    required this.onFoundNewCharter,
+    required this.onOpenSkillTree,
+    required this.onOpenDungeons,
+    required this.onClose,
+  });
+
+  final PrestigeSnapshot snapshot;
+  final void Function(String heroId) onTogglePioneer;
+  final VoidCallback onFoundNewCharter;
+  final VoidCallback onOpenSkillTree;
+  final VoidCallback onOpenDungeons;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final PrestigePreview p = snapshot.preview;
+    final int selectedCount = snapshot.selectedPioneerIds.length;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 370),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _HeaderRow(
+              badgeLabel: 'FR${p.currentFrontierRank}',
+              badgeColor: const Color(0xFFCE93D8),
+              title: 'Found a New Charter',
+              subtitle:
+                  '${p.currentBiome.displayName} → ${p.nextBiome.displayName} (FR ${p.nextFrontierRank})',
+              onClose: onClose,
+            ),
+            const SizedBox(height: 6),
+            _ReqLine(
+              label: '5-Star Royal Charter Reached',
+              met: p.isCharter5Star,
+            ),
+            _ReqLine(
+              label: 'Regional Apex Sovereign Vanquished',
+              met: p.isApexDefeated,
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B2233),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF7E57C2)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Projected Payout: +${p.totalProjectedSeals}♛ Crown Seals',
+                    style: const TextStyle(
+                      color: Color(0xFFF3E5F5),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Base ${p.baseSeals} + Cottages ${p.cottageSeals} (${p.builtCottages}x5) '
+                    '+ Valuation ${p.valuationSeals} (${p.townValuation}g) '
+                    '+ Abyssal ${p.abyssalSeals} (${p.abyssalClearsThisRun}x15)',
+                    style: const TextStyle(
+                      color: Color(0xFFD1C4E9),
+                      fontSize: 10,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Next Frontier Scaling: Enemies ${(p.nextEnemyStatMultiplier * 100).round()}% Stats • ${(p.nextEnemyRewardMultiplier * 100).round()}% Loot/XP',
+                    style: const TextStyle(
+                      color: Color(0xFFFFE082),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (snapshot.preservedLandmarks.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Preserved Landmarks: ${snapshot.preservedLandmarks.length} (+${snapshot.landmarkTributePerMin}g/m tribute)',
+                      style: const TextStyle(
+                        color: Color(0xFFA5D6A7),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Pioneer Caravan ($selectedCount/${p.caravanCapacity} Slots • Keep Class & Skills, Lv.1, +1★ max 5★)',
+              style: const TextStyle(
+                color: Color(0xFFFFE082),
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 5),
+            SizedBox(
+              height: 54,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    for (int i = 0;
+                        i < snapshot.candidateHeroes.length;
+                        i++) ...<Widget>[
+                      if (i > 0) const SizedBox(width: 6),
+                      _PioneerCandidateChip(
+                        hero: snapshot.candidateHeroes[i],
+                        selected: snapshot.selectedPioneerIds
+                            .contains(snapshot.candidateHeroes[i].id),
+                        onTap: () =>
+                            onTogglePioneer(snapshot.candidateHeroes[i].id),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                _ActionButton(
+                  label: 'Skill Tree',
+                  enabled: true,
+                  activeColor: const Color(0xFF4C86C6),
+                  activeTextColor: const Color(0xFFFFFFFF),
+                  onTap: onOpenSkillTree,
+                ),
+                const SizedBox(width: 6),
+                if (!p.isApexDefeated) ...<Widget>[
+                  _ActionButton(
+                    label: 'Dungeons',
+                    enabled: true,
+                    activeColor: const Color(0xFF6A4C93),
+                    activeTextColor: const Color(0xFFFFFFFF),
+                    onTap: onOpenDungeons,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                _ActionButton(
+                  label: 'Found New Charter (+${p.totalProjectedSeals}♛)',
+                  enabled: p.canFoundNewCharter,
+                  activeColor: const Color(0xFFD99335),
+                  activeTextColor: const Color(0xFF1F160D),
+                  onTap: onFoundNewCharter,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PioneerCandidateChip extends StatelessWidget {
+  const _PioneerCandidateChip({
+    required this.hero,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HeroSnapshot hero;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String stars =
+        hero.pioneerStars > 0 ? ' ${'★' * hero.pioneerStars}' : '';
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF4A3712) : const Color(0xFF2D241C),
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color:
+                  selected ? const Color(0xFFFFD54F) : const Color(0xFF6B5947),
+              width: selected ? 1.6 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '${hero.name.split(' ').first}$stars',
+                style: const TextStyle(
+                  color: Color(0xFFFFF8E1),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                'Lv.${hero.level} ${hero.classDisplayName} • ${hero.skills.length} Skills',
+                style: TextStyle(
+                  color: selected
+                      ? const Color(0xFFFFE082)
+                      : const Color(0xFFBCAAA4),
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                 ),

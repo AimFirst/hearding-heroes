@@ -66,9 +66,9 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 
 ---
 
-## Milestone v0.4 — Prestige, Pioneer Caravan & Radial Skill Tree (Planned)
-- [ ] `5-Star` Regional Apex Sovereign encounter & `Found a New Charter` infinite prestige loop (`Frontier Rank 1, 2, 3...`)
-- [ ] Deterministic rotating visual biome themes (`Sunlit Meadow` -> `Autumn Highlands` -> `Whispering Mire` -> `Frostpeak Pass` -> `Cinder Wastes`)
-- [ ] Pioneer Caravan hero carryover (`2` to `5` slots, retaining evolved class & learned Guild Hall skills, capped at `5 Pioneer Stars`)
-- [ ] `Crown Seals` meta-currency & 360-degree pan/zoom `CustomPainter` **Radial Royal Guild Skill Tree** (`36` first-pass nodes across 4 quadrants)
-- [ ] Post-5-Star `Abyssal Sanctum Warden` endgame raid for repeatable Crown Seal farming
+## Milestone v0.4 — Prestige, Pioneer Caravan & Radial Skill Tree (Completed)
+- [x] `5-Star` Regional Apex Sovereign encounter & `Found a New Charter` infinite prestige loop (`Frontier Rank 1, 2, 3...`) — `lib/domain/prestige_system.dart` (`PrestigeSystem`, `AccountMetaState`), `lib/domain/simulation_engine.dart` (`foundNewCharter`), `lib/domain/combat_system.dart` (`apex_sovereign_wrath`), & `test/domain/v04_prestige_test.dart`
+- [x] Deterministic rotating visual biome themes (`Sunlit Meadow` -> `Autumn Highlands` -> `Whispering Mire` -> `Frostpeak Pass` -> `Cinder Wastes`) — `lib/domain/biome_theme.dart` (`BiomeCatalog`), `lib/game/diorama_world.dart`, & `test/domain/v04_prestige_test.dart`
+- [x] Pioneer Caravan hero carryover (`2` to `5` slots, retaining evolved class & learned Guild Hall skills, capped at `5 Pioneer Stars`) — `lib/domain/prestige_system.dart` (`buildPioneerCaravan`), `lib/domain/models.dart` (`HeroEntity.pioneerStars`, `heirloomAtkBonus`), `lib/ui/contextual_drawer.dart` (`_PrestigeSheet`), & `test/domain/v04_prestige_test.dart`
+- [x] `Crown Seals` meta-currency & 360-degree pan/zoom `CustomPainter` **Radial Royal Guild Skill Tree** (`38` nodes across root + 4 quadrants, including Civic & Specialization Hall keystones) — `lib/domain/skill_tree.dart` (`SkillTreeCatalog`, `RoyalSkillTreeState`), `lib/ui/skill_tree_overlay.dart` (`RadialSkillTreeOverlay`), `test/domain/v04_skill_tree_test.dart`, & `test/ui/v04_ui_test.dart`
+- [x] Post-5-Star `Abyssal Sanctum Warden` endgame raid for repeatable Crown Seal farming — `lib/domain/dungeon_system.dart` (`DungeonTier.abyssalEndgame`), `lib/domain/combat_system.dart` (`abyssal_void_aura`), `assets/data/v04_config.json`, & `test/domain/v04_prestige_test.dart`
