@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 
@@ -10,13 +12,15 @@ import 'diorama_world.dart';
 /// Top-level Flame game managing the unified world, camera rig,
 /// touch/mouse pan & zoom, simulation ticking, and entity selection.
 class HerdingHeroesGame extends FlameGame
-    with DragCallbacks, ScaleCallbacks, ScrollCallbacks, TapCallbacks {
+    with DragCallbacks, ScaleCallbacks, TapCallbacks {
   /// Creates the Flame game bound to [engine] and [viewModel].
   HerdingHeroesGame({
     required this.engine,
     required this.viewModel,
     GameAudioService? audioService,
-  }) : audioService = audioService ?? FlameGameAudioService();
+    GameAssetRegistry? assetRegistry,
+  })  : audioService = audioService ?? FlameGameAudioService(),
+        assetRegistry = assetRegistry ?? GameAssetRegistry();
 
   /// Pure-Dart domain simulation engine.
   final dom.SimulationEngine engine;
@@ -28,9 +32,12 @@ class HerdingHeroesGame extends FlameGame
   final GameAudioService audioService;
 
   /// Preloaded sprites and compiled GLSL shaders.
-  final GameAssetRegistry assetRegistry = GameAssetRegistry();
+  final GameAssetRegistry assetRegistry;
 
   static const double _initialZoom = 0.65;
+  static const double _scrollZoomDivisor = 360.0;
+  static const double _minScrollStepFactor = 0.7;
+  static const double _maxScrollStepFactor = 1.45;
 
   double _scaleGestureStartZoom = _initialZoom;
   int _lastResetSeq = 0;
@@ -143,26 +150,70 @@ class HerdingHeroesGame extends FlameGame
 
   @override
   void onScaleUpdate(ScaleUpdateEvent event) {
-    final dom.WorldConfig w = engine.config.world;
     // Pinch-to-zoom when multi-touch scale changes.
     if (event.pointerCount >= 2 && (event.scale - 1.0).abs() > 0.001) {
-      camera.viewfinder.zoom =
-          (_scaleGestureStartZoom * event.scale).clamp(w.minZoom, w.maxZoom);
-      camera.viewfinder.position = _clampCameraPos(camera.viewfinder.position, w);
+      zoomTo(
+        _scaleGestureStartZoom * event.scale,
+        focalCanvasPosition: event.canvasStartPosition,
+      );
     }
   }
 
-  @override
-  void onScroll(ScrollEvent event) {
-    final dom.WorldConfig w = engine.config.world;
-    // Scroll up (negative dy) zooms in; scroll down (positive dy) zooms out.
-    final double zoomDelta = -event.scrollDelta.y * 0.0015;
-    if (zoomDelta.abs() < 1e-5) {
+  /// Zooms the map camera smoothly from a vertical scroll delta (`deltaY`).
+  ///
+  /// Negative values (scrolling up) zoom in; positive values (scrolling down)
+  /// zoom out. When [focalCanvasPosition] is provided, the world point under
+  /// that canvas position stays anchored while zooming.
+  void zoomByScrollDelta(double deltaY, {Vector2? focalCanvasPosition}) {
+    if (!deltaY.isFinite || deltaY.abs() < 1e-5) {
       return;
     }
-    camera.viewfinder.zoom =
-        (camera.viewfinder.zoom + zoomDelta).clamp(w.minZoom, w.maxZoom);
-    camera.viewfinder.position = _clampCameraPos(camera.viewfinder.position, w);
+    final double factor = math
+        .exp(-deltaY / _scrollZoomDivisor)
+        .clamp(_minScrollStepFactor, _maxScrollStepFactor);
+    zoomByFactor(factor, focalCanvasPosition: focalCanvasPosition);
+  }
+
+  /// Multiplies the current camera zoom by [factor], clamping to world limits.
+  ///
+  /// When [focalCanvasPosition] is provided, the world point under that canvas
+  /// position stays anchored while zooming.
+  void zoomByFactor(double factor, {Vector2? focalCanvasPosition}) {
+    if (!factor.isFinite || factor <= 0) {
+      return;
+    }
+    zoomTo(
+      camera.viewfinder.zoom * factor,
+      focalCanvasPosition: focalCanvasPosition,
+    );
+  }
+
+  /// Sets the camera zoom to [targetZoom], clamped to configured world bounds.
+  ///
+  /// When [focalCanvasPosition] is provided and the game has layout, the world
+  /// point under that canvas position stays anchored while zooming.
+  void zoomTo(double targetZoom, {Vector2? focalCanvasPosition}) {
+    if (!targetZoom.isFinite || targetZoom <= 0) {
+      return;
+    }
+    final dom.WorldConfig w = engine.config.world;
+    final double nextZoom = targetZoom.clamp(w.minZoom, w.maxZoom);
+    if ((nextZoom - camera.viewfinder.zoom).abs() < 1e-6) {
+      return;
+    }
+    if (focalCanvasPosition != null && hasLayout) {
+      final Vector2 worldBefore = camera.globalToLocal(focalCanvasPosition);
+      camera.viewfinder.zoom = nextZoom;
+      final Vector2 worldAfter = camera.globalToLocal(focalCanvasPosition);
+      camera.viewfinder.position = _clampCameraPos(
+        camera.viewfinder.position + (worldBefore - worldAfter),
+        w,
+      );
+    } else {
+      camera.viewfinder.zoom = nextZoom;
+      camera.viewfinder.position =
+          _clampCameraPos(camera.viewfinder.position, w);
+    }
   }
 
   Vector2 _clampCameraPos(Vector2 pos, dom.WorldConfig w) {

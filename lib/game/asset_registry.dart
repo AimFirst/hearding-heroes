@@ -90,3 +90,10 @@ class GameAssetRegistry {
     }
   }
 }
+
+/// No-op asset registry for headless tests, relying on procedural Canvas
+/// fallbacks without performing asset bundle or shader loading.
+class NoopGameAssetRegistry extends GameAssetRegistry {
+  @override
+  Future<void> loadAll() async {}
+}

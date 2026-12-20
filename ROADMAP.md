@@ -15,7 +15,7 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Strict Dart static analysis (`analysis_options.yaml`) & SOLID layer boundaries (`domain`, `game`, `state`, `ui`) — verified via `dart analyze --fatal-infos`
 - [x] Data-driven JSON configuration loader (`assets/data/v01_config.json`) — verified in `lib/domain/config.dart` & `test/domain/economy_test.dart`
 - [x] Framed `9:16` portrait viewport with desktop (`macOS` / `Windows` / `Linux`) letterbox & mobile (`iOS` / `Android`) support — `lib/ui/portrait_game_screen.dart` & `lib/main.dart`
-- [x] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag/scroll-wheel zoom) — `lib/game/herding_heroes_game.dart` (`world.cameraStart` / `minZoom` / `maxZoom`)
+- [x] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag, cursor-anchored scroll-wheel, & trackpad scroll/pinch zoom) — `lib/game/herding_heroes_game.dart`, `lib/ui/portrait_game_screen.dart`, & `test/ui/map_zoom_test.dart`
 - [x] Automated Python background-removal & sprite-trimming script (`tools/asset_pipeline/clean_cutouts.py`)
 
 ### Town & Closed-Loop Economy
@@ -82,3 +82,4 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Majesty-style sequential shop upgrade tracks with 12 transparent generated PNG item icons (`assets/sprites/items/*.png`) and vector fallbacks — `lib/domain/simulation_engine.dart` (`isItemPrerequisiteMet`), `lib/ui/shop_tracks_section.dart`, `test/domain/economy_test.dart`, & `test/ui/contextual_drawer_test.dart`
 - [x] Tappable Hero Roster quick-jump drawer with camera focus, Build Catalog building sprite thumbnails, and compact empty `Heroes Inside` well — `lib/state/town_view_model.dart`, `lib/ui/contextual_drawer.dart`, `test/state/town_view_model_test.dart`, & `test/ui/contextual_drawer_test.dart`
 - [x] Bulk building micro-upgrade selector (`+1` / `+5` / `Max`) with atomic cost quotes — `lib/domain/simulation_engine.dart` (`quoteBuildingUpgrade`, `upgradeBuildingBulk`), `lib/ui/contextual_drawer.dart`, `test/domain/economy_test.dart`, & `test/state/town_view_model_test.dart`
+- [x] Zero-jump fixed-height `Heroes Inside` strip, Guild Hall Skill Tomes artwork cards (`SkillArtworkTile` + `SkillVectorPainter`), and unified card/well/button styling across all drawers (`Charter`, `Build`, `Dungeons`, `Hero`, `Monster`, `Prestige`) — `lib/ui/skill_tomes_section.dart`, `lib/ui/ui_widgets.dart`, `lib/ui/contextual_drawer.dart`, & `test/ui/contextual_drawer_test.dart`

@@ -418,4 +418,149 @@ void main() {
     expect(vm.selectionType, equals(SelectionType.hero));
     expect(vm.cameraFocusSeq, equals(seqBefore + 1));
   });
+
+  testWidgets(
+      'ScrollableSheetBody ignores nested horizontal scroll notifications and never flickers',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+    vm.selectBuilding('weapon_smithy');
+
+    await tester.pumpWidget(
+      ScrollConfiguration(
+        behavior: const AppScrollBehavior(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 420,
+                child: ContextualDrawer(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('More ↓'), findsOneWidget);
+    final Finder verticalScrollable = find.byType(Scrollable).first;
+    final double baselineWidth = tester.getSize(verticalScrollable).width;
+
+    // Pump nested horizontal scrolling and simulated 10 Hz ViewModel refreshes.
+    final Finder horizontalScrollable = find.byWidgetPredicate(
+      (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+    );
+    expect(horizontalScrollable, findsWidgets);
+
+    final ScrollableState innerState =
+        tester.state<ScrollableState>(horizontalScrollable.first);
+    for (int i = 0; i < 6; i++) {
+      innerState.position.jumpTo(innerState.position.maxScrollExtent > 0
+          ? (i.isEven ? 10.0 : 0.0)
+          : 0.0);
+      vm.onSimulationTick(0.15);
+      await tester.pump();
+      expect(find.text('More ↓'), findsOneWidget);
+      expect(tester.getSize(verticalScrollable).width, equals(baselineWidth));
+    }
+  });
+
+  testWidgets(
+      'Building drawer keeps Shop Stock vertically anchored when heroes enter and leave',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.insideBuildingId = null;
+    vm.selectBuilding('weapon_smithy');
+
+    await tester.pumpWidget(
+      ScrollConfiguration(
+        behavior: const AppScrollBehavior(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 420,
+                child: ContextualDrawer(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final double emptyY = tester.getTopLeft(find.text('Squire Weapons')).dy;
+    expect(find.text('None right now'), findsOneWidget);
+
+    // Hero walks into the Smithy -> strip stays same 44px height, zero shift.
+    squire.insideBuildingId = 'weapon_smithy';
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+    expect(find.text('Heroes Inside (1)'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Squire Weapons')).dy,
+      closeTo(emptyY, 1e-6),
+    );
+
+    // Hero leaves the Smithy -> zero shift back.
+    squire.insideBuildingId = null;
+    vm.onSimulationTick(0.2);
+    await tester.pump();
+    expect(find.text('None right now'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Squire Weapons')).dy,
+      closeTo(emptyY, 1e-6),
+    );
+  });
+
+  testWidgets('Guild Hall renders Skill Tomes cards with descriptions and cooldown tags',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.treasuryGold = 500;
+    final TownViewModel vm = TownViewModel(engine);
+    vm.selectBuilding('mages_tower');
+
+    await tester.pumpWidget(
+      ScrollConfiguration(
+        behavior: const AppScrollBehavior(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChangeNotifierProvider<TownViewModel>.value(
+            value: vm,
+            child: const Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 420,
+                child: ContextualDrawer(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Skill Tomes (0/2 Researched)'), findsOneWidget);
+    expect(find.text('Fireball'), findsOneWidget);
+    expect(find.text('8s CD'), findsOneWidget);
+    expect(find.text('Frost Nova'), findsOneWidget);
+    expect(find.text('14s CD'), findsOneWidget);
+
+    await tester.tap(find.text('Research (80g)'));
+    await tester.pump();
+    expect(engine.researchedSkillIds.contains('fireball'), isTrue);
+    expect(find.text('Skill Tomes (1/2 Researched)'), findsOneWidget);
+    expect(find.text('Researched'), findsOneWidget);
+  });
 }

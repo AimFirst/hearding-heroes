@@ -1,4 +1,5 @@
 import 'package:flame/game.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
@@ -32,6 +33,8 @@ class PortraitGameScreen extends StatefulWidget {
 class _PortraitGameScreenState extends State<PortraitGameScreen>
     with WidgetsBindingObserver {
   DateTime? _pausedAt;
+  double _lastTrackpadScale = 1.0;
+  bool _trackpadPinchActive = false;
 
   @override
   void initState() {
@@ -59,12 +62,86 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
     }
   }
 
+  void _handleMapPointerSignal(PointerSignalEvent event) {
+    final Offset localPos = event.localPosition;
+    if (event is PointerScrollEvent) {
+      if (event.scrollDelta.dy.abs() < 1e-5) {
+        return;
+      }
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        (PointerSignalEvent resolved) {
+          if (resolved is PointerScrollEvent) {
+            widget.game.zoomByScrollDelta(
+              resolved.scrollDelta.dy,
+              focalCanvasPosition: Vector2(localPos.dx, localPos.dy),
+            );
+          }
+        },
+      );
+    } else if (event is PointerScaleEvent) {
+      if (!event.scale.isFinite ||
+          event.scale <= 0 ||
+          (event.scale - 1.0).abs() < 1e-5) {
+        return;
+      }
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        (PointerSignalEvent resolved) {
+          if (resolved is PointerScaleEvent) {
+            widget.game.zoomByFactor(
+              resolved.scale,
+              focalCanvasPosition: Vector2(localPos.dx, localPos.dy),
+            );
+          }
+        },
+      );
+    }
+  }
+
+  void _handleMapPanZoomStart(PointerPanZoomStartEvent event) {
+    _lastTrackpadScale = 1.0;
+    _trackpadPinchActive = false;
+  }
+
+  void _handleMapPanZoomUpdate(PointerPanZoomUpdateEvent event) {
+    final Vector2 focal =
+        Vector2(event.localPosition.dx, event.localPosition.dy);
+    if (event.scale.isFinite &&
+        event.scale > 0 &&
+        (_trackpadPinchActive || (event.scale - 1.0).abs() > 1e-3)) {
+      _trackpadPinchActive = true;
+      final double factor = event.scale / _lastTrackpadScale;
+      _lastTrackpadScale = event.scale;
+      if ((factor - 1.0).abs() > 1e-5) {
+        widget.game.zoomByFactor(factor, focalCanvasPosition: focal);
+      }
+      return;
+    }
+    final double dy = event.localPanDelta.dy;
+    if (dy.abs() >= 1e-5) {
+      widget.game.zoomByScrollDelta(dy, focalCanvasPosition: focal);
+    }
+  }
+
+  void _handleMapPanZoomEnd(PointerPanZoomEndEvent event) {
+    _lastTrackpadScale = 1.0;
+    _trackpadPinchActive = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget gameStack = Stack(
       children: <Widget>[
         Positioned.fill(
-          child: GameWidget<HerdingHeroesGame>(game: widget.game),
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerSignal: _handleMapPointerSignal,
+            onPointerPanZoomStart: _handleMapPanZoomStart,
+            onPointerPanZoomUpdate: _handleMapPanZoomUpdate,
+            onPointerPanZoomEnd: _handleMapPanZoomEnd,
+            child: GameWidget<HerdingHeroesGame>(game: widget.game),
+          ),
         ),
         const Positioned(
           top: 0,

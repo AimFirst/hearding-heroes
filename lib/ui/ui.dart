@@ -3,6 +3,7 @@ export 'contextual_drawer.dart';
 export 'dungeon_side_scroller.dart';
 export 'portrait_game_screen.dart';
 export 'shop_tracks_section.dart';
+export 'skill_tomes_section.dart';
 export 'skill_tree_overlay.dart';
 export 'top_hud_bar.dart';
 export 'ui_theme.dart';

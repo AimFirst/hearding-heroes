@@ -404,6 +404,7 @@ class BuildableBlueprintSnapshot {
     required this.hasOpenSpace,
     this.isSkillTreeUnlocked = true,
     this.requiredSkillNodeName,
+    this.basePassiveGoldPerMin = 0,
   });
 
   final String id;
@@ -421,6 +422,7 @@ class BuildableBlueprintSnapshot {
   final bool hasOpenSpace;
   final bool isSkillTreeUnlocked;
   final String? requiredSkillNodeName;
+  final int basePassiveGoldPerMin;
 
   /// Whether another instance can currently be built.
   bool get canBuild =>
@@ -528,6 +530,11 @@ class SkillResearchSnapshot {
     this.isLockedByCharter = false,
     this.requiresGrandmasterWing = false,
     this.isLockedByWing = false,
+    this.description = '',
+    this.cooldownSec = 0.0,
+    this.classReq = HeroRole.squire,
+    this.isUltimate = false,
+    this.requiredClassName,
   });
 
   final String id;
@@ -541,6 +548,11 @@ class SkillResearchSnapshot {
   final bool isLockedByCharter;
   final bool requiresGrandmasterWing;
   final bool isLockedByWing;
+  final String description;
+  final double cooldownSec;
+  final HeroRole classReq;
+  final bool isUltimate;
+  final String? requiredClassName;
 }
 
 /// Read-only snapshot of a hero currently inside a town building.
@@ -1162,6 +1174,7 @@ class TownViewModel extends ChangeNotifier {
         kind: bp.kind,
         buildCost: bp.buildCost,
         requiredCharterStar: bp.requiredCharterStar,
+        basePassiveGoldPerMin: bp.basePassiveGoldPerMin,
         builtCount: builtCount,
         maxCount: bp.maxCount,
         isUnlocked: isUnlocked,
@@ -1325,6 +1338,13 @@ class TownViewModel extends ChangeNotifier {
         isLockedByCharter: !starMet,
         requiresGrandmasterWing: s.requiresGrandmasterWing,
         isLockedByWing: lockedByWing,
+        description: _describeSkill(s),
+        cooldownSec: s.cooldownSec,
+        classReq: s.classReq,
+        isUltimate: s.isUltimate,
+        requiredClassName: s.requiredClassId != null
+            ? ClassEvolutionCatalog.byId(s.requiredClassId!).displayName
+            : null,
       );
     }).toList(growable: false);
 

@@ -226,6 +226,14 @@ class EntityAvatar extends StatelessWidget {
     );
   }
 
+  /// Creates a dungeon portal avatar displaying the portal sprite.
+  const EntityAvatar.dungeonPortal({
+    required this.accentColor,
+    this.size = 42,
+    super.key,
+  })  : assetPath = 'assets/sprites/environment/dungeon_portal.png',
+        fallbackEmblem = HudEmblem.dungeons;
+
   /// Creates an emblem avatar for non-entity sheets (Charter, Build, Dungeons, etc.).
   const EntityAvatar.emblem({
     required HudEmblem kind,
@@ -1112,18 +1120,30 @@ class _ScrollableSheetBodyState extends State<ScrollableSheetBody> {
   double _pixels = 0.0;
   double _maxExtent = 0.0;
   double _viewportExtent = 0.0;
+  bool _syncScheduled = false;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_syncFromController);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncFromController());
+    _scheduleSync();
   }
 
   @override
   void didUpdateWidget(covariant ScrollableSheetBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncFromController());
+    _scheduleSync();
+  }
+
+  void _scheduleSync() {
+    if (_syncScheduled) {
+      return;
+    }
+    _syncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncScheduled = false;
+      _syncFromController();
+    });
   }
 
   @override
@@ -1189,16 +1209,20 @@ class _ScrollableSheetBodyState extends State<ScrollableSheetBody> {
       children: <Widget>[
         NotificationListener<ScrollMetricsNotification>(
           onNotification: (ScrollMetricsNotification n) {
-            _handleMetrics(n.metrics);
+            if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+              _handleMetrics(n.metrics);
+            }
             return false;
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: (ScrollNotification n) {
-              _handleMetrics(n.metrics);
+              if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+                _handleMetrics(n.metrics);
+              }
               return false;
             },
             child: Padding(
-              padding: EdgeInsets.only(right: canScroll ? 8.0 : 0.0),
+              padding: const EdgeInsets.only(right: 8.0),
               child: SingleChildScrollView(
                 controller: _controller,
                 child: widget.child,
@@ -1336,4 +1360,730 @@ class _ScrollableSheetBodyState extends State<ScrollableSheetBody> {
       ],
     );
   }
+}
+
+/// Shared section header with title and horizontal completion progress bar,
+/// matching the Smithy's `Shop Stock (X/Y Unlocked)` header styling.
+class SectionProgressHeader extends StatelessWidget {
+  /// Creates a section progress header.
+  const SectionProgressHeader({
+    required this.title,
+    required this.progress,
+    this.barColor = AppColors.emerald,
+    super.key,
+  });
+
+  final String title;
+  final double progress;
+  final Color barColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final double clamped = progress.clamp(0.0, 1.0);
+    return Row(
+      children: <Widget>[
+        Flexible(
+          flex: 3,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.goldHighlight,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 5,
+            decoration: BoxDecoration(
+              color: const Color(0xFF3E342C),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: clamped,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: barColor,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Visual checklist row with circular check indicator and optional progress bar,
+/// replacing raw ASCII `[✓]` / `[ ]` text rows in Charter and Prestige drawers.
+class RequirementProgressRow extends StatelessWidget {
+  /// Creates a requirement progress row.
+  const RequirementProgressRow({
+    required this.label,
+    required this.met,
+    this.progress,
+    super.key,
+  });
+
+  final String label;
+  final bool met;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final double? clamped = progress?.clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Container(
+            width: 15,
+            height: 15,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: met ? AppColors.emeraldBg : const Color(0xFF231C16),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: met ? AppColors.emerald : AppColors.textMuted,
+                width: 1.2,
+              ),
+            ),
+            child: met
+                ? const Text(
+                    '✓',
+                    style: TextStyle(
+                      color: Color(0xFFC8E6C9),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  )
+                : null,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: met ? AppColors.emeraldText : AppColors.textSecondary,
+                    fontSize: 10.5,
+                    fontWeight: met ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+                if (clamped != null && !met) ...<Widget>[
+                  const SizedBox(height: 2.5),
+                  Container(
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF3E342C),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: clamped,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.amberFill,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Framed skill artwork medallion rendered with layered storybook-style vector
+/// emblems and tier/unlock status badges.
+class SkillArtworkTile extends StatelessWidget {
+  /// Creates a skill artwork medallion.
+  const SkillArtworkTile({
+    required this.skillId,
+    this.size = 46,
+    this.isResearched = false,
+    this.isLockedByCharter = false,
+    this.isLockedByWing = false,
+    this.requiredCharterStar,
+    this.isUltimate = false,
+    super.key,
+  });
+
+  final String skillId;
+  final double size;
+  final bool isResearched;
+  final bool isLockedByCharter;
+  final bool isLockedByWing;
+  final int? requiredCharterStar;
+  final bool isUltimate;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool locked = isLockedByCharter || isLockedByWing;
+    final (Color bgTop, Color bgBottom, Color rim) =
+        _skillPalette(skillId, isUltimate);
+    final Color borderColor = isResearched
+        ? AppColors.emerald
+        : (locked ? AppColors.disabledBorder : rim);
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(-0.25, -0.35),
+          radius: 1.05,
+          colors: locked
+              ? const <Color>[Color(0xFF2D2620), Color(0xFF17120E)]
+              : <Color>[bgTop, bgBottom],
+        ),
+        borderRadius: BorderRadius.circular(size * 0.24),
+        border: Border.all(
+          color: borderColor,
+          width: isUltimate && !locked ? 1.8 : 1.4,
+        ),
+        boxShadow: isUltimate && !locked
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: rim.withValues(alpha: 0.38),
+                  blurRadius: 7,
+                ),
+              ]
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x44000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: Opacity(
+              opacity: locked ? 0.5 : 1.0,
+              child: CustomPaint(
+                painter: SkillVectorPainter(skillId: skillId),
+              ),
+            ),
+          ),
+          if (isResearched)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                width: 14,
+                height: 14,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.emeraldBg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.emerald, width: 1.0),
+                ),
+                child: const Text(
+                  '✓',
+                  style: TextStyle(
+                    color: Color(0xFFC8E6C9),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            )
+          else if (isLockedByCharter && requiredCharterStar != null)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xE62E211B),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: const Color(0xFFFFAB91).withValues(alpha: 0.85),
+                    width: 0.8,
+                  ),
+                ),
+                child: Text(
+                  '$requiredCharterStar★',
+                  style: const TextStyle(
+                    color: Color(0xFFFFCCBC),
+                    fontSize: 7.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            )
+          else if (isLockedByWing)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                width: 13,
+                height: 13,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xE6241B2B),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: AppColors.amethyst.withValues(alpha: 0.8),
+                    width: 0.8,
+                  ),
+                ),
+                child: const CustomPaint(
+                  size: Size(7, 7),
+                  painter: _MiniLockPainter(color: AppColors.amethyst),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static (Color, Color, Color) _skillPalette(String skillId, bool isUltimate) {
+    if (isUltimate) {
+      return (
+        const Color(0xFF6B421A),
+        const Color(0xFF2B180B),
+        const Color(0xFFFFD54F),
+      );
+    }
+    return switch (skillId) {
+      'aegis_aura' || 'holy_bastion' => (
+          const Color(0xFF1F637A),
+          const Color(0xFF0E2C38),
+          const Color(0xFF4DD0E1),
+        ),
+      'fireball' || 'arcane_meteor' => (
+          const Color(0xFF8C3618),
+          const Color(0xFF3A1308),
+          const Color(0xFFFFA726),
+        ),
+      'frost_nova' => (
+          const Color(0xFF1F5B88),
+          const Color(0xFF0E273D),
+          const Color(0xFF80D8FF),
+        ),
+      'piercing_volley' || 'evasive_roll' || 'hawkeye_barrage' => (
+          const Color(0xFF26663B),
+          const Color(0xFF102B1A),
+          const Color(0xFF69F0AE),
+        ),
+      'marked_target' ||
+      'deadeye_snipe' ||
+      'blood_whirlwind' ||
+      'juggernaut_rampage' =>
+        (
+          const Color(0xFF7D2727),
+          const Color(0xFF331010),
+          const Color(0xFFEF9A9A),
+        ),
+      'sunbeam_heal' ||
+      'blessing_of_haste' ||
+      'sanctuary_ward' ||
+      'radiant_cleanse' ||
+      'dawn_benediction' ||
+      'templar_verdict' =>
+        (
+          const Color(0xFF7A5D18),
+          const Color(0xFF322408),
+          const Color(0xFFFFE082),
+        ),
+      'chain_lightning' || 'runic_aegis' || 'arcane_nova_slash' => (
+          const Color(0xFF3E3B82),
+          const Color(0xFF1A173B),
+          const Color(0xFF90CAF9),
+        ),
+      _ => (
+          const Color(0xFF5A3775),
+          const Color(0xFF241433),
+          const Color(0xFFCE93D8),
+        ),
+    };
+  }
+}
+
+/// Layered storybook-style vector painter for all configured Guild Hall and
+/// Specialization Hall skill icons.
+class SkillVectorPainter extends CustomPainter {
+  /// Creates a skill vector icon painter.
+  const SkillVectorPainter({required this.skillId});
+
+  final String skillId;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width / 2, size.height / 2);
+    final double s = math.min(size.width, size.height) / 42.0;
+    final Paint fill = Paint()..style = PaintingStyle.fill;
+    final Paint stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 1.8 * s;
+
+    switch (skillId) {
+      case 'aegis_aura':
+      case 'holy_bastion':
+      case 'runic_aegis':
+        stroke.color = const Color(0x7780DEEA);
+        canvas.drawCircle(c, 15.5 * s, stroke..strokeWidth = 1.5 * s);
+        final Path shield = Path()
+          ..moveTo(c.dx, c.dy - 12 * s)
+          ..lineTo(c.dx + 10 * s, c.dy - 7.5 * s)
+          ..lineTo(c.dx + 8 * s, c.dy + 4.5 * s)
+          ..lineTo(c.dx, c.dy + 13 * s)
+          ..lineTo(c.dx - 8 * s, c.dy + 4.5 * s)
+          ..lineTo(c.dx - 10 * s, c.dy - 7.5 * s)
+          ..close();
+        fill.color = const Color(0xFF26C6DA);
+        canvas.drawPath(shield, fill);
+        final Path half = Path()
+          ..moveTo(c.dx, c.dy - 12 * s)
+          ..lineTo(c.dx + 10 * s, c.dy - 7.5 * s)
+          ..lineTo(c.dx + 8 * s, c.dy + 4.5 * s)
+          ..lineTo(c.dx, c.dy + 13 * s)
+          ..close();
+        fill.color = const Color(0xFF80DEEA);
+        canvas.drawPath(half, fill);
+        stroke
+          ..color = const Color(0xFFFFE082)
+          ..strokeWidth = 1.9 * s;
+        canvas.drawPath(shield, stroke);
+        fill.color = const Color(0xFFFFF8E1);
+        canvas.drawCircle(c + Offset(0, -1 * s), 2.8 * s, fill);
+        return;
+
+      case 'fireball':
+      case 'arcane_meteor':
+        fill.color = const Color(0x66FF5722);
+        canvas.drawCircle(c + Offset(-3 * s, 3 * s), 14 * s, fill);
+        final Path flame = Path()
+          ..moveTo(c.dx - 12 * s, c.dy + 11 * s)
+          ..quadraticBezierTo(
+            c.dx - 11 * s,
+            c.dy - 9 * s,
+            c.dx + 3 * s,
+            c.dy - 12 * s,
+          )
+          ..quadraticBezierTo(
+            c.dx + 14 * s,
+            c.dy - 8 * s,
+            c.dx + 10 * s,
+            c.dy + 4 * s,
+          )
+          ..quadraticBezierTo(
+            c.dx + 4 * s,
+            c.dy + 13 * s,
+            c.dx - 12 * s,
+            c.dy + 11 * s,
+          )
+          ..close();
+        fill.color = const Color(0xFFFF5722);
+        canvas.drawPath(flame, fill);
+        fill.color = const Color(0xFFFFA726);
+        canvas.drawCircle(c + Offset(1 * s, 0), 8.2 * s, fill);
+        fill.color = const Color(0xFFFFF59D);
+        canvas.drawCircle(c + Offset(2 * s, -1.5 * s), 4.4 * s, fill);
+        fill.color = const Color(0xFFFFE082);
+        canvas.drawCircle(c + Offset(-11 * s, -6 * s), 1.8 * s, fill);
+        canvas.drawCircle(c + Offset(12 * s, -9 * s), 1.5 * s, fill);
+        return;
+
+      case 'frost_nova':
+        fill.color = const Color(0x4480D8FF);
+        canvas.drawCircle(c, 14 * s, fill);
+        stroke
+          ..color = const Color(0xFF80D8FF)
+          ..strokeWidth = 2.4 * s;
+        for (int i = 0; i < 3; i++) {
+          final double a = (i / 3.0) * math.pi;
+          final Offset d = Offset(math.cos(a) * 13 * s, math.sin(a) * 13 * s);
+          canvas.drawLine(c - d, c + d, stroke);
+        }
+        stroke
+          ..color = const Color(0xFFE1F5FE)
+          ..strokeWidth = 1.4 * s;
+        for (int i = 0; i < 6; i++) {
+          final double a = (i / 6.0) * math.pi * 2;
+          final Offset tip =
+              c + Offset(math.cos(a) * 8.5 * s, math.sin(a) * 8.5 * s);
+          canvas.drawLine(
+            tip,
+            tip + Offset(math.cos(a + 0.7) * 4 * s, math.sin(a + 0.7) * 4 * s),
+            stroke,
+          );
+          canvas.drawLine(
+            tip,
+            tip + Offset(math.cos(a - 0.7) * 4 * s, math.sin(a - 0.7) * 4 * s),
+            stroke,
+          );
+        }
+        fill.color = const Color(0xFFFFFFFF);
+        canvas.drawCircle(c, 3.2 * s, fill);
+        return;
+
+      case 'piercing_volley':
+      case 'hawkeye_barrage':
+        for (final double angle in <double>[-0.38, 0.0, 0.38]) {
+          canvas.save();
+          canvas.translate(c.dx, c.dy);
+          canvas.rotate(angle - math.pi / 4);
+          stroke
+            ..color = const Color(0xFFFFF8E1)
+            ..strokeWidth = 1.9 * s;
+          canvas.drawLine(Offset(-11 * s, 0), Offset(10 * s, 0), stroke);
+          final Path head = Path()
+            ..moveTo(13.5 * s, 0)
+            ..lineTo(7.5 * s, -3.5 * s)
+            ..lineTo(7.5 * s, 3.5 * s)
+            ..close();
+          fill.color = const Color(0xFF69F0AE);
+          canvas.drawPath(head, fill);
+          stroke.color = const Color(0xFF69F0AE);
+          canvas.drawLine(Offset(-11 * s, 0), Offset(-14 * s, -3 * s), stroke);
+          canvas.drawLine(Offset(-11 * s, 0), Offset(-14 * s, 3 * s), stroke);
+          canvas.restore();
+        }
+        return;
+
+      case 'evasive_roll':
+        stroke
+          ..color = const Color(0xFF69F0AE)
+          ..strokeWidth = 2.6 * s;
+        canvas.drawArc(
+          Rect.fromCenter(center: c, width: 24 * s, height: 24 * s),
+          -2.4,
+          3.4,
+          false,
+          stroke,
+        );
+        stroke
+          ..color = const Color(0xFFB9F6CA)
+          ..strokeWidth = 2.0 * s;
+        canvas.drawArc(
+          Rect.fromCenter(center: c, width: 15 * s, height: 15 * s),
+          0.6,
+          3.5,
+          false,
+          stroke,
+        );
+        fill.color = const Color(0xFFE8F5E9);
+        canvas.drawCircle(c, 3.0 * s, fill);
+        return;
+
+      case 'marked_target':
+      case 'deadeye_snipe':
+        stroke
+          ..color = const Color(0xFFEF5350)
+          ..strokeWidth = 2.2 * s;
+        canvas.drawCircle(c, 11 * s, stroke);
+        canvas.drawCircle(c, 5.5 * s, stroke..strokeWidth = 1.6 * s);
+        canvas.drawLine(c + Offset(-14 * s, 0), c + Offset(14 * s, 0), stroke);
+        canvas.drawLine(c + Offset(0, -14 * s), c + Offset(0, 14 * s), stroke);
+        fill.color = const Color(0xFFFFD54F);
+        canvas.drawCircle(c, 2.8 * s, fill);
+        return;
+
+      case 'sunbeam_heal':
+      case 'radiant_cleanse':
+      case 'dawn_benediction':
+        stroke
+          ..color = const Color(0xAAFFE082)
+          ..strokeWidth = 1.6 * s;
+        for (int i = 0; i < 8; i++) {
+          final double a = (i / 8.0) * math.pi * 2;
+          canvas.drawLine(
+            c + Offset(math.cos(a) * 9 * s, math.sin(a) * 9 * s),
+            c + Offset(math.cos(a) * 14.5 * s, math.sin(a) * 14.5 * s),
+            stroke,
+          );
+        }
+        fill.color = const Color(0xFF69F0AE);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: 17 * s, height: 6.5 * s),
+            Radius.circular(2.5 * s),
+          ),
+          fill,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: 6.5 * s, height: 17 * s),
+            Radius.circular(2.5 * s),
+          ),
+          fill,
+        );
+        fill.color = const Color(0xFFFFF8E1);
+        canvas.drawCircle(c, 2.6 * s, fill);
+        return;
+
+      case 'blessing_of_haste':
+        final Path top = Path()
+          ..moveTo(c.dx - 7 * s, c.dy - 10 * s)
+          ..lineTo(c.dx + 7 * s, c.dy - 10 * s)
+          ..lineTo(c.dx, c.dy)
+          ..close();
+        final Path bot = Path()
+          ..moveTo(c.dx, c.dy)
+          ..lineTo(c.dx + 7 * s, c.dy + 10 * s)
+          ..lineTo(c.dx - 7 * s, c.dy + 10 * s)
+          ..close();
+        fill.color = const Color(0xFFFFD54F);
+        canvas.drawPath(top, fill);
+        canvas.drawPath(bot, fill);
+        stroke
+          ..color = const Color(0xFFFFF8E1)
+          ..strokeWidth = 2.0 * s;
+        canvas.drawLine(
+          c + Offset(-9 * s, -10 * s),
+          c + Offset(9 * s, -10 * s),
+          stroke,
+        );
+        canvas.drawLine(
+          c + Offset(-9 * s, 10 * s),
+          c + Offset(9 * s, 10 * s),
+          stroke,
+        );
+        stroke.color = const Color(0xFF80DEEA);
+        canvas.drawArc(
+          Rect.fromCenter(center: c, width: 25 * s, height: 14 * s),
+          -0.6,
+          1.2,
+          false,
+          stroke,
+        );
+        canvas.drawArc(
+          Rect.fromCenter(center: c, width: 25 * s, height: 14 * s),
+          math.pi - 0.6,
+          1.2,
+          false,
+          stroke,
+        );
+        return;
+
+      case 'sanctuary_ward':
+      case 'templar_verdict':
+        fill.color = const Color(0x55FFD54F);
+        canvas.drawArc(
+          Rect.fromCenter(
+            center: c + Offset(0, 6 * s),
+            width: 26 * s,
+            height: 26 * s,
+          ),
+          math.pi,
+          math.pi,
+          true,
+          fill,
+        );
+        stroke
+          ..color = const Color(0xFFFFE082)
+          ..strokeWidth = 2.2 * s;
+        canvas.drawArc(
+          Rect.fromCenter(
+            center: c + Offset(0, 6 * s),
+            width: 26 * s,
+            height: 26 * s,
+          ),
+          math.pi,
+          math.pi,
+          true,
+          stroke,
+        );
+        fill.color = const Color(0xFFFFF8E1);
+        canvas.drawCircle(c + Offset(0, -1 * s), 3.8 * s, fill);
+        return;
+
+      case 'blood_whirlwind':
+      case 'juggernaut_rampage':
+        stroke
+          ..color = const Color(0xFFEF5350)
+          ..strokeWidth = 3.2 * s;
+        canvas.drawArc(
+          Rect.fromCenter(center: c, width: 26 * s, height: 20 * s),
+          -0.5,
+          4.2,
+          false,
+          stroke,
+        );
+        stroke
+          ..color = const Color(0xFFFFE082)
+          ..strokeWidth = 2.2 * s;
+        canvas.drawLine(
+          c + Offset(-9 * s, 9 * s),
+          c + Offset(9 * s, -9 * s),
+          stroke,
+        );
+        canvas.drawLine(
+          c + Offset(-9 * s, -9 * s),
+          c + Offset(9 * s, 9 * s),
+          stroke,
+        );
+        return;
+
+      case 'chain_lightning':
+      case 'arcane_nova_slash':
+        final Path bolt = Path()
+          ..moveTo(c.dx + 4 * s, c.dy - 14 * s)
+          ..lineTo(c.dx - 7 * s, c.dy + 1 * s)
+          ..lineTo(c.dx + 1 * s, c.dy + 1 * s)
+          ..lineTo(c.dx - 4 * s, c.dy + 14 * s)
+          ..lineTo(c.dx + 8 * s, c.dy - 2 * s)
+          ..lineTo(c.dx, c.dy - 2 * s)
+          ..close();
+        fill.color = const Color(0xFF40C4FF);
+        canvas.drawPath(bolt, fill);
+        stroke
+          ..color = const Color(0xFFFFF8E1)
+          ..strokeWidth = 1.4 * s;
+        canvas.drawPath(bolt, stroke);
+        return;
+
+      default:
+        fill.color = const Color(0x44CE93D8);
+        canvas.drawCircle(c, 13 * s, fill);
+        final Path star = Path();
+        for (int i = 0; i < 8; i++) {
+          final double r = i.isEven ? 11.5 * s : 4.5 * s;
+          final double a = -math.pi / 2 + i * (math.pi / 4);
+          final Offset p = c + Offset(math.cos(a) * r, math.sin(a) * r);
+          if (i == 0) {
+            star.moveTo(p.dx, p.dy);
+          } else {
+            star.lineTo(p.dx, p.dy);
+          }
+        }
+        star.close();
+        fill.color = const Color(0xFFE1BEE7);
+        canvas.drawPath(star, fill);
+        fill.color = const Color(0xFFFFE082);
+        canvas.drawCircle(c, 3.0 * s, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SkillVectorPainter oldDelegate) =>
+      oldDelegate.skillId != skillId;
 }
