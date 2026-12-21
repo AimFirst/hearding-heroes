@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'dungeon_system.dart';
 import 'models.dart';
+import 'town_layout.dart';
 
 /// Town Charter rank definition (`1-Star` through `5-Star`).
 class CharterTierConfig {
@@ -772,6 +773,10 @@ class WorldConfig {
   /// Dynamic town maximum Y for [gridSize].
   double maxYForGrid(int gridSize) => townCenter.y + halfExtentForGrid(gridSize);
 
+  /// Dynamic North Gate center for [gridSize].
+  Vector2 northGateForGrid(int gridSize) =>
+      Vector2(townCenter.x, minYForGrid(gridSize));
+
   /// Dynamic South Gate center for [gridSize].
   Vector2 southGateForGrid(int gridSize) =>
       Vector2(townCenter.x, maxYForGrid(gridSize));
@@ -779,6 +784,26 @@ class WorldConfig {
   /// Dynamic East Gate center for [gridSize].
   Vector2 eastGateForGrid(int gridSize) =>
       Vector2(maxXForGrid(gridSize), townCenter.y);
+
+  /// Dynamic West Gate center for [gridSize].
+  Vector2 westGateForGrid(int gridSize) =>
+      Vector2(minXForGrid(gridSize), townCenter.y);
+
+  /// Dynamic world position for any cardinal [gate] at [gridSize].
+  Vector2 gatePositionForGrid(CardinalGate gate, int gridSize) => switch (gate) {
+        CardinalGate.north => northGateForGrid(gridSize),
+        CardinalGate.south => southGateForGrid(gridSize),
+        CardinalGate.east => eastGateForGrid(gridSize),
+        CardinalGate.west => westGateForGrid(gridSize),
+      };
+
+  /// All four cardinal gate centers `(N, S, E, W)` for [gridSize].
+  List<Vector2> allGatesForGrid(int gridSize) => <Vector2>[
+        northGateForGrid(gridSize),
+        southGateForGrid(gridSize),
+        eastGateForGrid(gridSize),
+        westGateForGrid(gridSize),
+      ];
 
   /// Returns `true` when [point] lies inside the [gridSize] town interior.
   bool isInsideTownForGrid(Vector2 point, int gridSize) {
@@ -1679,7 +1704,7 @@ class GameConfig {
           name: 'Inn & Cozy Tavern',
           footprintWidthTiles: 3,
           footprintHeightTiles: 3,
-          position: Vector2(1440.0, 1440.0),
+          position: Vector2(1464.0, 1466.0),
           basePassiveGoldPerMin: 90,
           upgradeId: 'cozy_beds',
           upgradeName: 'Cozy Beds',
@@ -1693,7 +1718,7 @@ class GameConfig {
           name: 'Weapon & Armor Smithy',
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(1408.0, 1728.0),
+          position: Vector2(1412.0, 1722.0),
           basePassiveGoldPerMin: 72,
           upgradeId: 'master_anvil',
           upgradeName: 'Master Anvil',
@@ -1707,7 +1732,7 @@ class GameConfig {
           name: 'Alchemy Apothecary',
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(1728.0, 1408.0),
+          position: Vector2(1788.0, 1458.0),
           basePassiveGoldPerMin: 60,
           upgradeId: 'potent_distilling',
           upgradeName: 'Potent Distilling',
@@ -1721,7 +1746,7 @@ class GameConfig {
           name: "Warrior's Hall",
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(1728.0, 1728.0),
+          position: Vector2(1788.0, 1722.0),
           kind: BuildingKind.guild,
           guildClass: HeroRole.squire,
           basePassiveGoldPerMin: 48,
@@ -1737,7 +1762,7 @@ class GameConfig {
           name: "Mage's Tower",
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(1600.0, 1408.0),
+          position: Vector2(1682.0, 1458.0),
           kind: BuildingKind.guild,
           guildClass: HeroRole.apprentice,
           basePassiveGoldPerMin: 48,
@@ -2397,7 +2422,7 @@ class GameConfig {
           name: 'Inn & Cozy Tavern',
           footprintWidthTiles: 3,
           footprintHeightTiles: 3,
-          position: Vector2(672.0, 672.0),
+          position: Vector2(664.0, 666.0),
           upgradeId: 'cozy_beds',
           upgradeName: 'Cozy Beds',
           upgradeDescription: '+0.5% HP/MP & knockout recovery speed per level',
@@ -2410,7 +2435,7 @@ class GameConfig {
           name: 'Weapon & Armor Smithy',
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(672.0, 928.0),
+          position: Vector2(612.0, 922.0),
           upgradeId: 'master_anvil',
           upgradeName: 'Master Anvil',
           upgradeDescription: '+0.5% shop sales tax cut per level',
@@ -2423,7 +2448,7 @@ class GameConfig {
           name: 'Alchemy Apothecary',
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(928.0, 672.0),
+          position: Vector2(988.0, 658.0),
           upgradeId: 'potent_distilling',
           upgradeName: 'Potent Distilling',
           upgradeDescription: '+0.5% potion healing potency per level',
@@ -2436,7 +2461,7 @@ class GameConfig {
           name: "Warrior's Hall",
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(928.0, 864.0),
+          position: Vector2(988.0, 922.0),
           guildClass: HeroRole.squire,
           upgradeId: 'shield_drills',
           upgradeName: 'Shield Drills',
@@ -2450,7 +2475,7 @@ class GameConfig {
           name: "Mage's Tower",
           footprintWidthTiles: 2,
           footprintHeightTiles: 2,
-          position: Vector2(928.0, 992.0),
+          position: Vector2(882.0, 658.0),
           guildClass: HeroRole.apprentice,
           upgradeId: 'mana_condenser',
           upgradeName: 'Mana Condenser',

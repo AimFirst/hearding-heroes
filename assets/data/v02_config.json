@@ -91,7 +91,7 @@
       "id": "inn_cozy_tavern",
       "name": "Inn & Cozy Tavern",
       "footprintTiles": { "width": 3, "height": 3 },
-      "position": { "x": 1440.0, "y": 1440.0 },
+      "position": { "x": 1464.0, "y": 1466.0 },
       "basePassiveGoldPerMin": 90,
       "microUpgrade": {
         "id": "cozy_beds",
@@ -106,7 +106,7 @@
       "id": "weapon_smithy",
       "name": "Weapon & Armor Smithy",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 1408.0, "y": 1728.0 },
+      "position": { "x": 1412.0, "y": 1722.0 },
       "basePassiveGoldPerMin": 72,
       "microUpgrade": {
         "id": "master_anvil",
@@ -121,7 +121,7 @@
       "id": "apothecary",
       "name": "Alchemy Apothecary",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 1728.0, "y": 1408.0 },
+      "position": { "x": 1788.0, "y": 1458.0 },
       "basePassiveGoldPerMin": 60,
       "microUpgrade": {
         "id": "potent_distilling",
@@ -136,7 +136,7 @@
       "id": "warriors_hall",
       "name": "Warrior's Hall",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 1728.0, "y": 1728.0 },
+      "position": { "x": 1788.0, "y": 1722.0 },
       "guildClass": "squire",
       "basePassiveGoldPerMin": 48,
       "microUpgrade": {
@@ -152,7 +152,7 @@
       "id": "mages_tower",
       "name": "Mage's Tower",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 1600.0, "y": 1408.0 },
+      "position": { "x": 1682.0, "y": 1458.0 },
       "guildClass": "apprentice",
       "basePassiveGoldPerMin": 48,
       "microUpgrade": {

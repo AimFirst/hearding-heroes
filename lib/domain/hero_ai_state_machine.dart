@@ -6,6 +6,8 @@ import 'dungeon_system.dart';
 import 'economy_system.dart';
 import 'models.dart';
 import 'skill_tree.dart';
+import 'town_layout.dart';
+import 'town_navigation.dart';
 
 /// Deterministic daily finite-state-machine and gate pathfinder for heroes.
 class HeroAiStateMachine {
@@ -175,6 +177,38 @@ class HeroAiStateMachine {
     _maybeEmitPersonalityBark(hero, events);
   }
 
+  Vector2 _doorwayFor(BuildingState building) {
+    final String? pid = building.plotId;
+    if (pid != null) {
+      final TownPlot? plot = TownLayoutCatalog.byId(pid);
+      if (plot != null) {
+        return plot.doorwayPosition(
+          config.world.townCenter.x,
+          config.world.townCenter.y,
+        );
+      }
+    }
+    final double halfH = building.padHeight > 0.0
+        ? building.padHeight / 2.0
+        : (building.footprintHeightTiles * config.world.tileSize) / 2.0;
+    return Vector2(building.position.x, building.position.y + halfH + 8.0);
+  }
+
+  void _enterBuilding(HeroEntity hero, BuildingState building) {
+    final Vector2 door = _doorwayFor(building);
+    hero.position = door;
+    hero.insideBuildingId = building.id;
+    hero.velocity = Vector2.zero();
+    building.doorGlowRemaining = 0.45;
+  }
+
+  void _exitBuilding(HeroEntity hero, BuildingState building) {
+    hero.insideBuildingId = null;
+    hero.position = _doorwayFor(building);
+    hero.doorTransitionRemaining = 0.28;
+    building.doorGlowRemaining = 0.45;
+  }
+
   void _tickRestAtLodging(
     HeroEntity hero,
     BuildingState? lodging,
@@ -182,17 +216,19 @@ class HeroAiStateMachine {
     double dt, {
     SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
   }) {
+    final Vector2? door = lodging != null ? _doorwayFor(lodging) : null;
     if (lodging != null &&
+        door != null &&
         hero.insideBuildingId != lodging.id &&
-        hero.position.distanceTo(lodging.position) > 14.0) {
+        hero.position.distanceTo(door) > 16.0) {
       hero.insideBuildingId = null;
-      _moveWithTownGates(hero, lodging.position, gridSize, dt);
+      _moveWithTownGates(hero, door, gridSize, dt);
       hero.statusText = 'Heading to ${lodging.name}';
       return;
     }
 
-    if (lodging != null) {
-      hero.insideBuildingId = lodging.id;
+    if (lodging != null && hero.insideBuildingId != lodging.id) {
+      _enterBuilding(hero, lodging);
     }
     hero.velocity = Vector2.zero();
 
@@ -227,9 +263,10 @@ class HeroAiStateMachine {
         hero.currentMp >= hero.maxMp - 0.5) {
       hero.currentHp = hero.maxHp.toDouble();
       hero.currentMp = hero.maxMp.toDouble();
-      hero.insideBuildingId = null;
       if (lodging != null) {
-        hero.position = Vector2(lodging.position.x, lodging.position.y + 44.0);
+        _exitBuilding(hero, lodging);
+      } else {
+        hero.insideBuildingId = null;
       }
       hero.shopSubStep = 0;
       hero.state = HeroState.shopTown;
@@ -290,21 +327,19 @@ class HeroAiStateMachine {
             );
           }
         }
-        hero.insideBuildingId = null;
-        hero.position =
-            Vector2(apothecary.position.x, apothecary.position.y + 36.0);
+        _exitBuilding(hero, apothecary);
         hero.shopSubStep = 1;
       } else if (potionItem != null &&
           apothecary != null &&
           economy.needsPotions(hero, potionItem)) {
-        if (hero.position.distanceTo(apothecary.position) > 18.0) {
-          _moveWithTownGates(hero, apothecary.position, gridSize, dt);
+        final Vector2 door = _doorwayFor(apothecary);
+        if (hero.position.distanceTo(door) > 18.0) {
+          _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Visiting Apothecary';
           return;
         }
-        hero.insideBuildingId = apothecary.id;
+        _enterBuilding(hero, apothecary);
         hero.buildingVisitRemaining = 2.0;
-        hero.velocity = Vector2.zero();
         hero.statusText = 'Shopping at Apothecary';
         return;
       } else {
@@ -350,18 +385,17 @@ class HeroAiStateMachine {
             ),
           );
         }
-        hero.insideBuildingId = null;
-        hero.position = Vector2(smithy.position.x, smithy.position.y + 36.0);
+        _exitBuilding(hero, smithy);
         hero.shopSubStep = 2;
       } else if (upgrade != null && smithy != null) {
-        if (hero.position.distanceTo(smithy.position) > 18.0) {
-          _moveWithTownGates(hero, smithy.position, gridSize, dt);
+        final Vector2 door = _doorwayFor(smithy);
+        if (hero.position.distanceTo(door) > 18.0) {
+          _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Shopping at Smithy';
           return;
         }
-        hero.insideBuildingId = smithy.id;
+        _enterBuilding(hero, smithy);
         hero.buildingVisitRemaining = 2.5;
-        hero.velocity = Vector2.zero();
         hero.statusText = 'Fitting gear at Smithy';
         return;
       } else {
@@ -406,17 +440,16 @@ class HeroAiStateMachine {
           ),
         );
       }
-      hero.insideBuildingId = null;
-      hero.position = Vector2(bakery.position.x, bakery.position.y + 36.0);
+      _exitBuilding(hero, bakery);
     } else if (pastry != null && bakery != null) {
-      if (hero.position.distanceTo(bakery.position) > 18.0) {
-        _moveWithTownGates(hero, bakery.position, gridSize, dt);
+      final Vector2 door = _doorwayFor(bakery);
+      if (hero.position.distanceTo(door) > 18.0) {
+        _moveWithTownGates(hero, door, gridSize, dt);
         hero.statusText = 'Visiting Cozy Bakery';
         return;
       }
-      hero.insideBuildingId = bakery.id;
+      _enterBuilding(hero, bakery);
       hero.buildingVisitRemaining = 1.6;
-      hero.velocity = Vector2.zero();
       hero.statusText = 'Snack break at Cozy Bakery';
       return;
     }
@@ -543,17 +576,16 @@ class HeroAiStateMachine {
             ),
           );
         }
-        hero.insideBuildingId = null;
-        hero.position = Vector2(specHall.position.x, specHall.position.y + 36.0);
+        _exitBuilding(hero, specHall);
       } else if (specHall != null) {
-        if (hero.position.distanceTo(specHall.position) > 18.0) {
-          _moveWithTownGates(hero, specHall.position, gridSize, dt);
+        final Vector2 door = _doorwayFor(specHall);
+        if (hero.position.distanceTo(door) > 18.0) {
+          _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Heading to ${specHall.name}';
           return;
         }
-        hero.insideBuildingId = specHall.id;
+        _enterBuilding(hero, specHall);
         hero.buildingVisitRemaining = 2.4;
-        hero.velocity = Vector2.zero();
         hero.statusText = 'Promoting to ${targetDef.displayName}';
         return;
       }
@@ -596,17 +628,16 @@ class HeroAiStateMachine {
           ),
         );
       }
-      hero.insideBuildingId = null;
-      hero.position = Vector2(skillHall.position.x, skillHall.position.y + 36.0);
+      _exitBuilding(hero, skillHall);
     } else if (skill != null && skillHall != null) {
-      if (hero.position.distanceTo(skillHall.position) > 18.0) {
-        _moveWithTownGates(hero, skillHall.position, gridSize, dt);
+      final Vector2 door = _doorwayFor(skillHall);
+      if (hero.position.distanceTo(door) > 18.0) {
+        _moveWithTownGates(hero, door, gridSize, dt);
         hero.statusText = 'Heading to ${skillHall.name}';
         return;
       }
-      hero.insideBuildingId = skillHall.id;
+      _enterBuilding(hero, skillHall);
       hero.buildingVisitRemaining = 3.0;
-      hero.velocity = Vector2.zero();
       hero.statusText = 'Training at ${skillHall.name}';
       return;
     }
@@ -708,17 +739,25 @@ class HeroAiStateMachine {
     }
 
     // If moving toward a distant target outside town and the direct path cuts
-    // across the walled town enclosure, steer around the nearest outside corner.
+    // across the walled town enclosure, route cleanly around outside corners.
     if (action.type == CombatActionType.moveToTarget && !heroInside) {
-      final Vector2? corner = _waypointAroundTownWalls(
+      final List<Vector2> outerRoute = TownNavigation.computeOutsideRoute(
         hero.position,
         target.position,
         config.world,
         gridSize,
       );
-      if (corner != null) {
+      if (outerRoute.length > 1) {
+        final Vector2 corner = outerRoute.first;
         final Vector2 prev = hero.position.clone();
         hero.position.moveToward(corner, hero.effectiveMoveSpeed * dt);
+        hero.position = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: hero.position,
+          world: config.world,
+          gridSize: gridSize,
+          allowGatePassage: false,
+        );
         if (dt > 1e-6) {
           hero.velocity = (hero.position - prev) * (1.0 / dt);
         }
@@ -773,6 +812,8 @@ class HeroAiStateMachine {
       events: events,
       onMonsterDefeated: onMonsterDefeated,
       onHeroKnockedOut: onHeroKnockedOut,
+      world: config.world,
+      activeTownGridSize: gridSize,
     );
   }
 
@@ -809,14 +850,19 @@ class HeroAiStateMachine {
     int gridSize,
     double dt,
   ) {
-    final Vector2 dest = lodging?.position ?? config.world.townCenter;
+    final Vector2 dest =
+        lodging != null ? _doorwayFor(lodging) : config.world.townCenter;
     hero.statusText = lodging != null && lodging.kind == BuildingKind.residentialLot
         ? 'Returning home'
         : 'Returning to Inn';
-    if (hero.position.distanceTo(dest) <= 14.0) {
-      hero.velocity = Vector2.zero();
+    if (hero.position.distanceTo(dest) <= 16.0) {
+      if (lodging != null) {
+        _enterBuilding(hero, lodging);
+      } else {
+        hero.velocity = Vector2.zero();
+        hero.insideBuildingId = null;
+      }
       hero.state = HeroState.restAtInn;
-      hero.insideBuildingId = lodging?.id;
       hero.buildingVisitRemaining = 2.0;
       hero.statusText = 'Resting at ${lodging?.name ?? 'Inn'}';
       return;
@@ -883,130 +929,26 @@ class HeroAiStateMachine {
     int gridSize,
     double dt,
   ) {
-    final WorldConfig w = config.world;
-    final bool heroInside = w.isInsideTownForGrid(hero.position, gridSize);
-    final bool destInside = w.isInsideTownForGrid(destination, gridSize);
     final double speed = hero.effectiveMoveSpeed;
-
-    Vector2 waypoint = destination;
-    if (heroInside != destInside) {
-      final Vector2 south = w.southGateForGrid(gridSize);
-      final Vector2 east = w.eastGateForGrid(gridSize);
-      final double southCost =
-          hero.position.distanceTo(south) + south.distanceTo(destination);
-      final double eastCost =
-          hero.position.distanceTo(east) + east.distanceTo(destination);
-      final bool useSouth = southCost <= eastCost;
-      final Vector2 gate = useSouth ? south : east;
-      // Offset 36px across the wall boundary so the hero clears the gate.
-      final double crossOffset = heroInside ? 36.0 : -36.0;
-      waypoint = useSouth
-          ? Vector2(gate.x, gate.y + crossOffset)
-          : Vector2(gate.x + crossOffset, gate.y);
-    } else if (!heroInside) {
-      final Vector2? corner = _waypointAroundTownWalls(
-        hero.position,
-        destination,
-        w,
-        gridSize,
-      );
-      if (corner != null) {
-        waypoint = corner;
-      }
-    }
-
+    final Vector2 waypoint = TownNavigation.computeNextMoveWaypoint(
+      from: hero.position,
+      to: destination,
+      world: config.world,
+      gridSize: gridSize,
+    );
     final Vector2 prev = hero.position.clone();
-    hero.position.moveToward(waypoint, speed * dt);
+    final Vector2 candidate = hero.position.clone()
+      ..moveToward(waypoint, speed * dt);
+    hero.position = TownNavigation.resolveWallCollision(
+      prevPos: prev,
+      desiredPos: candidate,
+      world: config.world,
+      gridSize: gridSize,
+      allowGatePassage: true,
+    );
     if (dt > 1e-6) {
       hero.velocity = (hero.position - prev) * (1.0 / dt);
     }
-  }
-
-  /// Returns an outside-wall corner waypoint if the straight line from [from]
-  /// to [to] crosses the walled town enclosure, or `null` if unobstructed.
-  Vector2? _waypointAroundTownWalls(
-    Vector2 from,
-    Vector2 to,
-    WorldConfig w,
-    int gridSize,
-  ) {
-    final double minX = w.minXForGrid(gridSize);
-    final double maxX = w.maxXForGrid(gridSize);
-    final double minY = w.minYForGrid(gridSize);
-    final double maxY = w.maxYForGrid(gridSize);
-    if (!_segmentIntersectsRect(
-      from,
-      to,
-      minX - 4.0,
-      minY - 4.0,
-      maxX + 4.0,
-      maxY + 4.0,
-    )) {
-      return null;
-    }
-
-    const double pad = 32.0;
-    if (from.y >= maxY) {
-      return to.x < w.townCenter.x
-          ? Vector2(minX - pad, maxY + pad)
-          : Vector2(maxX + pad, maxY + pad);
-    }
-    if (from.y <= minY) {
-      return to.x < w.townCenter.x
-          ? Vector2(minX - pad, minY - pad)
-          : Vector2(maxX + pad, minY - pad);
-    }
-    if (from.x >= maxX) {
-      return to.y < w.townCenter.y
-          ? Vector2(maxX + pad, minY - pad)
-          : Vector2(maxX + pad, maxY + pad);
-    }
-    return to.y < w.townCenter.y
-        ? Vector2(minX - pad, minY - pad)
-        : Vector2(minX - pad, maxY + pad);
-  }
-
-  bool _segmentIntersectsRect(
-    Vector2 p0,
-    Vector2 p1,
-    double minX,
-    double minY,
-    double maxX,
-    double maxY,
-  ) {
-    final double dx = p1.x - p0.x;
-    final double dy = p1.y - p0.y;
-    double tMin = 0.0;
-    double tMax = 1.0;
-
-    bool clip(double p, double q) {
-      if (p.abs() < 1e-9) {
-        return q >= 0.0;
-      }
-      final double r = q / p;
-      if (p < 0.0) {
-        if (r > tMax) {
-          return false;
-        }
-        if (r > tMin) {
-          tMin = r;
-        }
-      } else {
-        if (r < tMin) {
-          return false;
-        }
-        if (r < tMax) {
-          tMax = r;
-        }
-      }
-      return true;
-    }
-
-    if (!clip(-dx, p0.x - minX)) return false;
-    if (!clip(dx, maxX - p0.x)) return false;
-    if (!clip(-dy, p0.y - minY)) return false;
-    if (!clip(dy, maxY - p0.y)) return false;
-    return tMin <= tMax;
   }
 
   ItemDefinition? _findPotionItem(

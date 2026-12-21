@@ -107,8 +107,8 @@
         "height": 3
       },
       "position": {
-        "x": 1440.0,
-        "y": 1440.0
+        "x": 1464.0,
+        "y": 1466.0
       },
       "basePassiveGoldPerMin": 90,
       "microUpgrade": {
@@ -128,8 +128,8 @@
         "height": 2
       },
       "position": {
-        "x": 1408.0,
-        "y": 1728.0
+        "x": 1412.0,
+        "y": 1722.0
       },
       "basePassiveGoldPerMin": 72,
       "microUpgrade": {
@@ -149,8 +149,8 @@
         "height": 2
       },
       "position": {
-        "x": 1728.0,
-        "y": 1408.0
+        "x": 1788.0,
+        "y": 1458.0
       },
       "basePassiveGoldPerMin": 60,
       "microUpgrade": {
@@ -170,8 +170,8 @@
         "height": 2
       },
       "position": {
-        "x": 1728.0,
-        "y": 1728.0
+        "x": 1788.0,
+        "y": 1722.0
       },
       "guildClass": "squire",
       "basePassiveGoldPerMin": 48,
@@ -192,8 +192,8 @@
         "height": 2
       },
       "position": {
-        "x": 1600.0,
-        "y": 1408.0
+        "x": 1682.0,
+        "y": 1458.0
       },
       "guildClass": "apprentice",
       "basePassiveGoldPerMin": 48,

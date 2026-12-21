@@ -927,6 +927,9 @@ class BuildingState {
     this.grandmasterWingCost = 0,
     this.tier2ClassId,
     this.tier3ClassId,
+    this.plotId,
+    this.padWidth = 0.0,
+    this.padHeight = 0.0,
   });
 
   /// Building identifier (e.g., `inn_cozy_tavern`).
@@ -998,6 +1001,18 @@ class BuildingState {
 
   /// Tier-3 capstone class enabled once the Grandmaster Wing is built.
   final HeroClassId? tier3ClassId;
+
+  /// Curated plot ID occupied by this building, if placed on a district plot.
+  String? plotId;
+
+  /// Curated courtyard pad width (`0.0` falls back to tile footprint).
+  double padWidth;
+
+  /// Curated courtyard pad height (`0.0` falls back to tile footprint).
+  double padHeight;
+
+  /// Transient golden doorway threshold glow remaining in seconds.
+  double doorGlowRemaining = 0.0;
 
   /// Knockout recovery speed bonus granted to the resident homeowner.
   double get housingRecoveryBonus => switch (housingTier) {
@@ -1407,6 +1422,9 @@ class HeroEntity {
 
   /// Remaining golden level-up outline pulse timer in seconds.
   double levelUpPulseRemaining = 0.0;
+
+  /// Remaining doorway step-out emerge animation timer in seconds.
+  double doorTransitionRemaining = 0.0;
 
   /// Remaining radiant fanfare pulse timer after purchasing a Class Promotion.
   double promotionPulseRemaining = 0.0;
@@ -1823,6 +1841,9 @@ class HeroEntity {
     }
     if (levelUpPulseRemaining > 0.0) {
       levelUpPulseRemaining = math.max(0.0, levelUpPulseRemaining - dt);
+    }
+    if (doorTransitionRemaining > 0.0) {
+      doorTransitionRemaining = math.max(0.0, doorTransitionRemaining - dt);
     }
     if (promotionPulseRemaining > 0.0) {
       promotionPulseRemaining = math.max(0.0, promotionPulseRemaining - dt);

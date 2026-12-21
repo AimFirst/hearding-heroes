@@ -1,0 +1,420 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:herding_heroes/domain/domain.dart';
+
+void main() {
+  test('All curated plots are non-overlapping, clear of avenues/plaza, and meet tier capacity',
+      () {
+    final List<TownPlot> plots = TownLayoutCatalog.allPlots;
+
+    // 1. Unique IDs & zero overlap between any two plots.
+    final Set<String> seenIds = <String>{};
+    for (int i = 0; i < plots.length; i++) {
+      final TownPlot a = plots[i];
+      expect(seenIds.add(a.id), isTrue, reason: 'Duplicate plot id ${a.id}');
+
+      // Must fit strictly inside wall bounds for its own required Charter rank.
+      final int gridForRank = switch (a.requiredCharterStar) {
+        1 => 8,
+        2 => 12,
+        3 => 16,
+        4 => 20,
+        _ => 24,
+      };
+      expect(
+        a.fitsInsideGrid(gridForRank),
+        isTrue,
+        reason: '${a.id} exceeds wall bounds for ${a.requiredCharterStar}★ ($gridForRank x $gridForRank)',
+      );
+
+      // Must not overlap central Plaza Well (r = 54) or 4 Main Avenues (|x| < 22 or |y| < 22).
+      expect(
+        a.rightOffset <= -24.0 || a.leftOffset >= 24.0,
+        isTrue,
+        reason: '${a.id} overlaps North/South Main Avenue',
+      );
+      expect(
+        a.bottomOffset <= -24.0 || a.topOffset >= 24.0,
+        isTrue,
+        reason: '${a.id} overlaps East/West Main Avenue',
+      );
+
+      for (int j = i + 1; j < plots.length; j++) {
+        final TownPlot b = plots[j];
+        final bool overlapX =
+            a.leftOffset < b.rightOffset && a.rightOffset > b.leftOffset;
+        final bool overlapY =
+            a.topOffset < b.bottomOffset && a.bottomOffset > b.topOffset;
+        expect(
+          overlapX && overlapY,
+          isFalse,
+          reason: 'Plots ${a.id} and ${b.id} overlap',
+        );
+      }
+    }
+
+    // 2. Verify tier capacity guarantees.
+    final int open1StarMedium = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar == 1 &&
+              p.size == PlotSize.medium &&
+              p.starterBuildingId == null,
+        )
+        .length;
+    expect(open1StarMedium, greaterThanOrEqualTo(2));
+
+    final int cottagesAt2Star = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar <= 2 && p.size == PlotSize.cottage,
+        )
+        .length;
+    expect(cottagesAt2Star, greaterThanOrEqualTo(10));
+
+    final int grandAt3Star = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar <= 3 && p.size == PlotSize.grand,
+        )
+        .length;
+    expect(grandAt3Star, greaterThanOrEqualTo(1));
+
+    final int largeBy3Star = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar <= 3 &&
+              p.size == PlotSize.large &&
+              p.starterBuildingId == null,
+        )
+        .length;
+    expect(largeBy3Star, greaterThanOrEqualTo(9));
+  });
+
+  test('Curated plot API constructs and moves buildings while blocking invalid plots',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV02();
+    final List<TownPlot> scoutPlots =
+        engine.availablePlotsForBlueprint('scouts_lodge');
+    expect(scoutPlots.length, greaterThanOrEqualTo(2));
+
+    // Rejects wrong plot size (Inn/large plot for 2x2 Scout's Lodge).
+    expect(
+      engine.constructBuildingOnPlot('scouts_lodge', 'plot_1_inn'),
+      isNull,
+    );
+
+    // Valid open 1★ medium plot succeeds and binds pad metadata.
+    final TownPlot chosen = scoutPlots.first;
+    final BuildingState? built =
+        engine.constructBuildingOnPlot('scouts_lodge', chosen.id);
+    expect(built, isNotNull);
+    expect(built!.plotId, equals(chosen.id));
+    expect(engine.isPlotOccupied(chosen.id), isTrue);
+
+    // Duplicate placement on occupied plot fails.
+    expect(
+      engine.constructBuildingOnPlot('acolytes_chapel', chosen.id),
+      isNull,
+    );
+
+    // Promote to 2★ and relocate Scout's Lodge to an open 2★ medium plot.
+    for (int i = 0; i < 3; i++) {
+      engine.heroes[i].level = 5;
+    }
+    engine.treasuryGold = 5000;
+    engine.bossShards = 3;
+    expect(engine.promoteCharter(), isTrue);
+
+    final List<TownPlot> moveTargets =
+        engine.availablePlotsForBuildingMove('scouts_lodge');
+    final TownPlot dest =
+        moveTargets.firstWhere((TownPlot p) => p.requiredCharterStar == 2);
+    expect(engine.moveBuildingToPlot('scouts_lodge', dest.id), isTrue);
+    expect(built.plotId, equals(dest.id));
+    expect(engine.isPlotOccupied(chosen.id), isFalse);
+    expect(engine.isPlotOccupied(dest.id), isTrue);
+  });
+
+  test('4-gate pathing crosses walls strictly inside cardinal gate openings', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+
+    // Test routing from Inn doorway to targets outside all 4 cardinal walls.
+    final List<Vector2> targets = <Vector2>[
+      Vector2(1600.0, 1000.0), // North
+      Vector2(1600.0, 2200.0), // South
+      Vector2(2200.0, 1600.0), // East
+      Vector2(1000.0, 1600.0), // West
+      Vector2(1140.0, 1140.0), // NW Wolves
+    ];
+
+    for (final Vector2 target in targets) {
+      squire.position = engine.doorwayForBuilding(
+        engine.buildings['inn_cozy_tavern']!,
+      );
+      squire.insideBuildingId = null;
+      squire.state = HeroState.patrolHunt;
+
+      bool wasInside = w.isInsideTownForGrid(squire.position, grid);
+      bool crossedWall = false;
+      for (int i = 0; i < 400; i++) {
+        final Vector2 prev = squire.position.clone();
+        final Vector2 wp = TownNavigation.computeNextMoveWaypoint(
+          from: prev,
+          to: target,
+          world: w,
+          gridSize: grid,
+        );
+        final Vector2 next = prev.clone()..moveToward(wp, 8.5);
+        squire.position = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: next,
+          world: w,
+          gridSize: grid,
+          allowGatePassage: true,
+        );
+        final bool isInside = w.isInsideTownForGrid(squire.position, grid);
+        if (wasInside != isInside) {
+          crossedWall = true;
+          final bool inNsGate = (squire.position.x - w.townCenter.x).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          final bool inEwGate = (squire.position.y - w.townCenter.y).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          expect(
+            inNsGate || inEwGate,
+            isTrue,
+            reason:
+                'Hero crossed wall outside gate corridor at ${squire.position} heading to $target',
+          );
+        }
+        wasInside = isInside;
+        if (squire.position.distanceTo(target) < 12.0) {
+          break;
+        }
+      }
+      expect(crossedWall, isTrue);
+      expect(squire.position.distanceTo(target), lessThan(20.0));
+    }
+  });
+
+  test('Kiting hero and chasing monster never clip inside town walls', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV02();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+    final double maxY = w.maxYForGrid(grid);
+
+    // Apprentice just outside South wall kiting north directly into the wall.
+    final HeroEntity apprentice =
+        HeroEntity.createApprentice(position: Vector2(1450.0, maxY + 22.0));
+    apprentice.state = HeroState.patrolHunt;
+    final MonsterEntity wolf = MonsterEntity.createTimberWolf(
+      position: Vector2(1450.0, maxY + 60.0),
+    );
+
+    for (int i = 0; i < 60; i++) {
+      final CombatAction action = CombatSystem.evaluateHeroAction(
+        apprentice,
+        <MonsterEntity>[wolf],
+        0.1,
+      );
+      engine.combat.executeHeroCombatAction(
+        hero: apprentice,
+        action: action,
+        allMonsters: <MonsterEntity>[wolf],
+        skillById: const <String, SkillDefinition>{},
+        worldWidth: w.width,
+        worldHeight: w.height,
+        dt: 0.1,
+        potionPotencyBonus: 0.0,
+        warriorSkillBonus: 0.0,
+        mageSpellBonus: 0.0,
+        events: <SimulationEvent>[],
+        onMonsterDefeated: (_, __) {},
+        world: w,
+        activeTownGridSize: grid,
+      );
+      expect(
+        w.isInsideTownForGrid(apprentice.position, grid),
+        isFalse,
+        reason: 'Kiting hero clipped inside wall at ${apprentice.position}',
+      );
+    }
+
+    // Monster chasing hero who retreated inside South Gate de-aggros & stays outside.
+    final HeroEntity insideHero =
+        HeroEntity.createSquire(position: Vector2(1600.0, maxY - 40.0));
+    insideHero.state = HeroState.patrolHunt;
+    final MonsterEntity chaser = MonsterEntity.createTimberWolf(
+      position: Vector2(1600.0, maxY + 30.0),
+    );
+    chaser.homePosition.x = 1600.0;
+    chaser.homePosition.y = maxY + 180.0;
+    chaser.targetHeroId = insideHero.id;
+
+    for (int i = 0; i < 60; i++) {
+      engine.combat.tickMonsters(
+        monsters: <MonsterEntity>[chaser],
+        heroes: <HeroEntity>[insideHero],
+        dt: 0.1,
+        events: <SimulationEvent>[],
+        onHeroKnockedOut: (_) {},
+        world: w,
+        activeTownGridSize: grid,
+      );
+      expect(chaser.targetHeroId, isNull);
+      expect(w.isInsideTownForGrid(chaser.position, grid), isFalse);
+    }
+  });
+
+  test('Rescue Cart exits and re-enters strictly through cardinal gates', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV02();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+
+    final HeroEntity squire =
+        engine.heroes.firstWhere((HeroEntity h) => h.role == HeroRole.squire);
+    squire.position = Vector2(1140.0, 1140.0); // NW Timber Wolf camp
+    squire.insideBuildingId = null;
+    squire.applyDamage(9999);
+
+    bool wasInside = w.isInsideTownForGrid(engine.rescueCart.position, grid);
+    int gateCrossings = 0;
+    for (int i = 0; i < 400 && squire.isKnockedOut; i++) {
+      engine.tick(0.1);
+      final bool isInside =
+          w.isInsideTownForGrid(engine.rescueCart.position, grid);
+      if (wasInside != isInside) {
+        gateCrossings += 1;
+        final bool inNsGate =
+            (engine.rescueCart.position.x - w.townCenter.x).abs() <=
+                TownNavigation.gatePassHalfWidth + 2.0;
+        final bool inEwGate =
+            (engine.rescueCart.position.y - w.townCenter.y).abs() <=
+                TownNavigation.gatePassHalfWidth + 2.0;
+        expect(
+          inNsGate || inEwGate,
+          isTrue,
+          reason:
+              'Rescue cart crossed wall outside gate at ${engine.rescueCart.position}',
+        );
+      }
+      wasInside = isInside;
+    }
+
+    expect(gateCrossings, greaterThanOrEqualTo(2));
+    expect(squire.state, equals(HeroState.restAtInn));
+  });
+
+  test('Returning heroes around all 4 gates never circle or stall at 60 FPS', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+    final double minX = w.minXForGrid(grid);
+    final double maxX = w.maxXForGrid(grid);
+    final double minY = w.minYForGrid(grid);
+    final double maxY = w.maxYForGrid(grid);
+    final double cx = w.townCenter.x;
+    final double cy = w.townCenter.y;
+    final Vector2 innDoor =
+        engine.doorwayForBuilding(engine.buildings['inn_cozy_tavern']!);
+
+    const double dt = 1.0 / 60.0;
+    final List<Vector2> starts = <Vector2>[
+      // Exact reproduced coordinate from 60 FPS recording.
+      Vector2(1585.6, 1857.3),
+    ];
+    for (double lateral = -48.0; lateral <= 48.0; lateral += 16.0) {
+      for (final double dist in <double>[0.5, 4.0, 12.0, 32.0, 60.0]) {
+        starts.add(Vector2(cx + lateral, minY - dist)); // North gate
+        starts.add(Vector2(cx + lateral, maxY + dist)); // South gate
+        starts.add(Vector2(minX - dist, cy + lateral)); // West gate
+        starts.add(Vector2(maxX + dist, cy + lateral)); // East gate
+      }
+    }
+
+    for (final Vector2 start in starts) {
+      final HeroEntity hero = HeroEntity.createSquire(position: start.clone());
+      hero.state = HeroState.returnTown;
+      bool wasInside = w.isInsideTownForGrid(hero.position, grid);
+      bool reached = false;
+      for (int step = 0; step < 900; step++) {
+        final Vector2 prev = hero.position.clone();
+        final Vector2 wp = TownNavigation.computeNextMoveWaypoint(
+          from: prev,
+          to: innDoor,
+          world: w,
+          gridSize: grid,
+        );
+        final Vector2 cand = prev.clone()
+          ..moveToward(wp, hero.effectiveMoveSpeed * dt);
+        hero.position = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: cand,
+          world: w,
+          gridSize: grid,
+          allowGatePassage: true,
+        );
+        final bool isInside = w.isInsideTownForGrid(hero.position, grid);
+        if (wasInside != isInside) {
+          final bool inNsGate = (hero.position.x - cx).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          final bool inEwGate = (hero.position.y - cy).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          expect(
+            inNsGate || inEwGate,
+            isTrue,
+            reason: 'Hero from $start crossed wall outside gate at ${hero.position}',
+          );
+        }
+        wasInside = isInside;
+        if (hero.position.distanceTo(innDoor) <= 16.0) {
+          reached = true;
+          break;
+        }
+      }
+      expect(
+        reached,
+        isTrue,
+        reason: 'Hero starting at $start stalled at ${hero.position}',
+      );
+    }
+
+    // 180-second live simulation at 60 FPS with zero returnTown stalls.
+    final SimulationEngine sim = SimulationEngine.createDefaultV04();
+    expect(sim.unlockItem('potion_minor_hp'), isTrue);
+    final Map<String, Vector2> lastSample = <String, Vector2>{};
+    final Map<String, int> stallSamples = <String, int>{};
+
+    for (int tick = 0; tick < 60 * 180; tick++) {
+      sim.tick(dt);
+      if (tick % 30 == 0) {
+        for (final HeroEntity h in sim.heroes) {
+          if (h.isInsideBuilding ||
+              h.isKnockedOut ||
+              h.state != HeroState.returnTown) {
+            stallSamples[h.id] = 0;
+            lastSample[h.id] = h.position.clone();
+            continue;
+          }
+          final Vector2? prev = lastSample[h.id];
+          if (prev != null && prev.distanceTo(h.position) < 20.0) {
+            final int count = (stallSamples[h.id] ?? 0) + 1;
+            stallSamples[h.id] = count;
+            expect(
+              count,
+              lessThan(4),
+              reason:
+                  '${h.name} stalled in returnTown near ${h.position} at t=${(tick * dt).toStringAsFixed(1)}s',
+            );
+          } else {
+            stallSamples[h.id] = 0;
+          }
+          lastSample[h.id] = h.position.clone();
+        }
+      }
+    }
+  });
+}

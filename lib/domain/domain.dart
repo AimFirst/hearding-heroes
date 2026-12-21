@@ -11,3 +11,5 @@ export 'prestige_system.dart';
 export 'rescue_cart_system.dart';
 export 'simulation_engine.dart';
 export 'skill_tree.dart';
+export 'town_layout.dart';
+export 'town_navigation.dart';

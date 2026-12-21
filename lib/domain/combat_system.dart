@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'config.dart';
 import 'dungeon_system.dart';
 import 'models.dart';
 import 'skill_tree.dart';
+import 'town_navigation.dart';
 
 /// Decision output produced by [CombatSystem.evaluateHeroAction].
 class CombatAction {
@@ -556,6 +558,8 @@ class CombatSystem {
     SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
     bool emitInDungeon = false,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     if (action.type == CombatActionType.idle) {
       hero.velocity = Vector2.zero();
@@ -586,10 +590,27 @@ class CombatSystem {
         action.type == CombatActionType.followAlly) {
       final Vector2 dir = action.moveDirection ?? Vector2.zero();
       final double speed = hero.effectiveMoveSpeed;
+      final Vector2 prev = hero.position.clone();
       final Vector2 step = dir * (speed * dt);
-      hero.position.x = (hero.position.x + step.x).clamp(24.0, worldWidth - 24.0);
-      hero.position.y = (hero.position.y + step.y).clamp(24.0, worldHeight - 24.0);
-      hero.velocity = dir * speed;
+      Vector2 candidate = Vector2(
+        (hero.position.x + step.x).clamp(24.0, worldWidth - 24.0),
+        (hero.position.y + step.y).clamp(24.0, worldHeight - 24.0),
+      );
+      if (world != null && activeTownGridSize != null) {
+        candidate = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: candidate,
+          world: world,
+          gridSize: activeTownGridSize,
+          allowGatePassage: false,
+        );
+      }
+      hero.position = candidate;
+      if (dt > 1e-6) {
+        hero.velocity = (hero.position - prev) * (1.0 / dt);
+      } else {
+        hero.velocity = dir * speed;
+      }
       return;
     }
 
@@ -631,6 +652,8 @@ class CombatSystem {
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
           emitInDungeon: emitInDungeon,
+          world: world,
+          activeTownGridSize: activeTownGridSize,
         );
         return;
       }
@@ -689,6 +712,8 @@ class CombatSystem {
     required double dt,
     required List<SimulationEvent> events,
     required void Function(HeroEntity downedHero) onHeroKnockedOut,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     const double aggroRadius = 210.0;
     const double leashRadius = 320.0;
@@ -700,21 +725,31 @@ class CombatSystem {
       }
       monster.tickTimers(dt);
 
-      // Validate current target lock; immediately de-aggro on knockout.
+      // Validate current target lock; immediately de-aggro on knockout or retreat inside walls.
       HeroEntity? target = _findHero(heroes, monster.targetHeroId);
+      final bool targetInsideTown = target != null &&
+          world != null &&
+          activeTownGridSize != null &&
+          world.isInsideTownForGrid(target.position, activeTownGridSize);
       if (target == null ||
           target.isKnockedOut ||
           target.state != HeroState.patrolHunt ||
+          targetInsideTown ||
           monster.position.distanceTo(monster.homePosition) > leashRadius) {
         monster.clearAggro();
         target = null;
       }
 
-      // Clean proximity targeting: engage closest patrolling hero within aggro range.
+      // Clean proximity targeting: engage closest patrolling hero outside walls.
       if (target == null) {
         double bestDist = aggroRadius;
         for (final HeroEntity hero in heroes) {
           if (hero.isKnockedOut || hero.state != HeroState.patrolHunt) {
+            continue;
+          }
+          if (world != null &&
+              activeTownGridSize != null &&
+              world.isInsideTownForGrid(hero.position, activeTownGridSize)) {
             continue;
           }
           final double d = monster.position.distanceTo(hero.position);
@@ -729,17 +764,36 @@ class CombatSystem {
       }
 
       if (target == null) {
-        // Return calmly to camp anchor.
+        // Return calmly to camp anchor around town walls.
         if (monster.position.distanceTo(monster.homePosition) > 4.0) {
-          final Vector2 dir =
-              (monster.homePosition - monster.position).normalized();
+          Vector2 waypoint = monster.homePosition;
+          if (world != null && activeTownGridSize != null) {
+            final List<Vector2> outer = TownNavigation.computeOutsideRoute(
+              monster.position,
+              monster.homePosition,
+              world,
+              activeTownGridSize,
+            );
+            if (outer.isNotEmpty) {
+              waypoint = outer.first;
+            }
+          }
+          final Vector2 dir = (waypoint - monster.position).normalized();
           if (dir.length > 1e-6) {
             monster.attackDirection = dir;
           }
-          monster.position.moveToward(
-            monster.homePosition,
-            monster.effectiveMoveSpeed * dt,
-          );
+          final Vector2 prev = monster.position.clone();
+          final Vector2 candidate = monster.position.clone()
+            ..moveToward(waypoint, monster.effectiveMoveSpeed * dt);
+          monster.position = (world != null && activeTownGridSize != null)
+              ? TownNavigation.resolveWallCollision(
+                  prevPos: prev,
+                  desiredPos: candidate,
+                  world: world,
+                  gridSize: activeTownGridSize,
+                  allowGatePassage: false,
+                )
+              : candidate;
         }
         continue;
       }
@@ -760,14 +814,34 @@ class CombatSystem {
       }
 
       if (distToHero > monsterAttackRange) {
-        final Vector2 dir = (target.position - monster.position).normalized();
+        Vector2 waypoint = target.position;
+        if (world != null && activeTownGridSize != null) {
+          final List<Vector2> outer = TownNavigation.computeOutsideRoute(
+            monster.position,
+            target.position,
+            world,
+            activeTownGridSize,
+          );
+          if (outer.isNotEmpty) {
+            waypoint = outer.first;
+          }
+        }
+        final Vector2 dir = (waypoint - monster.position).normalized();
         if (dir.length > 1e-6) {
           monster.attackDirection = dir;
         }
-        monster.position.moveToward(
-          target.position,
-          monster.effectiveMoveSpeed * dt,
-        );
+        final Vector2 prev = monster.position.clone();
+        final Vector2 candidate = monster.position.clone()
+          ..moveToward(waypoint, monster.effectiveMoveSpeed * dt);
+        monster.position = (world != null && activeTownGridSize != null)
+            ? TownNavigation.resolveWallCollision(
+                prevPos: prev,
+                desiredPos: candidate,
+                world: world,
+                gridSize: activeTownGridSize,
+                allowGatePassage: false,
+              )
+            : candidate;
       } else if (monster.attackCooldown <= 0.0) {
         monster.attackCooldown = monster.attackInterval;
         monster.attackLungeRemaining = 0.20;
@@ -1440,6 +1514,8 @@ class CombatSystem {
         onMonsterDefeated,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
     bool emitInDungeon = false,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     hero.velocity = Vector2.zero();
     hero.skillCooldowns[skill.id] =
@@ -1490,10 +1566,21 @@ class CombatSystem {
     if (skill.id == SkillCatalog.evasiveRoll.id) {
       final Vector2 away = action.moveDirection ?? Vector2(0.0, -1.0);
       const double tumbleDist = 62.0;
-      hero.position.x =
-          (hero.position.x + away.x * tumbleDist).clamp(24.0, worldWidth - 24.0);
-      hero.position.y =
-          (hero.position.y + away.y * tumbleDist).clamp(24.0, worldHeight - 24.0);
+      final Vector2 prev = hero.position.clone();
+      Vector2 candidate = Vector2(
+        (hero.position.x + away.x * tumbleDist).clamp(24.0, worldWidth - 24.0),
+        (hero.position.y + away.y * tumbleDist).clamp(24.0, worldHeight - 24.0),
+      );
+      if (world != null && activeTownGridSize != null) {
+        candidate = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: candidate,
+          world: world,
+          gridSize: activeTownGridSize,
+          allowGatePassage: false,
+        );
+      }
+      hero.position = candidate;
       hero.evasiveBuffRemaining = skill.durationSec * (1.0 + scoutSkillBonus);
       hero.attackLungeRemaining = 0.18;
       if (!hero.isInDungeon || emitInDungeon) {
@@ -1621,6 +1708,8 @@ class CombatSystem {
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
           emitInDungeon: emitInDungeon,
+          world: world,
+          activeTownGridSize: activeTownGridSize,
         );
       }
       return;
@@ -1644,6 +1733,8 @@ class CombatSystem {
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
           emitInDungeon: emitInDungeon,
+          world: world,
+          activeTownGridSize: activeTownGridSize,
         );
       }
     }
@@ -1659,6 +1750,8 @@ class CombatSystem {
     double extraCritChance = 0.0,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
     bool emitInDungeon = false,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     final bool isCrit =
         _random.nextDouble() < (0.12 + extraCritChance).clamp(0.0, 0.65);

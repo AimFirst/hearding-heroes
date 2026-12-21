@@ -79,10 +79,14 @@ class DioramaWorld extends World {
       ),
     );
 
-    // Grid overlay visible during Rearrange or tap-to-place construction mode.
-    await add(_TownGridOverlayComponent(engine: engine, viewModel: viewModel));
+    // Curated scenic plot highlight overlay during build or rearrange mode.
+    await add(_TownPlotOverlayComponent(
+      engine: engine,
+      viewModel: viewModel,
+      assets: assets,
+    ));
 
-    // Overhead timber gatehouse arches so heroes walk underneath them.
+    // Overhead timber gatehouse arches on all 4 cardinal gates.
     await add(_GateArchOverlayComponent(engine: engine));
 
     // Pre-bake static terrain, walls, corner towers, plaza, camps & trees.
@@ -216,12 +220,14 @@ class DioramaWorld extends World {
     final int gridSize = engine.activeTownGridSize;
 
     final dom.BiomeTheme biome = engine.currentBiome;
+    final List<List<Offset>> trailPolylines =
+        _buildWildsTrailPolylines(w, gridSize);
     _paintMeadowTerrain(canvas, w, gridSize, biome);
-    _paintCurvedWildsTrails(canvas, w, gridSize, biome);
+    _paintCurvedWildsTrails(canvas, w, gridSize, biome, trailPolylines);
     _paintTownCourtyard(canvas, w, gridSize, biome);
     _paintMonsterCamps(canvas, biome);
     _paintTownWallsAndTowers(canvas, w, gridSize, biome);
-    _paintPerimeterTrees(canvas, w, gridSize, biome);
+    _paintPerimeterTrees(canvas, w, gridSize, biome, trailPolylines);
 
     return recorder.endRecording();
   }
@@ -331,53 +337,77 @@ class DioramaWorld extends World {
     }
   }
 
+  List<List<Offset>> _buildWildsTrailPolylines(
+    dom.WorldConfig w,
+    int gridSize,
+  ) {
+    final List<List<Offset>> result = <List<Offset>>[];
+    final List<dom.Vector2> targets = <dom.Vector2>[
+      for (final dom.MonsterCamp camp in engine.camps)
+        if (camp.isUnlocked) camp.position,
+      for (final dom.DungeonPortalState portal in engine.dungeonPortals)
+        if (portal.isUnlocked) portal.position,
+    ];
+
+    for (final dom.Vector2 target in targets) {
+      final dom.CardinalGate gate =
+          dom.TownNavigation.chooseBestGate(w.townCenter, target, w, gridSize);
+      final dom.Vector2 gatePos = w.gatePositionForGrid(gate, gridSize);
+      final dom.Vector2 exitApron = dom.TownNavigation.gateOutsideStaging(
+        w,
+        gridSize,
+        gate,
+        standoff: 56.0,
+      );
+      final List<dom.Vector2> outerPts = dom.TownNavigation.computeOutsideRoute(
+        exitApron,
+        target,
+        w,
+        gridSize,
+        clearance: 56.0,
+      );
+      final List<Offset> poly = <Offset>[
+        Offset(gatePos.x, gatePos.y),
+        Offset(exitApron.x, exitApron.y),
+        for (final dom.Vector2 p in outerPts) Offset(p.x, p.y),
+      ];
+      result.add(poly);
+    }
+    return result;
+  }
+
   void _paintCurvedWildsTrails(
     Canvas canvas,
     dom.WorldConfig w,
     int gridSize,
     dom.BiomeTheme biome,
+    List<List<Offset>> polylines,
   ) {
-    final dom.Vector2 sg = w.southGateForGrid(gridSize);
-    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
-    final Offset southGate = Offset(sg.x, sg.y);
-    final Offset eastGate = Offset(eg.x, eg.y);
-
     final Path trails = Path();
-    void addTrail(Offset target, double bendSign) {
-      final bool closerSouth =
-          (target - southGate).distance <= (target - eastGate).distance;
-      final Offset start = closerSouth ? southGate : eastGate;
-      final Offset mid = Offset(
-        (start.dx + target.dx) * 0.5 +
-            (closerSouth ? -36.0 * bendSign : 36.0 * bendSign),
-        (start.dy + target.dy) * 0.5 +
-            (closerSouth ? 28.0 * bendSign : -28.0 * bendSign),
-      );
-      trails
-        ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(mid.dx, mid.dy, target.dx, target.dy);
-    }
-
-    int idx = 0;
-    for (final dom.MonsterCamp camp in engine.camps) {
-      if (!camp.isUnlocked) {
+    for (final List<Offset> pts in polylines) {
+      if (pts.length < 2) {
         continue;
       }
-      addTrail(
-        Offset(camp.position.x, camp.position.y),
-        idx.isEven ? 1.0 : -1.0,
-      );
-      idx++;
-    }
-    for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
-      if (!portal.isUnlocked) {
+      trails.moveTo(pts.first.dx, pts.first.dy);
+      if (pts.length == 2) {
+        trails.lineTo(pts.last.dx, pts.last.dy);
         continue;
       }
-      addTrail(
-        Offset(portal.position.x, portal.position.y),
-        idx.isEven ? 0.8 : -0.8,
-      );
-      idx++;
+      // Straight perpendicular exit out of the gate arch, then smooth curves.
+      for (int i = 1; i < pts.length - 1; i++) {
+        final Offset p = pts[i];
+        final Offset next = pts[i + 1];
+        if (i == 1) {
+          // Ensure gate apron stays straight right through the stone piers.
+          final Offset approach = Offset.lerp(p, next, 0.25)!;
+          trails.lineTo(p.dx, p.dy);
+          trails.quadraticBezierTo(p.dx, p.dy, approach.dx, approach.dy);
+        } else {
+          final Offset mid = Offset.lerp(p, next, 0.5)!;
+          trails.quadraticBezierTo(p.dx, p.dy, mid.dx, mid.dy);
+        }
+      }
+      trails.lineTo(pts.last.dx, pts.last.dy);
     }
 
     // Feathered earthy grassy border
@@ -420,6 +450,49 @@ class DioramaWorld extends World {
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = 9.0,
     );
+
+    // Subtle wooden directional signposts near each gate's apron fork.
+    final Paint postPaint = Paint()..color = const Color(0xFF6D4C41);
+    final Paint signPaint = Paint()..color = const Color(0xFFD7B98E);
+    final Paint ink = Paint()
+      ..color = const Color(0xFF2D1E12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3;
+    for (final dom.CardinalGate gate in dom.CardinalGate.values) {
+      final dom.Vector2 apron = dom.TownNavigation.gateOutsideStaging(
+        w,
+        gridSize,
+        gate,
+        standoff: 52.0,
+      );
+      final Offset pos = switch (gate) {
+        dom.CardinalGate.north => Offset(apron.x + 34.0, apron.y + 4.0),
+        dom.CardinalGate.south => Offset(apron.x + 34.0, apron.y - 4.0),
+        dom.CardinalGate.west => Offset(apron.x + 4.0, apron.y - 34.0),
+        dom.CardinalGate.east => Offset(apron.x - 4.0, apron.y - 34.0),
+      };
+      canvas.drawRect(
+        Rect.fromCenter(center: pos, width: 4.0, height: 14.0),
+        postPaint,
+      );
+      final Rect board =
+          Rect.fromCenter(center: pos + const Offset(2.0, -5.0), width: 13.0, height: 6.0);
+      canvas.drawRect(board, signPaint);
+      canvas.drawRect(board, ink);
+    }
+  }
+
+  double _distanceToSegment(Offset p, Offset a, Offset b) {
+    final double dx = b.dx - a.dx;
+    final double dy = b.dy - a.dy;
+    final double lenSq = dx * dx + dy * dy;
+    if (lenSq <= 1e-6) {
+      return (p - a).distance;
+    }
+    final double t =
+        (((p.dx - a.dx) * dx + (p.dy - a.dy) * dy) / lenSq).clamp(0.0, 1.0);
+    final Offset proj = Offset(a.dx + t * dx, a.dy + t * dy);
+    return (p - proj).distance;
   }
 
   void _paintTownCourtyard(
@@ -432,16 +505,122 @@ class DioramaWorld extends World {
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
     final double maxY = w.maxYForGrid(gridSize);
-    final dom.Vector2 sg = w.southGateForGrid(gridSize);
-    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
-
+    final Offset center = Offset(w.townCenter.x, w.townCenter.y);
     final Rect townRect = Rect.fromLTRB(minX, minY, maxX, maxY);
 
-    // Warm mortar base inside town enclosure.
-    canvas.drawRect(townRect, Paint()..color = Color(biome.courtyardMortarHex));
+    // 1. Lush manicured village lawn base (replaces the flat cobblestone slab).
+    final Color baseGrass = Color(biome.baseTerrainHex);
+    final Color lawnColor = Color.lerp(baseGrass, const Color(0xFFDCEBC6), 0.14)!;
+    canvas.drawRect(townRect, Paint()..color = lawnColor);
 
-    // Hand-laid cobblestone pavers across the courtyard.
+    // Soft alternating sunlit lawn stripes inside the enclosure.
+    final Paint stripePaint = Paint()
+      ..color = Color(biome.sunlitClearingHex).withValues(alpha: 0.18);
+    for (double y = minY; y < maxY; y += 56.0) {
+      canvas.drawRect(Rect.fromLTWH(minX, y, maxX - minX, 28.0), stripePaint);
+    }
+
+    // Subtle grass tufts across open lawn areas.
     final math.Random rng = math.Random(73);
+    final Paint tuftPaint = Paint()
+      ..color = Color(biome.tuftDarkHex).withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 180; i++) {
+      final double gx = minX + 18.0 + rng.nextDouble() * (maxX - minX - 36.0);
+      final double gy = minY + 18.0 + rng.nextDouble() * (maxY - minY - 36.0);
+      canvas.drawLine(Offset(gx, gy), Offset(gx - 2.5, gy - 4.5), tuftPaint);
+      canvas.drawLine(Offset(gx, gy), Offset(gx + 2.5, gy - 4.0), tuftPaint);
+    }
+
+    // 2. Collect cobblestone street corridors (4 cardinal avenues + side lanes + stoops).
+    final List<dom.TownStreetSegment> streets =
+        dom.TownLayoutCatalog.streetsForGrid(
+      townCenterX: w.townCenter.x,
+      townCenterY: w.townCenter.y,
+      gridSize: gridSize,
+      charterStarRank: engine.charterStarRank,
+      tileSize: w.tileSize,
+    );
+    final List<dom.TownPlot> plots = engine.unlockedPlots();
+
+    final Path streetPath = Path();
+    final Path avenueShoulderPath = Path();
+    final Path lanePath = Path();
+    final Path stoopPath = Path();
+    for (final dom.TownStreetSegment seg in streets) {
+      final Offset a = Offset(seg.start.x, seg.start.y);
+      final Offset b = Offset(seg.end.x, seg.end.y);
+      if (seg.isMainAvenue) {
+        avenueShoulderPath
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+        streetPath
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+      } else if (seg.isStoop) {
+        stoopPath
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+      } else {
+        lanePath
+          ..moveTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy);
+      }
+    }
+
+    final Color mortar = Color(biome.courtyardMortarHex);
+    final Color curbColor = Color.lerp(mortar, const Color(0xFF5D4C37), 0.42)!;
+
+    // Soft earthy borders under avenues, lanes & stoops.
+    canvas.drawPath(
+      avenueShoulderPath,
+      Paint()
+        ..color = curbColor.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.butt
+        ..strokeWidth = dom.TownLayoutCatalog.mainAvenueWidth + 8.0,
+    );
+    canvas.drawPath(
+      lanePath,
+      Paint()
+        ..color = curbColor.withValues(alpha: 0.38)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = dom.TownLayoutCatalog.sideLaneWidth + 6.0,
+    );
+    canvas.drawPath(
+      stoopPath,
+      Paint()
+        ..color = curbColor.withValues(alpha: 0.32)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = dom.TownLayoutCatalog.stoopWidth + 4.0,
+    );
+
+    // Mortar base for streets.
+    final Paint streetMortar = Paint()
+      ..color = mortar
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(
+      streetPath,
+      streetMortar..strokeWidth = dom.TownLayoutCatalog.mainAvenueWidth,
+    );
+    canvas.drawPath(
+      lanePath,
+      streetMortar..strokeWidth = dom.TownLayoutCatalog.sideLaneWidth,
+    );
+    canvas.drawPath(
+      stoopPath,
+      streetMortar..strokeWidth = dom.TownLayoutCatalog.stoopWidth,
+    );
+
+    // Hand-laid cobblestone pavers clipped strictly to avenues & central plaza.
     final List<Color> stoneTones = biome.stoneTonesHex
         .map((int hex) => Color(hex))
         .toList(growable: false);
@@ -449,51 +628,115 @@ class DioramaWorld extends World {
     final Paint paverStroke = Paint()
       ..color = const Color(0x446E5D47)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
+      ..strokeWidth = 0.9;
 
-    for (double y = minY + 14.0; y < maxY - 12.0; y += 22.0) {
-      final double rowShift = ((y ~/ 22).isEven ? 0.0 : 11.0);
-      for (double x = minX + 14.0 + rowShift; x < maxX - 16.0; x += 24.0) {
-        final double jx = (rng.nextDouble() - 0.5) * 4.0;
-        final double jy = (rng.nextDouble() - 0.5) * 3.0;
-        final double pw = 14.0 + rng.nextDouble() * 5.0;
-        final double ph = 11.0 + rng.nextDouble() * 4.0;
-        final RRect stone = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(x + jx, y + jy), width: pw, height: ph),
-          const Radius.circular(3.5),
-        );
-        paverFill.color = stoneTones[rng.nextInt(stoneTones.length)];
-        canvas.drawRRect(stone, paverFill);
-        canvas.drawRRect(stone, paverStroke);
+    void paintCobblesAlongSegment(Offset a, Offset b, double width) {
+      final double dx = b.dx - a.dx;
+      final double dy = b.dy - a.dy;
+      final double len = math.sqrt(dx * dx + dy * dy);
+      if (len < 6.0) {
+        return;
+      }
+      final double ux = dx / len;
+      final double uy = dy / len;
+      final double nx = -uy;
+      final double ny = ux;
+      final int rows = (width / 15.0).floor().clamp(1, 3);
+      for (double dist = 8.0; dist < len - 6.0; dist += 18.0) {
+        for (int r = 0; r < rows; r++) {
+          final double lateral = rows == 1
+              ? 0.0
+              : ((r / (rows - 1)) - 0.5) * (width - 14.0);
+          final double jx = (rng.nextDouble() - 0.5) * 2.5;
+          final double jy = (rng.nextDouble() - 0.5) * 2.5;
+          final Offset p = Offset(
+            a.dx + ux * dist + nx * lateral + jx,
+            a.dy + uy * dist + ny * lateral + jy,
+          );
+          final RRect stone = RRect.fromRectAndRadius(
+            Rect.fromCenter(center: p, width: 12.0, height: 9.5),
+            const Radius.circular(2.6),
+          );
+          paverFill.color = stoneTones[rng.nextInt(stoneTones.length)];
+          canvas.drawRRect(stone, paverFill);
+          canvas.drawRRect(stone, paverStroke);
+        }
       }
     }
 
-    // Worn stone walkways linking central plaza to buildings & gates.
-    final Offset center = Offset(w.townCenter.x, w.townCenter.y);
-    final Path walkways = Path()
-      ..moveTo(center.dx, center.dy)
-      ..lineTo(sg.x, sg.y)
-      ..moveTo(center.dx, center.dy)
-      ..lineTo(eg.x, eg.y);
-    for (final dom.BuildingState b in engine.buildings.values) {
-      walkways
-        ..moveTo(center.dx, center.dy)
-        ..lineTo(b.position.x, b.position.y + 18.0);
+    for (final dom.TownStreetSegment seg in streets) {
+      if (!seg.isStoop) {
+        paintCobblesAlongSegment(
+          Offset(seg.start.x, seg.start.y),
+          Offset(seg.end.x, seg.end.y),
+          seg.width,
+        );
+      }
     }
-    canvas.drawPath(
-      walkways,
-      Paint()
-        ..color = const Color(0x55E5D8BC)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 26.0,
-    );
 
-    // Central radial cobblestone plaza ring & warm stone curb.
-    canvas.drawCircle(center, 64.0, Paint()..color = const Color(0x559E8E72));
-    canvas.drawCircle(center, 56.0, Paint()..color = const Color(0xFFCCBFA3));
+    // 3. Curated plot courtyard pads (occupied = warm stone apron; open = parcel turf + corner stakes).
+    final Paint openPlotFill = Paint()..color = const Color(0x28F2E8CF);
+    final Paint openPlotBorder = Paint()
+      ..color = const Color(0xAA7F6A4F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    final Paint stakePaint = Paint()..color = const Color(0xFF6D4C41);
+    final Paint inkPaint = Paint()
+      ..color = const Color(0xFF2D1E12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    for (final dom.TownPlot plot in plots) {
+      final dom.Vector2 pPos = plot.worldPosition(w.townCenter.x, w.townCenter.y);
+      final RRect padRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(pPos.x, pPos.y),
+          width: plot.padWidth,
+          height: plot.padHeight,
+        ),
+        const Radius.circular(10.0),
+      );
+      if (engine.isPlotOccupied(plot.id)) {
+        canvas.drawRRect(
+          padRect.inflate(3.0),
+          Paint()..color = curbColor.withValues(alpha: 0.35),
+        );
+        canvas.drawRRect(padRect, Paint()..color = mortar.withValues(alpha: 0.90));
+        canvas.drawRRect(
+          padRect,
+          Paint()
+            ..color = curbColor.withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4,
+        );
+      } else {
+        canvas.drawRRect(padRect, openPlotFill);
+        canvas.drawRRect(padRect, openPlotBorder);
+        // Four tiny wooden corner survey stakes marking the buildable parcel.
+        final Rect r = padRect.outerRect.deflate(4.0);
+        for (final Offset corner in <Offset>[
+          r.topLeft,
+          r.topRight,
+          r.bottomLeft,
+          r.bottomRight,
+        ]) {
+          canvas.drawRect(
+            Rect.fromCenter(center: corner, width: 4.5, height: 8.5),
+            stakePaint,
+          );
+          canvas.drawRect(
+            Rect.fromCenter(center: corner, width: 4.5, height: 8.5),
+            inkPaint,
+          );
+        }
+      }
+    }
+
+    // 4. Central radial cobblestone plaza ring, wooden benches & glowing streetlamps.
+    canvas.drawCircle(center, 60.0, Paint()..color = const Color(0x559E8E72));
+    canvas.drawCircle(center, 54.0, Paint()..color = const Color(0xFFCCBFA3));
     for (int ring = 0; ring < 2; ring++) {
-      final double r = ring == 0 ? 45.0 : 31.0;
+      final double r = ring == 0 ? 44.0 : 30.0;
       final int count = ring == 0 ? 18 : 12;
       for (int k = 0; k < count; k++) {
         final double a = (k / count) * math.pi * 2.0;
@@ -514,12 +757,143 @@ class DioramaWorld extends World {
     }
     canvas.drawCircle(
       center,
-      56.0,
+      54.0,
       Paint()
         ..color = const Color(0xFF7B6B53)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0,
     );
+
+    // 5. Living town props: park benches, streetlamps, clipped hedges, flowerbeds & crates.
+    _paintTownProps(canvas, w, gridSize, biome, center);
+  }
+
+  void _paintTownProps(
+    Canvas canvas,
+    dom.WorldConfig w,
+    int gridSize,
+    dom.BiomeTheme biome,
+    Offset center,
+  ) {
+    final Paint ink = Paint()
+      ..color = const Color(0xFF2D1E12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final Paint benchWood = Paint()..color = const Color(0xFF8D6E63);
+    final Paint hedgeDark = Paint()..color = const Color(0xFF3E7037);
+    final Paint hedgeLight = Paint()..color = const Color(0xFF5A9A4E);
+    final Paint lampPost = Paint()..color = const Color(0xFF423A34);
+    final Paint lampGlow = Paint()..color = const Color(0x48FFE082);
+    final Paint lampCore = Paint()..color = const Color(0xFFFFF176);
+    final List<Color> petals = biome.flowerHexes
+        .map((int hex) => Color(hex))
+        .toList(growable: false);
+
+    // 4 tiny wooden benches tucked diagonally around the Plaza Well.
+    for (final Offset off in const <Offset>[
+      Offset(-44, -44),
+      Offset(44, -44),
+      Offset(-44, 44),
+      Offset(44, 44),
+    ]) {
+      final Offset p = center + off;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: p, width: 16.0, height: 6.0),
+          const Radius.circular(2.0),
+        ),
+        benchWood,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: p, width: 16.0, height: 6.0),
+          const Radius.circular(2.0),
+        ),
+        ink,
+      );
+    }
+
+    // Warm streetlamps flanking each main avenue at cozy intervals.
+    final double half = (gridSize * w.tileSize) / 2.0;
+    final List<Offset> lamps = <Offset>[
+      center + const Offset(-30, -82),
+      center + const Offset(30, -82),
+      center + const Offset(-30, 82),
+      center + const Offset(30, 82),
+      center + const Offset(-82, -30),
+      center + const Offset(82, -30),
+    ];
+    if (half >= 360.0) {
+      lamps.addAll(<Offset>[
+        center + const Offset(-30, -280),
+        center + const Offset(30, -280),
+        center + const Offset(-30, 280),
+        center + const Offset(30, 280),
+        center + const Offset(-280, -30),
+        center + const Offset(280, -30),
+      ]);
+    }
+    for (final Offset lp in lamps) {
+      canvas.drawCircle(lp, 11.0, lampGlow);
+      canvas.drawCircle(lp + const Offset(0, 4.0), 3.0, lampPost);
+      canvas.drawCircle(lp, 3.0, lampCore);
+    }
+
+    // Clipped boxwood hedges & flowerbeds flanking the main avenues inside walls.
+    void paintHedgeAndFlowers(Offset pos, int colorSeed) {
+      final RRect hedge = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: pos, width: 28.0, height: 11.0),
+        const Radius.circular(5.0),
+      );
+      canvas.drawRRect(hedge, hedgeDark);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: pos + const Offset(0, -1.5),
+            width: 24.0,
+            height: 7.0,
+          ),
+          const Radius.circular(3.5),
+        ),
+        hedgeLight,
+      );
+      canvas.drawRRect(hedge, ink);
+
+      final Paint fp = Paint()..color = petals[colorSeed % petals.length];
+      canvas.drawCircle(pos + const Offset(-7, -1), 2.1, fp);
+      canvas.drawCircle(pos + const Offset(1, 1), 2.0, fp);
+      canvas.drawCircle(pos + const Offset(8, -1.5), 1.9, fp);
+    }
+
+    final List<Offset> gardenSpots = <Offset>[
+      center + const Offset(-196, -38),
+      center + const Offset(-76, -38),
+      center + const Offset(135, -56),
+      center + const Offset(224, -56),
+      center + const Offset(-188, 48),
+      center + const Offset(-82, 48),
+      center + const Offset(82, 48),
+      center + const Offset(188, 48),
+    ];
+    for (int i = 0; i < gardenSpots.length; i++) {
+      paintHedgeAndFlowers(gardenSpots[i], i);
+    }
+
+    // Barrels & supply crate beside the Weapon Smithy apron if present.
+    final dom.BuildingState? smithy = engine.buildings['weapon_smithy'];
+    if (smithy != null) {
+      final Offset bPos = Offset(smithy.position.x - 36.0, smithy.position.y + 52.0);
+      canvas.drawCircle(bPos, 5.5, Paint()..color = const Color(0xFF795548));
+      canvas.drawCircle(bPos, 5.5, ink);
+      canvas.drawRect(
+        Rect.fromCenter(center: bPos + const Offset(-11, 2), width: 9.0, height: 9.0),
+        Paint()..color = const Color(0xFFA1887F),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(center: bPos + const Offset(-11, 2), width: 9.0, height: 9.0),
+        ink,
+      );
+    }
   }
 
   void _paintTownWallsAndTowers(
@@ -532,24 +906,38 @@ class DioramaWorld extends World {
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
     final double maxY = w.maxYForGrid(gridSize);
+    final dom.Vector2 ng = w.northGateForGrid(gridSize);
     final dom.Vector2 sg = w.southGateForGrid(gridSize);
     final dom.Vector2 eg = w.eastGateForGrid(gridSize);
+    final dom.Vector2 wg = w.westGateForGrid(gridSize);
 
     const double wallHalf = 9.0;
     const double gateHalf = 38.0;
 
     final List<Rect> wallSegments = <Rect>[
-      // North wall
+      // North wall left & right of North Gate
       Rect.fromLTRB(
         minX - wallHalf,
+        minY - wallHalf,
+        ng.x - gateHalf,
+        minY + wallHalf,
+      ),
+      Rect.fromLTRB(
+        ng.x + gateHalf,
         minY - wallHalf,
         maxX + wallHalf,
         minY + wallHalf,
       ),
-      // West wall
+      // West wall top & bottom of West Gate
       Rect.fromLTRB(
         minX - wallHalf,
         minY,
+        minX + wallHalf,
+        wg.y - gateHalf,
+      ),
+      Rect.fromLTRB(
+        minX - wallHalf,
+        wg.y + gateHalf,
         minX + wallHalf,
         maxY,
       ),
@@ -640,7 +1028,12 @@ class DioramaWorld extends World {
       }
     }
 
-    // 3. Gatehouse stone piers + warm glowing lanterns flanking South & East Gates.
+    // 3. Gatehouse stone piers + warm glowing lanterns flanking all 4 Gates.
+    _paintGatePiers(
+      canvas,
+      Offset(ng.x - gateHalf, ng.y),
+      Offset(ng.x + gateHalf, ng.y),
+    );
     _paintGatePiers(
       canvas,
       Offset(sg.x - gateHalf, sg.y),
@@ -650,6 +1043,11 @@ class DioramaWorld extends World {
       canvas,
       Offset(eg.x, eg.y - gateHalf),
       Offset(eg.x, eg.y + gateHalf),
+    );
+    _paintGatePiers(
+      canvas,
+      Offset(wg.x, wg.y - gateHalf),
+      Offset(wg.x, wg.y + gateHalf),
     );
 
     // 4. Four Corner Watchtowers with biome-themed conical roofs.
@@ -863,18 +1261,18 @@ class DioramaWorld extends World {
     dom.WorldConfig w,
     int gridSize,
     dom.BiomeTheme biome,
+    List<List<Offset>> trailPolylines,
   ) {
     final double minX = w.minXForGrid(gridSize);
     final double maxX = w.maxXForGrid(gridSize);
     final double minY = w.minYForGrid(gridSize);
     final double maxY = w.maxYForGrid(gridSize);
-    final dom.Vector2 sg = w.southGateForGrid(gridSize);
-    final dom.Vector2 eg = w.eastGateForGrid(gridSize);
+    final List<dom.Vector2> gates = w.allGatesForGrid(gridSize);
 
     final math.Random rng = math.Random(17);
     final List<Offset> placed = <Offset>[];
 
-    for (int i = 0; i < 140; i++) {
+    for (int i = 0; i < 160; i++) {
       final double x = 56.0 + rng.nextDouble() * (w.width - 112.0);
       final double y = 56.0 + rng.nextDouble() * (w.height - 112.0);
       // Keep well clear of town enclosure + perimeter walls/towers.
@@ -887,25 +1285,46 @@ class DioramaWorld extends World {
       // Keep clear of monster camps & dungeon portals.
       bool blocked = false;
       final dom.Vector2 candidate = dom.Vector2(x, y);
+      final Offset candidateOff = Offset(x, y);
       for (final dom.MonsterCamp camp in engine.camps) {
         if (candidate.distanceTo(camp.position) < 96.0) {
           blocked = true;
           break;
         }
       }
-      for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
-        if (candidate.distanceTo(portal.position) < 105.0) {
-          blocked = true;
-          break;
+      if (!blocked) {
+        for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
+          if (candidate.distanceTo(portal.position) < 105.0) {
+            blocked = true;
+            break;
+          }
         }
       }
-      // Keep clear of South & East gate approaches and other trees.
-      if (candidate.distanceTo(sg) < 90.0 ||
-          candidate.distanceTo(eg) < 90.0) {
-        blocked = true;
+      // Keep clear of all 4 cardinal gate approaches.
+      if (!blocked) {
+        for (final dom.Vector2 gate in gates) {
+          if (candidate.distanceTo(gate) < 95.0) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      // Keep clear of every wilds trail segment so trees never sit on roads.
+      if (!blocked) {
+        for (final List<Offset> poly in trailPolylines) {
+          for (int s = 0; s < poly.length - 1; s++) {
+            if (_distanceToSegment(candidateOff, poly[s], poly[s + 1]) < 44.0) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) {
+            break;
+          }
+        }
       }
       for (final Offset existing in placed) {
-        if ((Offset(x, y) - existing).distance < 56.0) {
+        if ((candidateOff - existing).distance < 56.0) {
           blocked = true;
           break;
         }
@@ -1098,24 +1517,35 @@ class DioramaWorld extends World {
   }
 }
 
-/// Renders the subtle 64px tile grid overlay inside town walls during Layout
-/// Rearrange Mode or tap-to-place building construction.
-class _TownGridOverlayComponent extends PositionComponent {
-  _TownGridOverlayComponent({
+/// Highlights curated scenic building plots during construction or Layout
+/// Rearrange Mode, complete with translucent building sprite previews.
+class _TownPlotOverlayComponent extends PositionComponent {
+  _TownPlotOverlayComponent({
     required this.engine,
     required this.viewModel,
+    required this.assets,
   }) : super(priority: 22);
 
   final dom.SimulationEngine engine;
   final TownViewModel viewModel;
+  final GameAssetRegistry assets;
 
-  final Paint _linePaint = Paint()
-    ..color = const Color(0x66FFF8E1)
+  double _pulseTime = 0.0;
+  final Paint _validFillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _validBorderPaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.2;
-  final Paint _validTilePaint = Paint()
-    ..color = const Color(0x3366BB6A)
-    ..style = PaintingStyle.fill;
+    ..strokeWidth = 2.6;
+  final Paint _ghostSpritePaint = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..color = const Color(0x99FFFFFF);
+  final Paint _pillBgPaint = Paint()..color = const Color(0xDD263238);
+  final TextPainter _labelPainter = TextPainter(textDirection: TextDirection.ltr);
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _pulseTime += dt;
+  }
 
   @override
   void render(Canvas canvas) {
@@ -1123,81 +1553,98 @@ class _TownGridOverlayComponent extends PositionComponent {
         viewModel.isRearrangeMode && viewModel.movingBuildingId != null;
     final String? bpId = viewModel.pendingBuildBlueprintId;
     if (!showRearrange && bpId == null) {
-      if (viewModel.isRearrangeMode) {
-        _drawGridLines(canvas);
-      }
       return;
     }
 
-    _drawGridLines(canvas);
-
-    int fpW = 1;
-    int fpH = 1;
-    String? ignoreId;
+    final List<dom.TownPlot> plots;
+    final String previewSpriteKey;
     if (showRearrange) {
-      ignoreId = viewModel.movingBuildingId;
-      final dom.BuildingState? b = engine.buildings[ignoreId];
-      if (b != null) {
-        fpW = b.footprintWidthTiles;
-        fpH = b.footprintHeightTiles;
-      }
-    } else if (bpId != null) {
-      for (final dom.BuildingBlueprintConfig bp
-          in engine.config.buildableCatalog) {
-        if (bp.id == bpId) {
-          fpW = bp.footprintWidthTiles;
-          fpH = bp.footprintHeightTiles;
-          break;
-        }
-      }
+      final String movingId = viewModel.movingBuildingId!;
+      plots = engine.availablePlotsForBuildingMove(movingId);
+      previewSpriteKey = 'buildings/$movingId.png';
+    } else {
+      plots = engine.availablePlotsForBlueprint(bpId!);
+      previewSpriteKey = 'buildings/$bpId.png';
     }
 
-    final dom.WorldConfig w = engine.config.world;
-    final int gridSize = engine.activeTownGridSize;
-    final double minX = w.minXForGrid(gridSize);
-    final double minY = w.minYForGrid(gridSize);
+    final double pulse = 0.55 + 0.45 * math.sin(_pulseTime * 4.2);
+    _validFillPaint.color = const Color(0xFF66BB6A).withValues(alpha: 0.20 + 0.14 * pulse);
+    _validBorderPaint.color = const Color(0xFFFFE082).withValues(alpha: 0.72 + 0.28 * pulse);
 
-    for (int gy = 0; gy <= gridSize - fpH; gy++) {
-      for (int gx = 0; gx <= gridSize - fpW; gx++) {
-        if (engine.canPlaceFootprint(
-          gridX: gx,
-          gridY: gy,
-          widthTiles: fpW,
-          heightTiles: fpH,
-          ignoreBuildingId: ignoreId,
-        )) {
-          canvas.drawRect(
-            Rect.fromLTWH(
-              minX + gx * w.tileSize + 3.0,
-              minY + gy * w.tileSize + 3.0,
-              w.tileSize - 6.0,
-              w.tileSize - 6.0,
-            ),
-            _validTilePaint,
-          );
+    final dom.Vector2 c = engine.config.world.townCenter;
+    final ui.Image? ghostImg = assets.sprite(previewSpriteKey);
+
+    for (final dom.TownPlot plot in plots) {
+      final dom.Vector2 pos = plot.worldPosition(c.x, c.y);
+      final Rect rect = Rect.fromCenter(
+        center: Offset(pos.x, pos.y),
+        width: plot.padWidth,
+        height: plot.padHeight,
+      );
+      final RRect rrect = RRect.fromRectAndRadius(rect, const Radius.circular(10.0));
+      canvas.drawRRect(rrect, _validFillPaint);
+      canvas.drawRRect(rrect, _validBorderPaint);
+
+      // Corner bracket accents for clear visual affordance.
+      const double bLen = 10.0;
+      canvas.drawLine(rect.topLeft, rect.topLeft + const Offset(bLen, 0), _validBorderPaint);
+      canvas.drawLine(rect.topLeft, rect.topLeft + const Offset(0, bLen), _validBorderPaint);
+      canvas.drawLine(rect.topRight, rect.topRight + const Offset(-bLen, 0), _validBorderPaint);
+      canvas.drawLine(rect.topRight, rect.topRight + const Offset(0, bLen), _validBorderPaint);
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + const Offset(bLen, 0), _validBorderPaint);
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + const Offset(0, -bLen), _validBorderPaint);
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + const Offset(-bLen, 0), _validBorderPaint);
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + const Offset(0, -bLen), _validBorderPaint);
+
+      if (ghostImg != null) {
+        final double aspect = ghostImg.width / ghostImg.height;
+        double drawW = plot.padWidth - 10.0;
+        double drawH = drawW / aspect;
+        if (drawH > plot.padHeight - 8.0) {
+          drawH = plot.padHeight - 8.0;
+          drawW = drawH * aspect;
         }
+        canvas.drawImageRect(
+          ghostImg,
+          Rect.fromLTWH(0, 0, ghostImg.width.toDouble(), ghostImg.height.toDouble()),
+          Rect.fromCenter(
+            center: Offset(pos.x, pos.y - 4.0),
+            width: drawW,
+            height: drawH,
+          ),
+          _ghostSpritePaint,
+        );
       }
-    }
-  }
 
-  void _drawGridLines(Canvas canvas) {
-    final dom.WorldConfig w = engine.config.world;
-    final int gridSize = engine.activeTownGridSize;
-    final double minX = w.minXForGrid(gridSize);
-    final double maxX = w.maxXForGrid(gridSize);
-    final double minY = w.minYForGrid(gridSize);
-    final double maxY = w.maxYForGrid(gridSize);
-
-    for (int i = 0; i <= gridSize; i++) {
-      final double x = minX + i * w.tileSize;
-      final double y = minY + i * w.tileSize;
-      canvas.drawLine(Offset(x, minY), Offset(x, maxY), _linePaint);
-      canvas.drawLine(Offset(minX, y), Offset(maxX, y), _linePaint);
+      // District name pill above the plot.
+      _labelPainter
+        ..text = TextSpan(
+          text: plot.districtName,
+          style: const TextStyle(
+            color: Color(0xFFFFF8E1),
+            fontSize: 9.0,
+            fontWeight: FontWeight.w800,
+          ),
+        )
+        ..layout();
+      final RRect pill = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(pos.x, rect.top - 9.0),
+          width: _labelPainter.width + 10.0,
+          height: 14.0,
+        ),
+        const Radius.circular(6.0),
+      );
+      canvas.drawRRect(pill, _pillBgPaint);
+      _labelPainter.paint(
+        canvas,
+        Offset(pos.x - _labelPainter.width / 2.0, rect.top - 14.0),
+      );
     }
   }
 }
 
-/// Renders overhead timber gatehouse beams above South and East Gates so
+/// Renders overhead timber gatehouse beams above all 4 cardinal gates so
 /// heroes visibly pass underneath the archways.
 class _GateArchOverlayComponent extends PositionComponent {
   _GateArchOverlayComponent({required this.engine}) : super(priority: 62);
@@ -1215,23 +1662,39 @@ class _GateArchOverlayComponent extends PositionComponent {
   void render(Canvas canvas) {
     final dom.WorldConfig w = engine.config.world;
     final int grid = engine.activeTownGridSize;
+    final dom.Vector2 northGate = w.northGateForGrid(grid);
     final dom.Vector2 southGate = w.southGateForGrid(grid);
     final dom.Vector2 eastGate = w.eastGateForGrid(grid);
+    final dom.Vector2 westGate = w.westGateForGrid(grid);
 
-    // South Gate overhead timber arch.
-    final Offset sg = Offset(southGate.x, southGate.y);
+    // North & South Gate overhead timber arches.
+    final Rect northBeam = Rect.fromCenter(
+      center: Offset(northGate.x, northGate.y - 14.0),
+      width: 78.0,
+      height: 11.0,
+    );
+    canvas.drawRect(northBeam, _roofPaint);
+    canvas.drawRect(northBeam, _inkPaint);
+
     final Rect southBeam = Rect.fromCenter(
-      center: sg + const Offset(0, -14.0),
+      center: Offset(southGate.x, southGate.y - 14.0),
       width: 78.0,
       height: 11.0,
     );
     canvas.drawRect(southBeam, _roofPaint);
     canvas.drawRect(southBeam, _inkPaint);
 
-    // East Gate overhead timber arch.
-    final Offset eg = Offset(eastGate.x, eastGate.y);
+    // West & East Gate overhead timber arches.
+    final Rect westBeam = Rect.fromCenter(
+      center: Offset(westGate.x, westGate.y - 14.0),
+      width: 14.0,
+      height: 76.0,
+    );
+    canvas.drawRect(westBeam, _beamPaint);
+    canvas.drawRect(westBeam, _inkPaint);
+
     final Rect eastBeam = Rect.fromCenter(
-      center: eg + const Offset(0, -14.0),
+      center: Offset(eastGate.x, eastGate.y - 14.0),
       width: 14.0,
       height: 76.0,
     );

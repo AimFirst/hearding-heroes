@@ -29,7 +29,7 @@
       "id": "inn_cozy_tavern",
       "name": "Inn & Cozy Tavern",
       "footprintTiles": { "width": 3, "height": 3 },
-      "position": { "x": 672.0, "y": 672.0 },
+      "position": { "x": 664.0, "y": 666.0 },
       "microUpgrade": {
         "id": "cozy_beds",
         "name": "Cozy Beds",
@@ -43,7 +43,7 @@
       "id": "weapon_smithy",
       "name": "Weapon & Armor Smithy",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 672.0, "y": 928.0 },
+      "position": { "x": 612.0, "y": 922.0 },
       "microUpgrade": {
         "id": "master_anvil",
         "name": "Master Anvil",
@@ -57,7 +57,7 @@
       "id": "apothecary",
       "name": "Alchemy Apothecary",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 928.0, "y": 672.0 },
+      "position": { "x": 988.0, "y": 658.0 },
       "microUpgrade": {
         "id": "potent_distilling",
         "name": "Potent Distilling",
@@ -71,7 +71,7 @@
       "id": "warriors_hall",
       "name": "Warrior's Hall",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 928.0, "y": 864.0 },
+      "position": { "x": 988.0, "y": 922.0 },
       "guildClass": "squire",
       "microUpgrade": {
         "id": "shield_drills",
@@ -86,7 +86,7 @@
       "id": "mages_tower",
       "name": "Mage's Tower",
       "footprintTiles": { "width": 2, "height": 2 },
-      "position": { "x": 928.0, "y": 992.0 },
+      "position": { "x": 882.0, "y": 658.0 },
       "guildClass": "apprentice",
       "microUpgrade": {
         "id": "mana_condenser",

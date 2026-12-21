@@ -115,6 +115,19 @@ class HerdingHeroesGame extends FlameGame
         viewModel.isRearrangeMode && viewModel.movingBuildingId != null;
     if (placing || moving) {
       final Vector2 worldPos = camera.globalToLocal(event.localPosition);
+      final dom.TownPlot? plot = engine.findOpenPlotAtWorldPoint(
+        dom.Vector2(worldPos.x, worldPos.y),
+        blueprintId: placing ? viewModel.pendingBuildBlueprintId : null,
+        movingBuildingId: moving ? viewModel.movingBuildingId : null,
+      );
+      if (plot != null) {
+        if (placing) {
+          viewModel.constructPendingAtPlot(plot.id);
+        } else {
+          viewModel.moveSelectedBuildingToPlot(plot.id);
+        }
+        return;
+      }
       final dom.WorldConfig w = engine.config.world;
       final int gridSize = engine.activeTownGridSize;
       final double minX = w.minXForGrid(gridSize);

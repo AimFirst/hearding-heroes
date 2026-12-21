@@ -243,6 +243,15 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     double shakeX = 0.0;
     double scaleX = levelScaleX;
     double scaleY = levelScaleY;
+    double doorOffsetY = 0.0;
+    if (hero.doorTransitionRemaining > 0.0 && !hero.isKnockedOut) {
+      final double t =
+          (1.0 - hero.doorTransitionRemaining / 0.28).clamp(0.0, 1.0);
+      final double doorScale = 0.78 + 0.22 * t;
+      scaleX *= doorScale;
+      scaleY *= doorScale;
+      doorOffsetY = (1.0 - t) * 6.0;
+    }
     if (hero.hitRecoilRemaining > 0.0 && !hero.isKnockedOut) {
       final double strength = (hero.hitRecoilRemaining / 0.14).clamp(0.0, 1.0);
       shakeX = math.sin(_animTime * 65.0) * 3.2 * strength;
@@ -253,7 +262,7 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     canvas.save();
     canvas.translate(
       center.dx + lungeX + shakeX,
-      center.dy + bounceY + lungeY + levelHopY,
+      center.dy + bounceY + lungeY + levelHopY + doorOffsetY,
     );
 
     if (hero.isKnockedOut) {

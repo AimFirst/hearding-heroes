@@ -11,6 +11,8 @@ import 'offline_catchup_system.dart';
 import 'prestige_system.dart';
 import 'rescue_cart_system.dart';
 import 'skill_tree.dart';
+import 'town_layout.dart';
+import 'town_navigation.dart';
 
 /// Diagnostic status of requirements for the next Town Charter promotion.
 class CharterProgressStatus {
@@ -73,6 +75,7 @@ class SimulationEngine {
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
       final BuildingState state = b.toState();
+      _bindStarterPlot(state);
       // Stagger initial payouts so floating +Xg indicators cascade organically.
       state.passiveIncomeTimerSec = 4.0 + (i % 5) * 1.5;
       buildings[b.id] = state;
@@ -493,6 +496,8 @@ class SimulationEngine {
       dt: dt,
       events: _pendingEvents,
       onHeroKnockedOut: _handleHeroKnockedOut,
+      world: config.world,
+      activeTownGridSize: activeTownGridSize,
     );
 
     // 3. Remove slain monsters & tick unlocked camp respawns.
@@ -512,10 +517,17 @@ class SimulationEngine {
         setTreasury: (int val) => treasuryGold = math.max(0, val),
         events: _pendingEvents,
         skillTreeRecoveryBonus: bonuses.potionRecoveryBonus,
+        world: config.world,
+        activeTownGridSize: activeTownGridSize,
       );
     }
 
     // 5. Collect building passive gold income & recruit heroes up to pop cap.
+    for (final BuildingState b in buildings.values) {
+      if (b.doorGlowRemaining > 0.0) {
+        b.doorGlowRemaining = math.max(0.0, b.doorGlowRemaining - dt);
+      }
+    }
     _tickBuildingPassiveIncome(dt);
     _tickHeroRecruitment(dt);
 
@@ -595,9 +607,146 @@ class SimulationEngine {
     return true;
   }
 
+  void _bindStarterPlot(BuildingState state) {
+    final TownPlot? starterPlot = TownLayoutCatalog.starterPlotFor(state.id);
+    if (starterPlot == null) {
+      return;
+    }
+    final Vector2 pos = starterPlot.worldPosition(
+      config.world.townCenter.x,
+      config.world.townCenter.y,
+    );
+    state.plotId = starterPlot.id;
+    state.position.x = pos.x;
+    state.position.y = pos.y;
+    state.padWidth = starterPlot.padWidth;
+    state.padHeight = starterPlot.padHeight;
+  }
+
+  /// Returns all curated building plots unlocked at the current Charter rank.
+  List<TownPlot> unlockedPlots() => TownLayoutCatalog.unlockedPlots(
+        charterStarRank: charterStarRank,
+        gridSize: activeTownGridSize,
+        tileSize: config.world.tileSize,
+      );
+
+  /// Returns whether [plotId] currently hosts a building.
+  bool isPlotOccupied(String plotId, {String? ignoreBuildingId}) {
+    for (final BuildingState existing in buildings.values) {
+      if (existing.id == ignoreBuildingId) {
+        continue;
+      }
+      if (existing.plotId == plotId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Returns all unlocked unoccupied plots that fit [blueprintId].
+  List<TownPlot> availablePlotsForBlueprint(String blueprintId) {
+    final BuildingBlueprintConfig? bp = _blueprintById(blueprintId);
+    if (bp == null) {
+      return const <TownPlot>[];
+    }
+    return unlockedPlots()
+        .where(
+          (TownPlot p) =>
+              p.acceptsBuildingSize(
+                bp.footprintWidthTiles,
+                bp.footprintHeightTiles,
+                kind: bp.kind,
+              ) &&
+              !isPlotOccupied(p.id),
+        )
+        .toList(growable: false);
+  }
+
+  /// Returns all unlocked unoccupied plots eligible for moving [buildingId].
+  List<TownPlot> availablePlotsForBuildingMove(String buildingId) {
+    final BuildingState? b = buildings[buildingId];
+    if (b == null) {
+      return const <TownPlot>[];
+    }
+    return unlockedPlots()
+        .where(
+          (TownPlot p) =>
+              p.acceptsBuildingSize(
+                b.footprintWidthTiles,
+                b.footprintHeightTiles,
+                kind: b.kind,
+              ) &&
+              !isPlotOccupied(p.id, ignoreBuildingId: buildingId),
+        )
+        .toList(growable: false);
+  }
+
+  /// Finds an open curated plot matching [blueprintId] or [movingBuildingId]
+  /// containing [worldPoint], if any.
+  TownPlot? findOpenPlotAtWorldPoint(
+    Vector2 worldPoint, {
+    String? blueprintId,
+    String? movingBuildingId,
+  }) {
+    final List<TownPlot> candidates;
+    if (blueprintId != null) {
+      candidates = availablePlotsForBlueprint(blueprintId);
+    } else if (movingBuildingId != null) {
+      candidates = availablePlotsForBuildingMove(movingBuildingId);
+    } else {
+      return null;
+    }
+    final Vector2 c = config.world.townCenter;
+    for (final TownPlot p in candidates) {
+      if (p.containsWorldPoint(c.x, c.y, worldPoint, padding: 14.0)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  /// Returns the front doorway stoop world position for [building].
+  Vector2 doorwayForBuilding(BuildingState building) {
+    final String? pid = building.plotId;
+    if (pid != null) {
+      final TownPlot? plot = TownLayoutCatalog.byId(pid);
+      if (plot != null) {
+        return plot.doorwayPosition(
+          config.world.townCenter.x,
+          config.world.townCenter.y,
+        );
+      }
+    }
+    final double halfH = building.padHeight > 0.0
+        ? building.padHeight / 2.0
+        : (building.footprintHeightTiles * config.world.tileSize) / 2.0;
+    return Vector2(building.position.x, building.position.y + halfH + 8.0);
+  }
+
+  BuildingBlueprintConfig? _blueprintById(String blueprintId) {
+    for (final BuildingBlueprintConfig candidate in config.buildableCatalog) {
+      if (candidate.id == blueprintId) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
   /// Converts a building's center coordinate into top-left grid coordinates
   /// `(gridX, gridY)` relative to the current active town bounds.
   (int, int) gridOriginFor(BuildingState building) {
+    final String? pid = building.plotId;
+    if (pid != null) {
+      final TownPlot? plot = TownLayoutCatalog.byId(pid);
+      if (plot != null) {
+        return plot.gridOrigin(
+          townCenterX: config.world.townCenter.x,
+          townCenterY: config.world.townCenter.y,
+          gridSize: activeTownGridSize,
+          tileSize: config.world.tileSize,
+        );
+      }
+    }
     final WorldConfig w = config.world;
     final double minX = w.minXForGrid(activeTownGridSize);
     final double minY = w.minYForGrid(activeTownGridSize);
@@ -611,9 +760,62 @@ class SimulationEngine {
     );
   }
 
-  /// Checks whether a [widthTiles] x [heightTiles] building fits inside the
-  /// active walled enclosure at `(gridX, gridY)` without overlapping existing
-  /// structures or the central Plaza Well.
+  TownPlot? _findMatchingPlotForTile({
+    required int gridX,
+    required int gridY,
+    required int widthTiles,
+    required int heightTiles,
+    BuildingKind? kind,
+    String? ignoreBuildingId,
+  }) {
+    if (gridX < 0 ||
+        gridY < 0 ||
+        gridX + widthTiles > activeTownGridSize ||
+        gridY + heightTiles > activeTownGridSize) {
+      return null;
+    }
+    final WorldConfig w = config.world;
+    final double minX = w.minXForGrid(activeTownGridSize);
+    final double minY = w.minYForGrid(activeTownGridSize);
+    final Vector2 tileCenter = Vector2(
+      minX + (gridX + widthTiles / 2.0) * w.tileSize,
+      minY + (gridY + heightTiles / 2.0) * w.tileSize,
+    );
+
+    TownPlot? exactMatch;
+    TownPlot? rectMatch;
+    for (final TownPlot plot in unlockedPlots()) {
+      if (!plot.acceptsBuildingSize(widthTiles, heightTiles, kind: kind)) {
+        continue;
+      }
+      if (isPlotOccupied(plot.id, ignoreBuildingId: ignoreBuildingId)) {
+        continue;
+      }
+      final (int, int) origin = plot.gridOrigin(
+        townCenterX: w.townCenter.x,
+        townCenterY: w.townCenter.y,
+        gridSize: activeTownGridSize,
+        tileSize: w.tileSize,
+      );
+      if (origin.$1 == gridX && origin.$2 == gridY) {
+        exactMatch = plot;
+        break;
+      }
+      if (rectMatch == null &&
+          plot.containsWorldPoint(
+            w.townCenter.x,
+            w.townCenter.y,
+            tileCenter,
+            padding: 16.0,
+          )) {
+        rectMatch = plot;
+      }
+    }
+    return exactMatch ?? rectMatch;
+  }
+
+  /// Checks whether a [widthTiles] x [heightTiles] building fits on an open
+  /// curated plot inside the active town enclosure at `(gridX, gridY)`.
   bool canPlaceFootprint({
     required int gridX,
     required int gridY,
@@ -621,84 +823,41 @@ class SimulationEngine {
     required int heightTiles,
     String? ignoreBuildingId,
   }) {
-    if (gridX < 0 ||
-        gridY < 0 ||
-        gridX + widthTiles > activeTownGridSize ||
-        gridY + heightTiles > activeTownGridSize) {
-      return false;
-    }
-    final WorldConfig w = config.world;
-    final double minX = w.minXForGrid(activeTownGridSize);
-    final double minY = w.minYForGrid(activeTownGridSize);
-    final double candLeft = minX + gridX * w.tileSize;
-    final double candTop = minY + gridY * w.tileSize;
-    final double candRight = candLeft + widthTiles * w.tileSize;
-    final double candBottom = candTop + heightTiles * w.tileSize;
-
-    // Protect central Plaza Well (64x64 around townCenter).
-    final double wellMinX = w.townCenter.x - 32.0;
-    final double wellMaxX = w.townCenter.x + 32.0;
-    final double wellMinY = w.townCenter.y - 32.0;
-    final double wellMaxY = w.townCenter.y + 32.0;
-    if (candLeft < wellMaxX - 1.0 &&
-        candRight > wellMinX + 1.0 &&
-        candTop < wellMaxY - 1.0 &&
-        candBottom > wellMinY + 1.0) {
-      return false;
-    }
-
-    for (final BuildingState existing in buildings.values) {
-      if (existing.id == ignoreBuildingId) {
-        continue;
-      }
-      final double exHalfW = (existing.footprintWidthTiles * w.tileSize) / 2.0;
-      final double exHalfH = (existing.footprintHeightTiles * w.tileSize) / 2.0;
-      final double exLeft = existing.position.x - exHalfW;
-      final double exRight = existing.position.x + exHalfW;
-      final double exTop = existing.position.y - exHalfH;
-      final double exBottom = existing.position.y + exHalfH;
-      if (candLeft < exRight - 1.0 &&
-          candRight > exLeft + 1.0 &&
-          candTop < exBottom - 1.0 &&
-          candBottom > exTop + 1.0) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /// Finds the first unobstructed tile origin `(gridX, gridY)` inside the
-  /// current town enclosure able to fit a [widthTiles] x [heightTiles] building.
-  (int, int)? findFirstOpenTile(int widthTiles, int heightTiles) {
-    for (int gy = 0; gy <= activeTownGridSize - heightTiles; gy++) {
-      for (int gx = 0; gx <= activeTownGridSize - widthTiles; gx++) {
-        if (canPlaceFootprint(
-          gridX: gx,
-          gridY: gy,
+    return _findMatchingPlotForTile(
+          gridX: gridX,
+          gridY: gridY,
           widthTiles: widthTiles,
           heightTiles: heightTiles,
-        )) {
-          return (gx, gy);
-        }
+          ignoreBuildingId: ignoreBuildingId,
+        ) !=
+        null;
+  }
+
+  /// Finds the grid origin `(gridX, gridY)` of the first unlocked unoccupied
+  /// curated plot able to fit a [widthTiles] x [heightTiles] building.
+  (int, int)? findFirstOpenTile(int widthTiles, int heightTiles) {
+    final WorldConfig w = config.world;
+    for (final TownPlot plot in unlockedPlots()) {
+      if (!plot.acceptsBuildingSize(widthTiles, heightTiles)) {
+        continue;
       }
+      if (isPlotOccupied(plot.id)) {
+        continue;
+      }
+      return plot.gridOrigin(
+        townCenterX: w.townCenter.x,
+        townCenterY: w.townCenter.y,
+        gridSize: activeTownGridSize,
+        tileSize: w.tileSize,
+      );
     }
     return null;
   }
 
-  /// Constructs a building from `config.buildableCatalog` at grid `(gridX, gridY)`.
+  /// Constructs a building from `config.buildableCatalog` on curated [plotId].
   /// Returns the created [BuildingState] or `null` if blocked/unaffordable.
-  BuildingState? constructBuilding(
-    String blueprintId,
-    int gridX,
-    int gridY,
-  ) {
-    BuildingBlueprintConfig? bp;
-    for (final BuildingBlueprintConfig candidate in config.buildableCatalog) {
-      if (candidate.id == blueprintId) {
-        bp = candidate;
-        break;
-      }
-    }
+  BuildingState? constructBuildingOnPlot(String blueprintId, String plotId) {
+    final BuildingBlueprintConfig? bp = _blueprintById(blueprintId);
     if (bp == null ||
         charterStarRank < bp.requiredCharterStar ||
         !isBlueprintUnlockedBySkillTree(bp)) {
@@ -711,7 +870,7 @@ class SimulationEngine {
     final int existingCount = buildings.values
         .where(
           (BuildingState b) =>
-              b.id == bp!.id || b.id.startsWith('${bp.id}_'),
+              b.id == bp.id || b.id.startsWith('${bp.id}_'),
         )
         .length;
     if (!bp.isRepeatable && existingCount >= bp.maxCount) {
@@ -721,28 +880,32 @@ class SimulationEngine {
       return null;
     }
 
-    if (!canPlaceFootprint(
-      gridX: gridX,
-      gridY: gridY,
-      widthTiles: bp.footprintWidthTiles,
-      heightTiles: bp.footprintHeightTiles,
-    )) {
+    final TownPlot? plot = TownLayoutCatalog.byId(plotId);
+    if (plot == null ||
+        plot.requiredCharterStar > charterStarRank ||
+        !plot.fitsInsideGrid(activeTownGridSize, tileSize: config.world.tileSize) ||
+        !plot.acceptsBuildingSize(
+          bp.footprintWidthTiles,
+          bp.footprintHeightTiles,
+          kind: bp.kind,
+        ) ||
+        isPlotOccupied(plot.id)) {
       return null;
     }
 
-    final WorldConfig w = config.world;
-    final Vector2 center = Vector2(
-      w.minXForGrid(activeTownGridSize) +
-          (gridX + bp.footprintWidthTiles / 2.0) * w.tileSize,
-      w.minYForGrid(activeTownGridSize) +
-          (gridY + bp.footprintHeightTiles / 2.0) * w.tileSize,
+    final Vector2 center = plot.worldPosition(
+      config.world.townCenter.x,
+      config.world.townCenter.y,
     );
     final String instanceId =
         bp.isRepeatable ? '${bp.id}_${_nextBuildingSeq++}' : bp.id;
     final BuildingState created = bp.toState(
       instanceId: instanceId,
       position: center,
-    );
+    )
+      ..plotId = plot.id
+      ..padWidth = plot.padWidth
+      ..padHeight = plot.padHeight;
 
     treasuryGold -= bp.buildCost;
     buildings[created.id] = created;
@@ -760,9 +923,33 @@ class SimulationEngine {
     return created;
   }
 
-  /// Relocates [buildingId] to grid `(gridX, gridY)` during Layout Rearrange Mode
+  /// Constructs a building from `config.buildableCatalog` at grid `(gridX, gridY)`
+  /// by matching an unlocked unoccupied curated plot.
+  BuildingState? constructBuilding(
+    String blueprintId,
+    int gridX,
+    int gridY,
+  ) {
+    final BuildingBlueprintConfig? bp = _blueprintById(blueprintId);
+    if (bp == null) {
+      return null;
+    }
+    final TownPlot? plot = _findMatchingPlotForTile(
+      gridX: gridX,
+      gridY: gridY,
+      widthTiles: bp.footprintWidthTiles,
+      heightTiles: bp.footprintHeightTiles,
+      kind: bp.kind,
+    );
+    if (plot == null) {
+      return null;
+    }
+    return constructBuildingOnPlot(blueprintId, plot.id);
+  }
+
+  /// Relocates [buildingId] to curated [plotId] during Layout Rearrange Mode
   /// (`2-Star+` Settled Village charter unlock). Returns `true` on success.
-  bool moveBuilding(String buildingId, int gridX, int gridY) {
+  bool moveBuildingToPlot(String buildingId, String plotId) {
     if (charterStarRank < 2) {
       return false;
     }
@@ -770,20 +957,27 @@ class SimulationEngine {
     if (b == null) {
       return false;
     }
-    if (!canPlaceFootprint(
-      gridX: gridX,
-      gridY: gridY,
-      widthTiles: b.footprintWidthTiles,
-      heightTiles: b.footprintHeightTiles,
-      ignoreBuildingId: buildingId,
-    )) {
+    final TownPlot? plot = TownLayoutCatalog.byId(plotId);
+    if (plot == null ||
+        plot.requiredCharterStar > charterStarRank ||
+        !plot.fitsInsideGrid(activeTownGridSize, tileSize: config.world.tileSize) ||
+        !plot.acceptsBuildingSize(
+          b.footprintWidthTiles,
+          b.footprintHeightTiles,
+          kind: b.kind,
+        ) ||
+        isPlotOccupied(plot.id, ignoreBuildingId: buildingId)) {
       return false;
     }
-    final WorldConfig w = config.world;
-    b.position.x = w.minXForGrid(activeTownGridSize) +
-        (gridX + b.footprintWidthTiles / 2.0) * w.tileSize;
-    b.position.y = w.minYForGrid(activeTownGridSize) +
-        (gridY + b.footprintHeightTiles / 2.0) * w.tileSize;
+    final Vector2 center = plot.worldPosition(
+      config.world.townCenter.x,
+      config.world.townCenter.y,
+    );
+    b.plotId = plot.id;
+    b.padWidth = plot.padWidth;
+    b.padHeight = plot.padHeight;
+    b.position.x = center.x;
+    b.position.y = center.y;
     layoutVersion += 1;
 
     _pendingEvents.add(
@@ -795,6 +989,30 @@ class SimulationEngine {
       ),
     );
     return true;
+  }
+
+  /// Relocates [buildingId] to grid `(gridX, gridY)` during Layout Rearrange Mode
+  /// (`2-Star+` Settled Village charter unlock) via curated plots.
+  bool moveBuilding(String buildingId, int gridX, int gridY) {
+    if (charterStarRank < 2) {
+      return false;
+    }
+    final BuildingState? b = buildings[buildingId];
+    if (b == null) {
+      return false;
+    }
+    final TownPlot? plot = _findMatchingPlotForTile(
+      gridX: gridX,
+      gridY: gridY,
+      widthTiles: b.footprintWidthTiles,
+      heightTiles: b.footprintHeightTiles,
+      kind: b.kind,
+      ignoreBuildingId: buildingId,
+    );
+    if (plot == null) {
+      return false;
+    }
+    return moveBuildingToPlot(buildingId, plot.id);
   }
 
   /// Upgrades an occupied Cottage to a `Two-Story Manor` (4-Star, Lv.15+ owner).
@@ -1171,6 +1389,7 @@ class SimulationEngine {
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
       final BuildingState state = b.toState();
+      _bindStarterPlot(state);
       state.passiveIncomeTimerSec = 4.0 + (i % 5) * 1.5;
       buildings[b.id] = state;
     }
@@ -1900,6 +2119,22 @@ class SimulationEngine {
     const double heroMonsterMinSep = 32.0;
     final double maxPush = 180.0 * dt;
 
+    final double cx = config.world.townCenter.x;
+    final double cy = config.world.townCenter.y;
+    bool isInGateCorridor(HeroEntity h) {
+      final double minX = config.world.minXForGrid(activeTownGridSize);
+      final double maxX = config.world.maxXForGrid(activeTownGridSize);
+      final double minY = config.world.minYForGrid(activeTownGridSize);
+      final double maxY = config.world.maxYForGrid(activeTownGridSize);
+      final bool nearNsGate = (h.position.x - cx).abs() <= 44.0 &&
+          ((h.position.y - minY).abs() <= 60.0 ||
+              (h.position.y - maxY).abs() <= 60.0);
+      final bool nearEwGate = (h.position.y - cy).abs() <= 44.0 &&
+          ((h.position.x - minX).abs() <= 60.0 ||
+              (h.position.x - maxX).abs() <= 60.0);
+      return nearNsGate || nearEwGate;
+    }
+
     final List<HeroEntity> outdoorHeroes = heroes
         .where(
           (HeroEntity h) =>
@@ -1909,12 +2144,15 @@ class SimulationEngine {
     final List<MonsterEntity> livingMonsters =
         monsters.where((MonsterEntity m) => m.isAlive).toList(growable: false);
 
-    // Hero vs. Hero
+    // Hero vs. Hero (skip separation inside narrow gate archways so entering
+    // and exiting heroes never deadlock face-to-face in the doorway).
     for (int i = 0; i < outdoorHeroes.length; i++) {
       for (int j = i + 1; j < outdoorHeroes.length; j++) {
         final HeroEntity a = outdoorHeroes[i];
         final HeroEntity b = outdoorHeroes[j];
-        if (a.isKnockedOut && b.isKnockedOut) {
+        if ((a.isKnockedOut && b.isKnockedOut) ||
+            isInGateCorridor(a) ||
+            isInGateCorridor(b)) {
           continue;
         }
         final double shareA = a.isKnockedOut ? 0.0 : (b.isKnockedOut ? 1.0 : 0.5);
@@ -2003,14 +2241,19 @@ class SimulationEngine {
   }
 
   void _applyClampedOffset(Vector2 pos, double ox, double oy) {
-    final double nextX = (pos.x + ox).clamp(24.0, config.world.width - 24.0);
-    final double nextY = (pos.y + oy).clamp(24.0, config.world.height - 24.0);
-    final Vector2 candidate = Vector2(nextX, nextY);
-    if (config.world.isInsideTownForGrid(candidate, activeTownGridSize) !=
+    final Vector2 desired = Vector2(pos.x + ox, pos.y + oy);
+    final Vector2 safe = TownNavigation.resolveWallCollision(
+      prevPos: pos,
+      desiredPos: desired,
+      world: config.world,
+      gridSize: activeTownGridSize,
+      allowGatePassage: false,
+    );
+    if (config.world.isInsideTownForGrid(safe, activeTownGridSize) !=
         config.world.isInsideTownForGrid(pos, activeTownGridSize)) {
       return;
     }
-    pos.x = nextX;
-    pos.y = nextY;
+    pos.x = safe.x;
+    pos.y = safe.y;
   }
 }

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'config.dart';
 import 'economy_system.dart';
 import 'models.dart';
+import 'town_layout.dart';
+import 'town_navigation.dart';
 
 /// Invulnerable Inn Rescue Cart dispatcher and knockout recovery handler.
 class RescueCartSystem {
@@ -55,7 +57,53 @@ class RescueCartSystem {
     required List<SimulationEvent> events,
     Map<String, BuildingState>? buildings,
     double skillTreeRecoveryBonus = 0.0,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
+    Vector2 doorwayFor(BuildingState b) {
+      if (world != null) {
+        final String? pid = b.plotId;
+        if (pid != null) {
+          final TownPlot? plot = TownLayoutCatalog.byId(pid);
+          if (plot != null) {
+            return plot.doorwayPosition(world.townCenter.x, world.townCenter.y);
+          }
+        }
+        final double halfH = b.padHeight > 0.0
+            ? b.padHeight / 2.0
+            : (b.footprintHeightTiles * world.tileSize) / 2.0;
+        return Vector2(b.position.x, b.position.y + halfH + 8.0);
+      }
+      return b.position;
+    }
+
+    bool moveCartToward(Vector2 destination) {
+      final double maxStep = cart.speed * dt;
+      if (cart.position.distanceTo(destination) <= maxStep) {
+        cart.position = destination.clone();
+        return true;
+      }
+      if (world != null && activeTownGridSize != null) {
+        final Vector2 prev = cart.position.clone();
+        final Vector2 waypoint = TownNavigation.computeNextMoveWaypoint(
+          from: prev,
+          to: destination,
+          world: world,
+          gridSize: activeTownGridSize,
+        );
+        final Vector2 candidate = prev.clone()..moveToward(waypoint, maxStep);
+        cart.position = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: candidate,
+          world: world,
+          gridSize: activeTownGridSize,
+          allowGatePassage: true,
+        );
+        return cart.position.distanceTo(destination) <= 6.0;
+      }
+      return cart.position.moveToward(destination, maxStep);
+    }
+
     // Ensure any knocked-out hero not yet tracked gets queued.
     for (final HeroEntity hero in heroes) {
       if (hero.isKnockedOut && !hero.isCarriedByCart) {
@@ -65,7 +113,7 @@ class RescueCartSystem {
 
     if (cart.state == RescueCartState.idleAtInn) {
       if (cart.queue.isEmpty) {
-        cart.position = innBuilding.position.clone();
+        cart.position = doorwayFor(innBuilding).clone();
         return;
       }
       cart.targetHeroId = cart.queue.removeAt(0);
@@ -79,10 +127,7 @@ class RescueCartSystem {
     }
 
     if (cart.state == RescueCartState.dispatchedToHero && targetHero != null) {
-      final bool reached = cart.position.moveToward(
-        targetHero.position,
-        cart.speed * dt,
-      );
+      final bool reached = moveCartToward(targetHero.position);
       if (reached) {
         targetHero.isCarriedByCart = true;
         targetHero.statusText = 'Carried in Inn Rescue Cart';
@@ -97,10 +142,7 @@ class RescueCartSystem {
         innBuilding: innBuilding,
         buildings: buildings,
       );
-      final bool arrivedAtDest = cart.position.moveToward(
-        dropOff.position,
-        cart.speed * dt,
-      );
+      final bool arrivedAtDest = moveCartToward(doorwayFor(dropOff));
       if (targetHero != null && targetHero.isCarriedByCart) {
         targetHero.position = cart.position.clone();
       }

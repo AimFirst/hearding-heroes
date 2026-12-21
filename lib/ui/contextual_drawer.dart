@@ -2734,8 +2734,8 @@ class _PlacementModeSheet extends StatelessWidget {
     final String hint = isRearrangeMode
         ? (movingBuildingId == null
             ? 'Tap any town building to pick it up.'
-            : 'Tap any highlighted green tile inside town walls to place it.')
-        : 'Tap any highlighted green tile inside town walls to build.';
+            : 'Tap any highlighted open plot inside town walls to relocate it.')
+        : 'Tap any highlighted open plot inside town walls to build.';
 
     return Row(
       children: <Widget>[

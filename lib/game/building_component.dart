@@ -25,13 +25,20 @@ class BuildingComponent extends PositionComponent
             buildingState.position.y,
           ),
           size: Vector2(
-            buildingState.footprintWidthTiles * 64.0,
-            buildingState.footprintHeightTiles * 64.0,
+            buildingState.padWidth > 0.0
+                ? buildingState.padWidth
+                : buildingState.footprintWidthTiles * 64.0,
+            buildingState.padHeight > 0.0
+                ? buildingState.padHeight
+                : buildingState.footprintHeightTiles * 64.0,
           ),
           anchor: Anchor.center,
           priority: 30 +
               ((buildingState.position.y +
-                          buildingState.footprintHeightTiles * 64.0 * 0.18) *
+                          (buildingState.padHeight > 0.0
+                                  ? buildingState.padHeight
+                                  : buildingState.footprintHeightTiles * 64.0) *
+                              0.18) *
                       0.02)
                   .round(),
         ) {
@@ -105,18 +112,34 @@ class BuildingComponent extends PositionComponent
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.2;
   final Paint _occupantDotPaint = Paint()..color = const Color(0xFF69F0AE);
+  final Paint _smokePaint = Paint();
+  final Paint _doorGlowPaint = Paint();
+  final List<double> _smokePhases = <double>[0.0, 0.25, 0.5, 0.75];
+
+  bool get _hasChimneySmoke {
+    if (buildingState.kind == dom.BuildingKind.residentialLot) {
+      return buildingState.housingTier != dom.HousingTier.emptyLot;
+    }
+    return buildingState.id == 'inn_cozy_tavern' ||
+        buildingState.id == 'weapon_smithy' ||
+        buildingState.id == 'cozy_bakery' ||
+        buildingState.id == 'apothecary' ||
+        buildingState.id == 'runic_forge';
+  }
 
   @override
   void update(double dt) {
     super.update(dt);
+    for (int i = 0; i < _smokePhases.length; i++) {
+      _smokePhases[i] = (_smokePhases[i] + dt * 0.28) % 1.0;
+    }
     if (position.x != buildingState.position.x ||
         position.y != buildingState.position.y) {
       position.setValues(buildingState.position.x, buildingState.position.y);
-      priority = 30 +
-          ((buildingState.position.y +
-                      buildingState.footprintHeightTiles * 64.0 * 0.18) *
-                  0.02)
-              .round();
+      final double effH = buildingState.padHeight > 0.0
+          ? buildingState.padHeight
+          : buildingState.footprintHeightTiles * 64.0;
+      priority = 30 + ((buildingState.position.y + effH * 0.18) * 0.02).round();
     }
     if (_cachedName != buildingState.name) {
       _updateNamePainter();
@@ -206,6 +229,37 @@ class BuildingComponent extends PositionComponent
       canvas.drawImageRect(sprite, src, dst, _spritePaint);
     } else {
       _renderProceduralFallback(canvas, bounds);
+    }
+
+    // Warm doorway threshold glow when a hero enters or exits.
+    if (buildingState.doorGlowRemaining > 0.0) {
+      final double t = (buildingState.doorGlowRemaining / 0.45).clamp(0.0, 1.0);
+      _doorGlowPaint.color = const Color(0xFFFFE082).withValues(alpha: 0.55 * t);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(size.x / 2, size.y - 6.0),
+          width: 30.0 + (1.0 - t) * 14.0,
+          height: 12.0 + (1.0 - t) * 5.0,
+        ),
+        _doorGlowPaint,
+      );
+    }
+
+    // Gentle rising chimney smoke puffs on hearths, shops & occupied cottages.
+    if (_hasChimneySmoke) {
+      final Offset chimney = Offset(size.x * 0.62, size.y * 0.16);
+      for (int i = 0; i < _smokePhases.length; i++) {
+        final double p = _smokePhases[i];
+        final double alpha = math.sin(p * math.pi) * 0.46;
+        if (alpha <= 0.02) {
+          continue;
+        }
+        final double dx = p * 16.0 + math.sin(p * math.pi * 2.0 + i) * 3.5;
+        final double dy = -p * 30.0;
+        final double radius = 3.2 + p * 6.0;
+        _smokePaint.color = const Color(0xFFFFF8E8).withValues(alpha: alpha);
+        canvas.drawCircle(chimney + Offset(dx, dy), radius, _smokePaint);
+      }
     }
 
     // Show building name pill only on hover or selection so doorways stay clean.

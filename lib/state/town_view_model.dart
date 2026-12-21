@@ -1160,11 +1160,8 @@ class TownViewModel extends ChangeNotifier {
               bp.requiredSkillNodeId)
           : null;
       final bool canAfford = _engine.treasuryGold >= bp.buildCost;
-      final bool hasSpace = _engine.findFirstOpenTile(
-            bp.footprintWidthTiles,
-            bp.footprintHeightTiles,
-          ) !=
-          null;
+      final bool hasSpace =
+          _engine.availablePlotsForBlueprint(bp.id).isNotEmpty;
       return BuildableBlueprintSnapshot(
         id: bp.id,
         name: bp.name,
@@ -1996,6 +1993,21 @@ class TownViewModel extends ChangeNotifier {
   }
 
   /// Attempts to move the currently selected building in Rearrange Mode to
+  /// curated [plotId].
+  bool moveSelectedBuildingToPlot(String plotId) {
+    final String? id = _movingBuildingId;
+    if (!_isRearrangeMode || id == null) {
+      return false;
+    }
+    final bool moved = _engine.moveBuildingToPlot(id, plotId);
+    if (moved) {
+      _movingBuildingId = null;
+      notifyListeners();
+    }
+    return moved;
+  }
+
+  /// Attempts to move the currently selected building in Rearrange Mode to
   /// tile coordinates `(gridX, gridY)`.
   bool moveSelectedBuildingToTile(int gridX, int gridY) {
     final String? id = _movingBuildingId;
@@ -2028,6 +2040,24 @@ class TownViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Constructs the pending blueprint on curated [plotId].
+  bool constructPendingAtPlot(String plotId) {
+    final String? bpId = _pendingBuildBlueprintId;
+    if (bpId == null) {
+      return false;
+    }
+    final BuildingState? created =
+        _engine.constructBuildingOnPlot(bpId, plotId);
+    if (created != null) {
+      _pendingBuildBlueprintId = null;
+      _selectionType = SelectionType.building;
+      _selectedId = created.id;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   /// Constructs the pending blueprint at tile `(gridX, gridY)`.
   bool constructPendingAtTile(int gridX, int gridY) {
     final String? bpId = _pendingBuildBlueprintId;
@@ -2045,27 +2075,21 @@ class TownViewModel extends ChangeNotifier {
     return false;
   }
 
-  /// Automatically finds an open town tile and constructs [blueprintId].
+  /// Automatically finds an open curated plot and constructs [blueprintId].
   bool autoConstructBlueprint(String blueprintId) {
-    for (final BuildingBlueprintConfig bp in _engine.config.buildableCatalog) {
-      if (bp.id == blueprintId) {
-        final (int, int)? slot = _engine.findFirstOpenTile(
-          bp.footprintWidthTiles,
-          bp.footprintHeightTiles,
-        );
-        if (slot == null) {
-          return false;
-        }
-        final BuildingState? created =
-            _engine.constructBuilding(blueprintId, slot.$1, slot.$2);
-        if (created != null) {
-          _pendingBuildBlueprintId = null;
-          _selectionType = SelectionType.building;
-          _selectedId = created.id;
-          notifyListeners();
-          return true;
-        }
-      }
+    final List<TownPlot> openPlots =
+        _engine.availablePlotsForBlueprint(blueprintId);
+    if (openPlots.isEmpty) {
+      return false;
+    }
+    final BuildingState? created =
+        _engine.constructBuildingOnPlot(blueprintId, openPlots.first.id);
+    if (created != null) {
+      _pendingBuildBlueprintId = null;
+      _selectionType = SelectionType.building;
+      _selectedId = created.id;
+      notifyListeners();
+      return true;
     }
     return false;
   }
