@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../domain/domain.dart';
 import '../persistence/persistence.dart';
-import '../state/town_view_model.dart';
+import '../state/state.dart';
 import 'ui_theme.dart';
 import 'ui_widgets.dart';
 
@@ -13,10 +13,17 @@ import 'ui_widgets.dart';
 /// `Recenter`), and a flush dark top scrim preventing world UI bleed-through.
 class TopHudBar extends StatelessWidget {
   /// Creates the top HUD bar.
-  const TopHudBar({super.key});
+  const TopHudBar({
+    this.buildInfo,
+    super.key,
+  });
+
+  /// Optional compile-time build metadata override (defaults to [AppBuildInfo.current]).
+  final AppBuildInfo? buildInfo;
 
   @override
   Widget build(BuildContext context) {
+    final AppBuildInfo info = buildInfo ?? AppBuildInfo.current;
     return Consumer<TownViewModel>(
       builder: (BuildContext context, TownViewModel vm, Widget? child) {
         final OfflineCatchUpReport? report = vm.pendingOfflineReport;
@@ -138,6 +145,12 @@ class TopHudBar extends StatelessWidget {
                             .withValues(alpha: 0.55),
                         textColor: AppColors.textPrimary,
                       ),
+                      _StatusTag(
+                        key: const Key('hud_build_badge'),
+                        text: info.shortBadge,
+                        borderColor: AppColors.wellBorder,
+                        textColor: AppColors.textSecondary,
+                      ),
                       if (vm.wellRestedRemainingSec > 0)
                         _WellRestedBadge(seconds: vm.wellRestedRemainingSec),
                     ],
@@ -162,6 +175,7 @@ class TopHudBar extends StatelessWidget {
                         vm.closeSettings();
                       },
                       onClose: vm.closeSettings,
+                      buildInfo: info,
                       syncCoordinator: _maybeSyncCoordinator(context),
                     ),
                   ),
@@ -529,6 +543,7 @@ class _SettingsPopover extends StatelessWidget {
     required this.onToggleRearrange,
     required this.onRecenter,
     required this.onClose,
+    required this.buildInfo,
     this.syncCoordinator,
   });
 
@@ -541,6 +556,7 @@ class _SettingsPopover extends StatelessWidget {
   final VoidCallback onToggleRearrange;
   final VoidCallback onRecenter;
   final VoidCallback onClose;
+  final AppBuildInfo buildInfo;
   final SyncCoordinator? syncCoordinator;
 
   @override
@@ -670,6 +686,43 @@ class _SettingsPopover extends StatelessWidget {
               },
             ),
           ],
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.wellBg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.wellBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                const Text(
+                  'Build',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    buildInfo.fullLabel,
+                    key: const Key('settings_build_version'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -766,6 +819,7 @@ class _StatusTag extends StatelessWidget {
     required this.text,
     required this.borderColor,
     required this.textColor,
+    super.key,
   });
 
   final String text;

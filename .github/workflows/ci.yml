@@ -14,9 +14,32 @@ jobs:
   verify:
     name: Analyze & Test
     runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.build_meta.outputs.app_version }}
+      build_number: ${{ steps.build_meta.outputs.build_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Compute build version & number
+        id: build_meta
+        env:
+          BUILD_NUMBER_OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '100' }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          PUBSPEC_RAW=$(grep -E '^version:[[:space:]]*' pubspec.yaml | head -n 1 | sed -E 's/^version:[[:space:]]*//' | tr -d '\r')
+          APP_VERSION="${PUBSPEC_RAW%%+*}"
+          APP_VERSION="$(printf '%s' "$APP_VERSION" | xargs)"
+          if [ -z "$APP_VERSION" ]; then
+            APP_VERSION="0.1.0"
+          fi
+          if ! [[ "$BUILD_NUMBER_OFFSET" =~ ^[0-9]+$ ]]; then
+            BUILD_NUMBER_OFFSET=100
+          fi
+          BUILD_NUMBER=$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Computed build metadata: v${APP_VERSION}+${BUILD_NUMBER}"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -53,10 +76,19 @@ jobs:
       - name: Build web release
         env:
           WEB_BASE_HREF: ${{ vars.WEB_BASE_HREF || format('/{0}/', github.event.repository.name) }}
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          args=(build web --release --base-href "$WEB_BASE_HREF")
+          args=(
+            build web --release
+            --base-href "$WEB_BASE_HREF"
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
             args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
             args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
@@ -158,12 +190,18 @@ jobs:
       - name: Build signed Android App Bundle
         if: steps.check_secrets.outputs.configured == 'true'
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
-          GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
-          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
-          args=(build appbundle --release --build-number "$BUILD_NUMBER")
+          args=(
+            build appbundle --release
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
             args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
             args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")

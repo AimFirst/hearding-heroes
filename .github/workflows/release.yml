@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Optional numeric build number override (defaults to offset + run_number)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -13,9 +18,44 @@ jobs:
   verify:
     name: Analyze & Test
     runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.build_meta.outputs.app_version }}
+      build_number: ${{ steps.build_meta.outputs.build_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Compute build version & number
+        id: build_meta
+        env:
+          BUILD_NUMBER_OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '100' }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          PUBSPEC_RAW=$(grep -E '^version:[[:space:]]*' pubspec.yaml | head -n 1 | sed -E 's/^version:[[:space:]]*//' | tr -d '\r')
+          PUBSPEC_VERSION="${PUBSPEC_RAW%%+*}"
+          PUBSPEC_VERSION="$(printf '%s' "$PUBSPEC_VERSION" | xargs)"
+          if [ -z "$PUBSPEC_VERSION" ]; then
+            PUBSPEC_VERSION="0.1.0"
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
+            APP_VERSION="${BASH_REMATCH[1]}"
+          else
+            APP_VERSION="$PUBSPEC_VERSION"
+          fi
+          if ! [[ "$BUILD_NUMBER_OFFSET" =~ ^[0-9]+$ ]]; then
+            BUILD_NUMBER_OFFSET=100
+          fi
+          if [[ "$INPUT_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            BUILD_NUMBER="$INPUT_BUILD_NUMBER"
+          else
+            BUILD_NUMBER=$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))
+          fi
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Computed build metadata: v${APP_VERSION}+${BUILD_NUMBER}"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -52,10 +92,18 @@ jobs:
       - name: Build & archive web release
         env:
           WEB_BASE_HREF: ${{ vars.WEB_BASE_HREF }}
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          args=(build web --release)
+          args=(
+            build web --release
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$WEB_BASE_HREF" ]; then
             args+=("--base-href" "$WEB_BASE_HREF")
           fi
@@ -120,16 +168,23 @@ jobs:
 
       - name: Build Android APK & App Bundle
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          defines=()
+          common_args=(
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
-            defines+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
-            defines+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+            common_args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
+            common_args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
           fi
-          flutter build apk --release "${defines[@]}"
-          flutter build appbundle --release "${defines[@]}"
+          flutter build apk --release "${common_args[@]}"
+          flutter build appbundle --release "${common_args[@]}"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/herding-heroes-android.apk
           cp build/app/outputs/bundle/release/app-release.aab dist/herding-heroes-android.aab
@@ -171,15 +226,23 @@ jobs:
 
       - name: Build & archive Linux release
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          defines=()
+          args=(
+            build linux --release
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
-            defines+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
-            defines+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+            args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
+            args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
           fi
-          flutter build linux --release "${defines[@]}"
+          flutter "${args[@]}"
           mkdir -p dist
           tar -czf dist/herding-heroes-linux-x64.tar.gz -C build/linux/x64/release/bundle .
 
@@ -209,10 +272,18 @@ jobs:
       - name: Build & archive Windows release
         shell: pwsh
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          $argsList = @('build', 'windows', '--release')
+          $argsList = @(
+            'build', 'windows', '--release',
+            '--build-name', $env:APP_VERSION,
+            '--build-number', $env:BUILD_NUMBER,
+            "--dart-define=APP_VERSION=$($env:APP_VERSION)",
+            "--dart-define=APP_BUILD_NUMBER=$($env:BUILD_NUMBER)"
+          )
           if (-not [string]::IsNullOrEmpty($env:SUPABASE_URL) -and -not [string]::IsNullOrEmpty($env:SUPABASE_PUBLISHABLE_KEY)) {
             $argsList += "--dart-define=SUPABASE_URL=$($env:SUPABASE_URL)"
             $argsList += "--dart-define=SUPABASE_PUBLISHABLE_KEY=$($env:SUPABASE_PUBLISHABLE_KEY)"
@@ -247,15 +318,23 @@ jobs:
 
       - name: Build & archive macOS release
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          defines=()
+          args=(
+            build macos --release
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
-            defines+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
-            defines+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+            args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
+            args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
           fi
-          flutter build macos --release "${defines[@]}"
+          flutter "${args[@]}"
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent \
             build/macos/Build/Products/Release/herding_heroes.app \
@@ -286,15 +365,23 @@ jobs:
 
       - name: Build & archive unsigned iOS release
         env:
+          APP_VERSION: ${{ needs.verify.outputs.app_version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          defines=()
+          args=(
+            build ios --release --no-codesign
+            --build-name "$APP_VERSION"
+            --build-number "$BUILD_NUMBER"
+            "--dart-define=APP_VERSION=$APP_VERSION"
+            "--dart-define=APP_BUILD_NUMBER=$BUILD_NUMBER"
+          )
           if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
-            defines+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
-            defines+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
+            args+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
+            args+=("--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY")
           fi
-          flutter build ios --release --no-codesign "${defines[@]}"
+          flutter "${args[@]}"
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent \
             build/ios/iphoneos/Runner.app \

@@ -159,8 +159,55 @@ void main() {
     expect(find.text('999♛'), findsOneWidget);
     expect(find.text('4/4 • 0 Rest'), findsOneWidget);
     expect(find.text('FR 2 • Autumn Highlands'), findsOneWidget);
+    expect(find.byKey(const Key('hud_build_badge')), findsOneWidget);
     expect(find.text('Skills'), findsOneWidget);
     expect(find.text('Prestige'), findsOneWidget);
+  });
+
+  testWidgets(
+      'TopHudBar displays build badge in status ribbon and footer in Settings',
+      (WidgetTester tester) async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+    const AppBuildInfo buildInfo = AppBuildInfo(
+      version: '0.5.0',
+      buildNumber: '142',
+    );
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: const SizedBox(
+            width: 360,
+            height: 640,
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: TopHudBar(buildInfo: buildInfo),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('hud_build_badge')), findsOneWidget);
+    expect(find.text('v0.5.0+142'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('hud_settings_button')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('settings_build_version')), findsOneWidget);
+    expect(find.text('Version 0.5.0 (Build 142)'), findsOneWidget);
   });
 
   testWidgets(

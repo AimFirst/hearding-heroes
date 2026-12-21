@@ -38,14 +38,15 @@ herding_heroes/
 
 GitHub Actions automates verification, web deployment, and multi-platform builds:
 
-- **CI & Web Deploy** (`.github/workflows/ci.yml`): Runs `dart analyze --fatal-infos` and `flutter test` on every push and PR to `main`, builds the Web release and deploys `main` to GitHub Pages, and deploys a signed Android App Bundle (`com.aimfirststudios.herding_heroes`) to Google Play Internal Testing when the Play & signing secrets are configured.
-- **Build & Release All Targets** (`.github/workflows/release.yml`): Runs on version tags (`v*`) or manual dispatch (`workflow_dispatch`). Builds Web, Android (`.apk` / `.aab`, signed when keystore secrets are configured), Linux (`x64`), Windows (`x64`), macOS, and unsigned iOS bundles, generates `SHA256SUMS.txt`, and publishes them to a GitHub Release when triggered by a tag.
+- **CI & Web Deploy** (`.github/workflows/ci.yml`): Runs `dart analyze --fatal-infos` and `flutter test` on every push and PR to `main`, computes an auto-incremented build number (`BUILD_NUMBER_OFFSET` default `100` + `github.run_number`), builds the Web release and deploys `main` to GitHub Pages, and deploys a signed Android App Bundle (`com.aimfirststudios.herding_heroes`) to Google Play Internal Testing when the Play & signing secrets are configured.
+- **Build & Release All Targets** (`.github/workflows/release.yml`): Runs on version tags (`v*`) or manual dispatch (`workflow_dispatch`, with an optional `build_number` override input). Builds Web, Android (`.apk` / `.aab`, signed when keystore secrets are configured), Linux (`x64`), Windows (`x64`), macOS, and unsigned iOS bundles with matching version and build metadata, generates `SHA256SUMS.txt`, and publishes them to a GitHub Release when triggered by a tag.
 
 ### Repository Configuration
 
 - **GitHub Pages:** In **Settings -> Pages**, set **Source** to **GitHub Actions**.
 - **Supabase Cloud Sync (Optional):** Add repository variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` under **Settings -> Secrets and variables -> Actions -> Variables**. When unset, builds run offline/local-only with graceful fallback.
 - **Custom Web Base Path (Optional):** Set `WEB_BASE_HREF` (defaults to `/<repo-name>/` for GitHub Pages project sites; set to `/` for custom domains).
+- **Auto-Incremented Build Numbers (All Platforms):** Both CI workflows compute `BUILD_NUMBER = BUILD_NUMBER_OFFSET + github.run_number` (configurable via the optional `BUILD_NUMBER_OFFSET` repository variable, defaulting to `100`; `release.yml` also accepts an optional manual `build_number` dispatch input) and inject `--build-name`, `--build-number`, `--dart-define=APP_VERSION=...`, and `--dart-define=APP_BUILD_NUMBER=...` into every target so the UI displays the exact version/build badge identically everywhere. Local runs without those defines fall back to `v0.1.0+dev` (or pass `--dart-define=APP_VERSION=0.1.0 --dart-define=APP_BUILD_NUMBER=42`).
 - **Google Play Internal Testing (Optional):** Copy `android/key.properties.example` to `android/key.properties` for local signed builds (gitignored), and add these repository secrets under **Settings -> Secrets and variables -> Actions -> Secrets**:
   - `ANDROID_KEYSTORE_BASE64` — base64-encoded upload keystore (`.jks`)
   - `ANDROID_KEY_ALIAS` — keystore key alias (e.g., `upload`)
