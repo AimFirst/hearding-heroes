@@ -1,6 +1,7 @@
 export 'cloud_save_repository.dart';
-export 'file_save_store.dart';
+export 'key_value_save_store.dart';
 export 'local_save_controller.dart';
+export 'local_save_store_factory.dart';
 export 'platform_http_client.dart';
 export 'save_repository.dart';
 export 'supabase_config.dart';

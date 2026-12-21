@@ -45,6 +45,17 @@
       ]
     },
     {
+      "name": "Herding Heroes — Web (Chrome Debug)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "flutterMode": "debug",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
+    },
+    {
       "name": "Herding Heroes — macOS (Profile)",
       "type": "dart",
       "request": "launch",

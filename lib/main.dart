@@ -17,16 +17,17 @@ import 'ui/ui.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock portrait orientation on mobile devices without constraining desktop.
-  if (defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.android) {
+  // Lock portrait orientation on mobile devices without constraining desktop or web.
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android)) {
     await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
       DeviceOrientation.portraitUp,
     ]);
   }
 
   final GameConfig config = await _loadConfig();
-  final FileSaveStore saveStore = FileSaveStore();
+  final LocalSaveStore saveStore = createLocalSaveStore();
   final String deviceId = await saveStore.loadOrCreateDeviceId();
   final SaveLoadResult loadResult = await saveStore.load();
   final SaveSnapshot? restored = loadResult.snapshot;

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herding_heroes/domain/domain.dart';
+import 'package:herding_heroes/persistence/file_save_store.dart';
 import 'package:herding_heroes/persistence/persistence.dart';
 import 'package:herding_heroes/state/town_view_model.dart';
 
