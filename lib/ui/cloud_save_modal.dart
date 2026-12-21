@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../domain/domain.dart';
@@ -8,7 +7,7 @@ import '../persistence/persistence.dart';
 import 'ui_theme.dart';
 import 'ui_widgets.dart';
 
-/// Pure-Widgets modal for optional Supabase Email OTP authentication,
+/// Pure-Widgets modal for optional Supabase Email + Password authentication,
 /// manual cloud sync, sign-out, and two-step cloud account deletion.
 class CloudSaveModal extends StatefulWidget {
   /// Creates the cloud save modal bound to [coordinator].
@@ -26,57 +25,45 @@ class CloudSaveModal extends StatefulWidget {
 
 class _CloudSaveModalState extends State<CloudSaveModal> {
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
-  final FocusNode _codeFocus = FocusNode();
+  final FocusNode _passwordFocus = FocusNode();
 
-  bool _codeSent = false;
+  bool _isCreateMode = false;
+  bool _showPassword = false;
   bool _busy = false;
   bool _confirmDelete = false;
 
   @override
   void dispose() {
     _emailController.dispose();
-    _codeController.dispose();
+    _passwordController.dispose();
     _emailFocus.dispose();
-    _codeFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  Future<void> _submitAuth() async {
     if (_busy) {
       return;
     }
     setState(() => _busy = true);
-    final bool ok = await widget.coordinator.sendEmailOtp(_emailController.text);
+    final bool ok = _isCreateMode
+        ? await widget.coordinator.signUpWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          )
+        : await widget.coordinator.signInWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
     if (!mounted) {
       return;
     }
     setState(() {
       _busy = false;
       if (ok) {
-        _codeSent = true;
-      }
-    });
-  }
-
-  Future<void> _verifyCode() async {
-    if (_busy) {
-      return;
-    }
-    setState(() => _busy = true);
-    final bool ok = await widget.coordinator.verifyEmailOtp(
-      email: _emailController.text,
-      token: _codeController.text,
-    );
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _busy = false;
-      if (ok) {
-        _codeSent = false;
-        _codeController.clear();
+        _passwordController.clear();
       }
     });
   }
@@ -152,13 +139,33 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
                   ),
                 ] else if (!c.isSignedIn) ...<Widget>[
                   const Text(
-                    'Sign in with Email OTP to back up your kingdom and sync '
-                    'across devices. Playing as a guest always saves locally.',
+                    'Sign in or create an account to back up your kingdom and '
+                    'sync across devices. Playing as a guest always saves locally.',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 10.5,
                       height: 1.35,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _AuthModeTab(
+                          label: 'Sign In',
+                          selected: !_isCreateMode,
+                          onTap: () => setState(() => _isCreateMode = false),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _AuthModeTab(
+                          label: 'Create Account',
+                          selected: _isCreateMode,
+                          onTap: () => setState(() => _isCreateMode = true),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   const _FieldLabel(text: 'Email Address'),
@@ -168,53 +175,56 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
                     focusNode: _emailFocus,
                     hint: 'mayor@example.com',
                     keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    enableSuggestions: false,
                   ),
                   const SizedBox(height: 8),
-                  if (_codeSent) ...<Widget>[
-                    const _FieldLabel(text: '6-Digit Verification Code'),
-                    const SizedBox(height: 4),
-                    _StyledTextField(
-                      controller: _codeController,
-                      focusNode: _codeFocus,
-                      hint: '123456',
-                      keyboardType: TextInputType.number,
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(8),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: GameActionButton(
-                            label: _busy ? 'Verifying…' : 'Verify & Sign In',
-                            enabled: !_busy,
-                            activeColor: AppColors.emeraldBg,
-                            activeTextColor: AppColors.emeraldText,
-                            onTap: () => unawaited(_verifyCode()),
+                  _FieldLabel(
+                    text: _isCreateMode
+                        ? 'Password (min 8 characters)'
+                        : 'Password',
+                  ),
+                  const SizedBox(height: 4),
+                  _StyledTextField(
+                    controller: _passwordController,
+                    focusNode: _passwordFocus,
+                    hint: _isCreateMode ? 'Create a password' : 'Enter password',
+                    obscureText: !_showPassword,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    trailing: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () =>
+                            setState(() => _showPassword = !_showPassword),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            _showPassword ? 'Hide' : 'Show',
+                            style: const TextStyle(
+                              color: AppColors.goldHighlight,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        GameActionButton(
-                          label: 'Resend',
-                          compact: true,
-                          enabled: !_busy,
-                          activeColor: AppColors.amberFill,
-                          activeTextColor: AppColors.amberText,
-                          onTap: () => unawaited(_sendCode()),
-                        ),
-                      ],
+                      ),
                     ),
-                  ] else ...<Widget>[
-                    GameActionButton(
-                      label: _busy ? 'Sending…' : 'Send Sign-In Code',
-                      enabled: !_busy,
-                      activeColor: AppColors.amberFill,
-                      activeTextColor: AppColors.amberText,
-                      onTap: () => unawaited(_sendCode()),
-                    ),
-                  ],
+                  ),
+                  const SizedBox(height: 10),
+                  GameActionButton(
+                    label: _busy
+                        ? (_isCreateMode ? 'Creating…' : 'Signing In…')
+                        : (_isCreateMode ? 'Create Account' : 'Sign In'),
+                    enabled: !_busy,
+                    activeColor: _isCreateMode
+                        ? AppColors.emeraldBg
+                        : AppColors.amberFill,
+                    activeTextColor: _isCreateMode
+                        ? AppColors.emeraldText
+                        : AppColors.amberText,
+                    onTap: () => unawaited(_submitAuth()),
+                  ),
                   const SizedBox(height: 8),
                   const Text(
                     'Sign in with Apple & Google planned for a future mobile update.',
@@ -614,20 +624,68 @@ class _FieldLabel extends StatelessWidget {
   }
 }
 
+class _AuthModeTab extends StatelessWidget {
+  const _AuthModeTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.cardBg : AppColors.wellBg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppColors.goldHighlight : AppColors.wellBorder,
+              width: selected ? 1.4 : 1.0,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.goldHighlight : AppColors.textMuted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StyledTextField extends StatelessWidget {
   const _StyledTextField({
     required this.controller,
     required this.focusNode,
     required this.hint,
     this.keyboardType = TextInputType.text,
-    this.inputFormatters,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.trailing,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final String hint;
   final TextInputType keyboardType;
-  final List<TextInputFormatter>? inputFormatters;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -640,40 +698,49 @@ class _StyledTextField extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
           border: Border.all(color: AppColors.brassBorder),
         ),
-        child: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller,
-          builder: (
-            BuildContext context,
-            TextEditingValue value,
-            Widget? child,
-          ) {
-            return Stack(
-              alignment: Alignment.centerLeft,
-              children: <Widget>[
-                if (value.text.isEmpty)
-                  Text(
-                    hint,
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                EditableText(
-                  controller: controller,
-                  focusNode: focusNode,
-                  keyboardType: keyboardType,
-                  inputFormatters: inputFormatters,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  cursorColor: AppColors.goldHighlight,
-                  backgroundCursorColor: AppColors.wellBg,
-                ),
-              ],
-            );
-          },
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (
+                  BuildContext context,
+                  TextEditingValue value,
+                  Widget? child,
+                ) {
+                  return Stack(
+                    alignment: Alignment.centerLeft,
+                    children: <Widget>[
+                      if (value.text.isEmpty)
+                        Text(
+                          hint,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      EditableText(
+                        controller: controller,
+                        focusNode: focusNode,
+                        keyboardType: keyboardType,
+                        obscureText: obscureText,
+                        autocorrect: autocorrect,
+                        enableSuggestions: enableSuggestions,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        cursorColor: AppColors.goldHighlight,
+                        backgroundCursorColor: AppColors.wellBg,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (trailing != null) trailing!,
+          ],
         ),
       ),
     );

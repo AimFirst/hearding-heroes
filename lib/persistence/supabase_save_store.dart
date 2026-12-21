@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/domain.dart';
 import 'cloud_save_repository.dart';
 
-/// Supabase-backed implementation of [CloudSaveStore] using Email OTP auth,
+/// Supabase-backed implementation of [CloudSaveStore] using Email + Password auth,
 /// owner-scoped `public.player_saves` RLS, and the `upsert_player_save` RPC.
 class SupabaseSaveStore implements CloudSaveStore {
   /// Creates a Supabase cloud save adapter wrapping [client].
@@ -42,35 +42,69 @@ class SupabaseSaveStore implements CloudSaveStore {
   }
 
   @override
-  Future<void> sendEmailOtp(String email) async {
-    final String normalized = email.trim();
-    if (normalized.isEmpty || !normalized.contains('@')) {
-      throw const FormatException('Please enter a valid email address.');
+  Future<CloudAccountInfo> signUpWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    final String normalizedEmail = email.trim();
+    if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
+      throw const CloudAuthException('Please enter a valid email address.');
     }
-    await _client.auth.signInWithOtp(
-      email: normalized,
-      shouldCreateUser: true,
-    );
+    if (password.length < 8) {
+      throw const CloudAuthException(
+        'Password must be at least 8 characters.',
+      );
+    }
+    final AuthResponse response;
+    try {
+      response = await _client.auth.signUp(
+        email: normalizedEmail,
+        password: password,
+      );
+    } on AuthException catch (error) {
+      throw CloudAuthException(error.message);
+    }
+    if (response.session == null) {
+      throw const CloudAuthException(
+        'Account created — disable "Confirm email" in Supabase Auth settings '
+        '(or confirm your email), then sign in.',
+      );
+    }
+    final CloudAccountInfo? info = _toAccountInfo(response.user);
+    if (info == null) {
+      throw const CloudAuthException(
+        'Account created without an active session. Please try signing in.',
+      );
+    }
+    return info;
   }
 
   @override
-  Future<CloudAccountInfo> verifyEmailOtp({
+  Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
-    required String token,
+    required String password,
   }) async {
     final String normalizedEmail = email.trim();
-    final String normalizedToken = token.trim();
-    if (normalizedEmail.isEmpty || normalizedToken.length < 6) {
-      throw const FormatException('Enter your email and the 6-digit code.');
+    if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
+      throw const CloudAuthException('Please enter a valid email address.');
     }
-    final AuthResponse response = await _client.auth.verifyOTP(
-      email: normalizedEmail,
-      token: normalizedToken,
-      type: OtpType.email,
-    );
+    if (password.isEmpty) {
+      throw const CloudAuthException('Please enter your password.');
+    }
+    final AuthResponse response;
+    try {
+      response = await _client.auth.signInWithPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+    } on AuthException catch (error) {
+      throw CloudAuthException(error.message);
+    }
     final CloudAccountInfo? info = _toAccountInfo(response.user);
     if (info == null) {
-      throw StateError('Verification succeeded without an active user session.');
+      throw const CloudAuthException(
+        'Sign-in succeeded without an active user session.',
+      );
     }
     return info;
   }

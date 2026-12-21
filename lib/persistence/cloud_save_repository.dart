@@ -106,6 +106,18 @@ enum CloudSyncStatus {
   error,
 }
 
+/// User-facing exception thrown by [CloudSaveStore] authentication operations.
+class CloudAuthException implements Exception {
+  /// Creates a cloud auth exception with a human-readable [message].
+  const CloudAuthException(this.message);
+
+  /// Friendly message safe to display in the Cloud Save modal.
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Abstract cloud auth and save-sync contract decoupling orchestration from Supabase.
 abstract interface class CloudSaveStore {
   /// Whether cloud credentials are configured for this build.
@@ -117,13 +129,16 @@ abstract interface class CloudSaveStore {
   /// Broadcast stream emitting account changes on sign-in, refresh, or sign-out.
   Stream<CloudAccountInfo?> get authStateChanges;
 
-  /// Sends a passwordless Email OTP code to [email].
-  Future<void> sendEmailOtp(String email);
-
-  /// Verifies the 6-digit email OTP [token] for [email] and opens a session.
-  Future<CloudAccountInfo> verifyEmailOtp({
+  /// Creates a new cloud account with [email] and [password] and opens a session.
+  Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
-    required String token,
+    required String password,
+  });
+
+  /// Signs in to an existing cloud account using [email] and [password].
+  Future<CloudAccountInfo> signInWithEmailPassword({
+    required String email,
+    required String password,
   });
 
   /// Signs out of the cloud account on this device without deleting local data.
@@ -161,14 +176,17 @@ class NoopCloudSaveStore implements CloudSaveStore {
       const Stream<CloudAccountInfo?>.empty();
 
   @override
-  Future<void> sendEmailOtp(String email) {
+  Future<CloudAccountInfo> signUpWithEmailPassword({
+    required String email,
+    required String password,
+  }) {
     throw UnsupportedError('Cloud sync is not configured in this build.');
   }
 
   @override
-  Future<CloudAccountInfo> verifyEmailOtp({
+  Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
-    required String token,
+    required String password,
   }) {
     throw UnsupportedError('Cloud sync is not configured in this build.');
   }

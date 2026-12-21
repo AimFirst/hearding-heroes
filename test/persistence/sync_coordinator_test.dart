@@ -14,6 +14,7 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   CloudSaveSummary? remoteSummary;
   SaveSnapshot? remoteSnapshot;
   bool shouldThrowNetwork = false;
+  CloudAuthException? authErrorToThrow;
   bool deleteCalled = false;
   final List<int> pushedExpectedRevisions = <int>[];
 
@@ -27,19 +28,35 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   Stream<CloudAccountInfo?> get authStateChanges => _authController.stream;
 
   @override
-  Future<void> sendEmailOtp(String email) async {
-    if (shouldThrowNetwork) {
-      throw const SocketException('offline');
-    }
-  }
-
-  @override
-  Future<CloudAccountInfo> verifyEmailOtp({
+  Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
-    required String token,
+    required String password,
   }) async {
     if (shouldThrowNetwork) {
       throw const SocketException('offline');
+    }
+    if (authErrorToThrow != null) {
+      throw authErrorToThrow!;
+    }
+    final CloudAccountInfo info = CloudAccountInfo(
+      userId: 'user-123',
+      email: email.trim(),
+    );
+    account = info;
+    _authController.add(info);
+    return info;
+  }
+
+  @override
+  Future<CloudAccountInfo> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (shouldThrowNetwork) {
+      throw const SocketException('offline');
+    }
+    if (authErrorToThrow != null) {
+      throw authErrorToThrow!;
     }
     final CloudAccountInfo info = CloudAccountInfo(
       userId: 'user-123',
@@ -159,15 +176,14 @@ void main() {
     }
   });
 
-  test('Email OTP sign-in pushes initial save (rev 0 -> 1) and incremental update (rev 1 -> 2)', () async {
+  test('Email + password sign-up pushes initial save (rev 0 -> 1) and incremental update (rev 1 -> 2)', () async {
     expect(coordinator.status, CloudSyncStatus.signedOut);
-    expect(await coordinator.sendEmailOtp('mayor@example.com'), isTrue);
 
-    final bool verified = await coordinator.verifyEmailOtp(
+    final bool created = await coordinator.signUpWithEmailPassword(
       email: 'mayor@example.com',
-      token: '123456',
+      password: 'password123',
     );
-    expect(verified, isTrue);
+    expect(created, isTrue);
     expect(coordinator.isSignedIn, isTrue);
     expect(coordinator.status, CloudSyncStatus.synced);
     expect(cloudStore.pushedExpectedRevisions, <int>[0]);
@@ -182,6 +198,18 @@ void main() {
     expect(cloudStore.remoteSummary?.saveRevision, 2);
     expect(await localStore.loadLastSyncedRevision(), 2);
     expect(cloudStore.remoteSnapshot?.town.treasuryGold, 9999);
+  });
+
+  test('CloudAuthException surfaces user-friendly message without signing in', () async {
+    cloudStore.authErrorToThrow =
+        const CloudAuthException('Invalid login credentials.');
+    final bool ok = await coordinator.signInWithEmailPassword(
+      email: 'mayor@example.com',
+      password: 'wrong-password',
+    );
+    expect(ok, isFalse);
+    expect(coordinator.isSignedIn, isFalse);
+    expect(coordinator.statusMessage, 'Invalid login credentials.');
   });
 
   test('Fresh device fast-forward pulls newer cloud save and bumps worldGeneration', () async {
@@ -212,9 +240,9 @@ void main() {
     );
 
     final int prevWorldGen = engine.worldGeneration;
-    await coordinator.verifyEmailOtp(
+    await coordinator.signInWithEmailPassword(
       email: 'mayor@example.com',
-      token: '654321',
+      password: 'password123',
     );
 
     expect(coordinator.status, CloudSyncStatus.synced);
@@ -230,9 +258,9 @@ void main() {
 
   test('Diverged conflict never silently overwrites and supports both resolutions', () async {
     // Establish baseline synced at rev 1.
-    await coordinator.verifyEmailOtp(
+    await coordinator.signInWithEmailPassword(
       email: 'mayor@example.com',
-      token: '123456',
+      password: 'password123',
     );
     expect(await localStore.loadLastSyncedRevision(), 1);
 
@@ -304,9 +332,9 @@ void main() {
   });
 
   test('Offline push sets pendingCloudSync locally and retries cleanly when back online', () async {
-    await coordinator.verifyEmailOtp(
+    await coordinator.signInWithEmailPassword(
       email: 'mayor@example.com',
-      token: '123456',
+      password: 'password123',
     );
 
     engine.treasuryGold = 3333;
@@ -328,9 +356,9 @@ void main() {
   });
 
   test('deleteCloudAccount removes cloud account, resets sync cursor, and keeps local save', () async {
-    await coordinator.verifyEmailOtp(
+    await coordinator.signInWithEmailPassword(
       email: 'mayor@example.com',
-      token: '123456',
+      password: 'password123',
     );
     engine.treasuryGold = 6543;
     await localController.saveNow();

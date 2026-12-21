@@ -588,7 +588,7 @@ This section specifies the canonical persistence, cross-launch offline catch-up,
 * **Single Kingdom Slot Per Account:** Each local installation and each authenticated cloud account maintains exactly one active kingdom save slot (`user_id` primary key on the backend), aligning cleanly with the infinite Prestige loop.
 * **Two-Phase Rollout:**
   * **Phase 1 — Local-First Persistence & Cross-Launch Offline Catch-Up:** Atomic local JSON saves, corruption recovery, schema migrations, and persistent `savedAtUtc` timestamps feeding `OfflineCatchUpSystem` across full app restarts.
-  * **Phase 2 — Optional Supabase Cloud Sync:** Opt-in Supabase Auth (starting with Email OTP / Magic Link; Sign in with Apple + Google Sign-In deferred to a later mobile polish pass) backed by Postgres RLS and optimistic concurrency sync.
+  * **Phase 2 — Optional Supabase Cloud Sync:** Opt-in Supabase Auth (starting with Email & Password so dev/testing needs no custom SMTP or deep links; Sign in with Apple + Google Sign-In deferred to a later mobile polish pass) backed by Postgres RLS and optimistic concurrency sync.
 * **SOLID / DIP Layer Separation:** Serialization logic remains pure Dart with zero Flutter, Flame, or Supabase imports. Storage and network adapters live behind narrow repository interfaces in a dedicated `lib/persistence/` layer:
 
 ```text
@@ -786,7 +786,7 @@ grant execute on function public.upsert_player_save(
 
 * **Guest-First UX:** Zero outbound network calls occur until a player explicitly opts in via **Settings → Cloud Save**. Local play continues seamlessly if the player never signs in or goes offline.
 * **Authentication Providers:**
-  * **Phase 2 Launch:** **Email OTP / Magic Link** via Supabase Auth, working uniformly across `iOS`, `Android`, `macOS`, `Windows`, and `Linux` with minimal native setup.
+  * **Phase 2 Launch:** **Email & Password** (`signUp` / `signInWithPassword`) via Supabase Auth, working uniformly across `iOS`, `Android`, `macOS`, `Windows`, and `Linux` with zero custom SMTP or deep-link setup (with `Confirm email` disabled during dev/testing).
   * **Future Mobile Polish:** Add **Sign in with Apple** and **Google Sign-In** together for one-tap mobile sign-in (Apple App Store guidelines require Sign in with Apple whenever third-party social login is offered).
 * **Cloud Sync Triggers (when signed in):**
   1. **App launch & foreground resume:** Query remote summary columns (`save_revision`, `updated_at`) and compare against local `lastSyncedRevision`.

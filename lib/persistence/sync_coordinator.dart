@@ -218,17 +218,28 @@ class SyncCoordinator extends ChangeNotifier {
     );
   }
 
-  /// Sends a 6-digit passwordless sign-in code to [email].
-  Future<bool> sendEmailOtp(String email) async {
+  /// Creates a new cloud account with [email] and [password] and triggers initial sync.
+  Future<bool> signUpWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
     if (!cloudStore.isConfigured) {
       _statusMessage = 'Cloud sync is not configured in this build.';
       notifyListeners();
       return false;
     }
     try {
-      await cloudStore.sendEmailOtp(email);
-      _statusMessage = 'Check your inbox for a 6-digit sign-in code.';
+      final CloudAccountInfo info = await cloudStore.signUpWithEmailPassword(
+        email: email,
+        password: password,
+      );
+      _account = info;
+      if (_activeSyncFuture == null) {
+        _status = CloudSyncStatus.idle;
+      }
+      _statusMessage = 'Account created as ${info.email}';
       notifyListeners();
+      await syncNow();
       return true;
     } catch (error) {
       _statusMessage = _friendlyError(error);
@@ -237,10 +248,10 @@ class SyncCoordinator extends ChangeNotifier {
     }
   }
 
-  /// Verifies the 6-digit email OTP [token] for [email] and triggers initial sync.
-  Future<bool> verifyEmailOtp({
+  /// Signs in with [email] and [password] and triggers initial sync.
+  Future<bool> signInWithEmailPassword({
     required String email,
-    required String token,
+    required String password,
   }) async {
     if (!cloudStore.isConfigured) {
       _statusMessage = 'Cloud sync is not configured in this build.';
@@ -248,9 +259,9 @@ class SyncCoordinator extends ChangeNotifier {
       return false;
     }
     try {
-      final CloudAccountInfo info = await cloudStore.verifyEmailOtp(
+      final CloudAccountInfo info = await cloudStore.signInWithEmailPassword(
         email: email,
-        token: token,
+        password: password,
       );
       _account = info;
       if (_activeSyncFuture == null) {
@@ -513,6 +524,9 @@ class SyncCoordinator extends ChangeNotifier {
   }
 
   String _friendlyError(Object error) {
+    if (error is CloudAuthException) {
+      return error.message;
+    }
     final String raw = error.toString();
     if (raw.startsWith('FormatException: ')) {
       return raw.substring('FormatException: '.length);
