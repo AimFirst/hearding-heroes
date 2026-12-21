@@ -705,7 +705,13 @@ class HeroAiStateMachine {
       final Vector2 rallyPoint = activeCamp != null
           ? activeCamp.position
           : Vector2(south.x, south.y + 72.0);
-      _moveWithTownGates(hero, rallyPoint, gridSize, dt);
+      _moveWithTownGates(
+        hero,
+        rallyPoint,
+        gridSize,
+        dt,
+        followScenicTrail: activeCamp != null,
+      );
       hero.statusText = 'Patrolling Perimeter Wilds';
       return;
     }
@@ -719,7 +725,13 @@ class HeroAiStateMachine {
     final bool targetInside =
         config.world.isInsideTownForGrid(target.position, gridSize);
     if (heroInside != targetInside) {
-      _moveWithTownGates(hero, target.position, gridSize, dt);
+      _moveWithTownGates(
+        hero,
+        target.position,
+        gridSize,
+        dt,
+        followScenicTrail: true,
+      );
       hero.statusText = 'Heading toward ${target.name}';
       return;
     }
@@ -840,7 +852,14 @@ class HeroAiStateMachine {
       hero.statusText = 'Ready at ${targetPortal.config.name}';
       return;
     }
-    _moveWithTownGates(hero, targetPortal.position, gridSize, dt);
+    _moveWithTownGates(
+      hero,
+      targetPortal.position,
+      gridSize,
+      dt,
+      followScenicTrail: true,
+      isDungeonRoad: true,
+    );
     hero.statusText = 'Muster: ${targetPortal.config.name}';
   }
 
@@ -927,15 +946,25 @@ class HeroAiStateMachine {
     HeroEntity hero,
     Vector2 destination,
     int gridSize,
-    double dt,
-  ) {
+    double dt, {
+    bool followScenicTrail = false,
+    bool isDungeonRoad = false,
+  }) {
     final double speed = hero.effectiveMoveSpeed;
-    final Vector2 waypoint = TownNavigation.computeNextMoveWaypoint(
-      from: hero.position,
-      to: destination,
-      world: config.world,
-      gridSize: gridSize,
-    );
+    final Vector2 waypoint = followScenicTrail
+        ? TownNavigation.trailFollowingWaypoint(
+            from: hero.position,
+            destination: destination,
+            world: config.world,
+            gridSize: gridSize,
+            isDungeonRoad: isDungeonRoad,
+          )
+        : TownNavigation.computeNextMoveWaypoint(
+            from: hero.position,
+            to: destination,
+            world: config.world,
+            gridSize: gridSize,
+          );
     final Vector2 prev = hero.position.clone();
     final Vector2 candidate = hero.position.clone()
       ..moveToward(waypoint, speed * dt);

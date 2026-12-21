@@ -4,6 +4,30 @@ import 'config.dart';
 import 'models.dart';
 import 'town_layout.dart';
 
+/// Densely sampled winding trail connecting a cardinal town gate straight out
+/// through its apron and along a gentle curve toward a wild camp or dungeon.
+class ScenicTrail {
+  /// Creates an immutable scenic trail definition.
+  const ScenicTrail({
+    required this.gate,
+    required this.target,
+    required this.isDungeonRoad,
+    required this.points,
+  });
+
+  /// Cardinal gate from which this trail departs the town wall.
+  final CardinalGate gate;
+
+  /// World-space destination camp or dungeon portal center.
+  final Vector2 target;
+
+  /// Whether this trail leads to a dungeon portal (ancient flagstone road).
+  final bool isDungeonRoad;
+
+  /// Ordered world-space samples from the gate face out to [target].
+  final List<Vector2> points;
+}
+
 /// Unified pure-Dart wall collider, 4-gate throat router, perimeter pathfinder,
 /// and interior street-network navigator shared by heroes, monsters, and the
 /// Inn Rescue Cart.
@@ -828,5 +852,240 @@ class TownNavigation {
       cur = prev[cur];
     }
     return path.reversed.toList(growable: false);
+  }
+
+  /// Builds a deterministic smooth winding trail from the best cardinal gate
+  /// for [target], exiting perpendicular through the gate apron before curving
+  /// gently across the wilds while staying clear of the town walls.
+  static ScenicTrail buildScenicTrail({
+    required Vector2 target,
+    required WorldConfig world,
+    required int gridSize,
+    bool isDungeonRoad = false,
+  }) {
+    final CardinalGate gate =
+        chooseBestGate(world.townCenter, target, world, gridSize);
+    final Vector2 gatePos = world.gatePositionForGrid(gate, gridSize);
+    final Vector2 exitApron = gateOutsideStaging(
+      world,
+      gridSize,
+      gate,
+      standoff: 54.0,
+    );
+    final List<Vector2> outerPts = computeOutsideRoute(
+      exitApron,
+      target,
+      world,
+      gridSize,
+      clearance: 56.0,
+    );
+
+    final Vector2 gateNormal = switch (gate) {
+      CardinalGate.north => Vector2(0.0, -1.0),
+      CardinalGate.south => Vector2(0.0, 1.0),
+      CardinalGate.west => Vector2(-1.0, 0.0),
+      CardinalGate.east => Vector2(1.0, 0.0),
+    };
+
+    final double minX = world.minXForGrid(gridSize) - 42.0;
+    final double maxX = world.maxXForGrid(gridSize) + 42.0;
+    final double minY = world.minYForGrid(gridSize) - 42.0;
+    final double maxY = world.maxYForGrid(gridSize) + 42.0;
+
+    final List<Vector2> controlChain = <Vector2>[
+      exitApron,
+      ...outerPts,
+    ];
+
+    final List<Vector2> samples = <Vector2>[gatePos.clone()];
+    void appendUnique(Vector2 p) {
+      if (samples.isEmpty || samples.last.distanceTo(p) >= 2.0) {
+        samples.add(p);
+      }
+    }
+
+    // Straight perpendicular apron exit out past the stone gate piers.
+    const int apronSteps = 3;
+    for (int i = 1; i <= apronSteps; i++) {
+      final double t = i / apronSteps;
+      appendUnique(
+        Vector2(
+          gatePos.x + (exitApron.x - gatePos.x) * t,
+          gatePos.y + (exitApron.y - gatePos.y) * t,
+        ),
+      );
+    }
+
+    final double seedHash = (target.x * 0.13 + target.y * 0.29).abs();
+    final double baseSign = ((seedHash.floor() % 2) == 0) ? 1.0 : -1.0;
+
+    for (int segIdx = 0; segIdx < controlChain.length - 1; segIdx++) {
+      final Vector2 p0 = controlChain[segIdx];
+      final Vector2 p3 = controlChain[segIdx + 1];
+      final double dx = p3.x - p0.x;
+      final double dy = p3.y - p0.y;
+      final double segLen = math.sqrt(dx * dx + dy * dy);
+      if (segLen < 1.0) {
+        continue;
+      }
+
+      final int steps = math.max(2, (segLen / 22.0).ceil());
+      if (segLen < 110.0) {
+        for (int i = 1; i <= steps; i++) {
+          final double t = i / steps;
+          appendUnique(Vector2(p0.x + dx * t, p0.y + dy * t));
+        }
+        continue;
+      }
+
+      final double ux = dx / segLen;
+      final double uy = dy / segLen;
+      final double nx = -uy;
+      final double ny = ux;
+      final double maxSway = isDungeonRoad
+          ? math.min(28.0, segLen * 0.08)
+          : math.min(44.0, segLen * 0.14);
+      final double swaySign = segIdx.isEven ? baseSign : -baseSign;
+      final double sway1 = maxSway * swaySign;
+      final double sway2 = -maxSway * 0.72 * swaySign;
+
+      // Keep the tangent exiting the gate apron smooth along the gate normal.
+      final Vector2 c1 = segIdx == 0
+          ? Vector2(
+              p0.x +
+                  (gateNormal.x * 0.55 + ux * 0.45) * (segLen * 0.34) +
+                  nx * (sway1 * 0.42),
+              p0.y +
+                  (gateNormal.y * 0.55 + uy * 0.45) * (segLen * 0.34) +
+                  ny * (sway1 * 0.42),
+            )
+          : Vector2(
+              p0.x + dx * 0.33 + nx * sway1,
+              p0.y + dy * 0.33 + ny * sway1,
+            );
+      final Vector2 c2 = Vector2(
+        p0.x + dx * 0.67 + nx * sway2,
+        p0.y + dy * 0.67 + ny * sway2,
+      );
+
+      final List<Vector2> candidateSeg = <Vector2>[];
+      bool intrudesOnWall = false;
+      for (int i = 1; i <= steps; i++) {
+        final double t = i / steps;
+        final double u = 1.0 - t;
+        final double b0 = u * u * u;
+        final double b1 = 3.0 * u * u * t;
+        final double b2 = 3.0 * u * t * t;
+        final double b3 = t * t * t;
+        final double sx = (b0 * p0.x + b1 * c1.x + b2 * c2.x + b3 * p3.x)
+            .clamp(36.0, world.width - 36.0);
+        final double sy = (b0 * p0.y + b1 * c1.y + b2 * c2.y + b3 * p3.y)
+            .clamp(36.0, world.height - 36.0);
+        if (sx > minX && sx < maxX && sy > minY && sy < maxY) {
+          intrudesOnWall = true;
+          break;
+        }
+        candidateSeg.add(Vector2(sx, sy));
+      }
+
+      if (intrudesOnWall) {
+        for (int i = 1; i <= steps; i++) {
+          final double t = i / steps;
+          appendUnique(Vector2(p0.x + dx * t, p0.y + dy * t));
+        }
+      } else {
+        for (final Vector2 pt in candidateSeg) {
+          appendUnique(pt);
+        }
+      }
+    }
+
+    if (samples.last.distanceTo(target) > 1.0) {
+      samples.add(target.clone());
+    }
+
+    return ScenicTrail(
+      gate: gate,
+      target: target.clone(),
+      isDungeonRoad: isDungeonRoad,
+      points: samples,
+    );
+  }
+
+  /// Returns a lookahead waypoint along the curved [buildScenicTrail] when
+  /// [from] is outside town and heading outward toward [destination] along the
+  /// trail. Falls back to [computeNextMoveWaypoint] when off-trail, near walls,
+  /// or close to the gate apron or destination.
+  static Vector2 trailFollowingWaypoint({
+    required Vector2 from,
+    required Vector2 destination,
+    required WorldConfig world,
+    required int gridSize,
+    bool isDungeonRoad = false,
+    double maxSnapDistance = 72.0,
+    double lookaheadDistance = 52.0,
+  }) {
+    final bool fromInside = world.isInsideTownForGrid(from, gridSize);
+    final bool destInside = world.isInsideTownForGrid(destination, gridSize);
+    if (fromInside || destInside || from.distanceTo(destination) <= 85.0) {
+      return computeNextMoveWaypoint(
+        from: from,
+        to: destination,
+        world: world,
+        gridSize: gridSize,
+      );
+    }
+
+    final ScenicTrail trail = buildScenicTrail(
+      target: destination,
+      world: world,
+      gridSize: gridSize,
+      isDungeonRoad: isDungeonRoad,
+    );
+    final Vector2 outsideStage = gateOutsideStaging(
+      world,
+      gridSize,
+      trail.gate,
+    );
+    if (from.distanceTo(outsideStage) <= 75.0 && trail.points.length <= 4) {
+      return computeNextMoveWaypoint(
+        from: from,
+        to: destination,
+        world: world,
+        gridSize: gridSize,
+      );
+    }
+
+    int nearestIdx = 0;
+    double bestDistSq = double.infinity;
+    final List<Vector2> pts = trail.points;
+    for (int i = 0; i < pts.length; i++) {
+      final double dx = from.x - pts[i].x;
+      final double dy = from.y - pts[i].y;
+      final double dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        nearestIdx = i;
+      }
+    }
+
+    if (bestDistSq > maxSnapDistance * maxSnapDistance) {
+      return computeNextMoveWaypoint(
+        from: from,
+        to: destination,
+        world: world,
+        gridSize: gridSize,
+      );
+    }
+
+    // Advance monotonically forward toward the target by at least lookaheadDistance.
+    int chosenIdx = pts.length - 1;
+    for (int i = nearestIdx + 1; i < pts.length; i++) {
+      if (from.distanceTo(pts[i]) >= lookaheadDistance) {
+        chosenIdx = i;
+        break;
+      }
+    }
+    return pts[chosenIdx].clone();
   }
 }

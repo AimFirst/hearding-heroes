@@ -31,7 +31,7 @@
     },
     "cameraStart": {
       "x": 1600.0,
-      "y": 1740.0
+      "y": 1690.0
     },
     "minZoom": 0.35,
     "maxZoom": 1.8
@@ -1493,8 +1493,8 @@
       "id": "camp_slimes_1",
       "monsterId": "forest_slime",
       "position": {
-        "x": 1450.0,
-        "y": 2060.0
+        "x": 1060.0,
+        "y": 1740.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 8.0,
@@ -1505,8 +1505,8 @@
       "id": "camp_goblins_1",
       "monsterId": "thorn_goblin",
       "position": {
-        "x": 1760.0,
-        "y": 2060.0
+        "x": 2140.0,
+        "y": 1690.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 12.0,
@@ -1517,8 +1517,8 @@
       "id": "camp_wolves_nw",
       "monsterId": "timber_wolf",
       "position": {
-        "x": 1140.0,
-        "y": 1140.0
+        "x": 1230.0,
+        "y": 990.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 18.0,
@@ -1530,7 +1530,7 @@
       "monsterId": "timber_wolf",
       "position": {
         "x": 2100.0,
-        "y": 2100.0
+        "y": 2240.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 18.0,
@@ -1541,8 +1541,8 @@
       "id": "camp_golems_e",
       "monsterId": "moss_golem",
       "position": {
-        "x": 2460.0,
-        "y": 1600.0
+        "x": 2520.0,
+        "y": 1460.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 22.0,
@@ -1553,8 +1553,8 @@
       "id": "camp_shaman_sw",
       "monsterId": "mire_lurker_shaman",
       "position": {
-        "x": 880.0,
-        "y": 2320.0
+        "x": 980.0,
+        "y": 2360.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 22.0,
@@ -1565,8 +1565,8 @@
       "id": "camp_hydra_s",
       "monsterId": "deep_swamp_hydra",
       "position": {
-        "x": 1600.0,
-        "y": 2560.0
+        "x": 1720.0,
+        "y": 2660.0
       },
       "spawnCount": 1,
       "respawnDelaySec": 32.0,
@@ -1577,8 +1577,8 @@
       "id": "camp_dreadknight_n",
       "monsterId": "briar_dreadknight",
       "position": {
-        "x": 1600.0,
-        "y": 520.0
+        "x": 1680.0,
+        "y": 560.0
       },
       "spawnCount": 2,
       "respawnDelaySec": 30.0,
@@ -1610,8 +1610,8 @@
       "bossShardReward": 3,
       "partyGoldReward": 250,
       "position": {
-        "x": 1600.0,
-        "y": 2240.0
+        "x": 1530.0,
+        "y": 2320.0
       },
       "accentColorHex": 4294948685,
       "rooms": [

@@ -1511,7 +1511,7 @@ class GameConfig {
       requiredCharterStar: 1,
       bossShardReward: 3,
       partyGoldReward: 250,
-      position: Vector2(1600.0, 2240.0),
+      position: Vector2(1530.0, 2320.0),
       accentColorHex: 0xFFFFB74D,
       rooms: const <DungeonRoomConfig>[
         DungeonRoomConfig(
@@ -1694,7 +1694,7 @@ class GameConfig {
         tileSize: 64.0,
         southGate: Vector2(1600.0, 1856.0),
         eastGate: Vector2(1856.0, 1600.0),
-        cameraStart: Vector2(1600.0, 1740.0),
+        cameraStart: Vector2(1600.0, 1690.0),
         minZoom: 0.35,
         maxZoom: 1.8,
       ),
@@ -2306,7 +2306,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_slimes_1',
           monsterId: 'forest_slime',
-          position: Vector2(1450.0, 2060.0),
+          position: Vector2(1060.0, 1740.0),
           spawnCount: 2,
           respawnDelaySec: 8.0,
           ring: 1,
@@ -2315,7 +2315,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_goblins_1',
           monsterId: 'thorn_goblin',
-          position: Vector2(1760.0, 2060.0),
+          position: Vector2(2140.0, 1690.0),
           spawnCount: 2,
           respawnDelaySec: 12.0,
           ring: 1,
@@ -2324,7 +2324,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_wolves_nw',
           monsterId: 'timber_wolf',
-          position: Vector2(1140.0, 1140.0),
+          position: Vector2(1230.0, 990.0),
           spawnCount: 2,
           respawnDelaySec: 18.0,
           ring: 1,
@@ -2333,7 +2333,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_wolves_se',
           monsterId: 'timber_wolf',
-          position: Vector2(2100.0, 2100.0),
+          position: Vector2(2100.0, 2240.0),
           spawnCount: 2,
           respawnDelaySec: 18.0,
           ring: 1,
@@ -2342,7 +2342,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_golems_e',
           monsterId: 'moss_golem',
-          position: Vector2(2460.0, 1600.0),
+          position: Vector2(2520.0, 1460.0),
           spawnCount: 2,
           respawnDelaySec: 22.0,
           ring: 2,
@@ -2351,7 +2351,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_shaman_sw',
           monsterId: 'mire_lurker_shaman',
-          position: Vector2(880.0, 2320.0),
+          position: Vector2(980.0, 2360.0),
           spawnCount: 2,
           respawnDelaySec: 22.0,
           ring: 2,
@@ -2360,7 +2360,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_hydra_s',
           monsterId: 'deep_swamp_hydra',
-          position: Vector2(1600.0, 2560.0),
+          position: Vector2(1720.0, 2660.0),
           spawnCount: 1,
           respawnDelaySec: 32.0,
           ring: 2,
@@ -2369,7 +2369,7 @@ class GameConfig {
         MonsterCampConfig(
           id: 'camp_dreadknight_n',
           monsterId: 'briar_dreadknight',
-          position: Vector2(1600.0, 520.0),
+          position: Vector2(1680.0, 560.0),
           spawnCount: 2,
           respawnDelaySec: 30.0,
           ring: 3,

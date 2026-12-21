@@ -308,6 +308,112 @@ void main() {
     expect(squire.state, equals(HeroState.restAtInn));
   });
 
+  test('Ring 1 camps spread across all 4 gates and scenic trails stay outside walls', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+
+    final Set<CardinalGate> ring1Gates = <CardinalGate>{};
+    for (final MonsterCamp camp in engine.camps) {
+      if (camp.ring == 1) {
+        final CardinalGate gate =
+            TownNavigation.chooseBestGate(w.townCenter, camp.position, w, grid);
+        ring1Gates.add(gate);
+      }
+    }
+    expect(
+      ring1Gates,
+      containsAll(<CardinalGate>[
+        CardinalGate.north,
+        CardinalGate.south,
+        CardinalGate.east,
+        CardinalGate.west,
+      ]),
+      reason: 'Ring 1 camps should distribute across all 4 cardinal gates',
+    );
+
+    // Verify scenic trails are smooth multi-point curves staying outside walls.
+    for (final int gridSize in <int>[8, 12, 16, 20, 24]) {
+      final double minX = w.minXForGrid(gridSize);
+      final double maxX = w.maxXForGrid(gridSize);
+      final double minY = w.minYForGrid(gridSize);
+      final double maxY = w.maxYForGrid(gridSize);
+      final double pushExtent = w.halfExtentForGrid(gridSize) + 130.0;
+
+      for (final MonsterCamp camp in engine.camps) {
+        final Vector2 dxdy = camp.position - w.townCenter;
+        final double maxAbs =
+            dxdy.x.abs() > dxdy.y.abs() ? dxdy.x.abs() : dxdy.y.abs();
+        final Vector2 target = maxAbs < pushExtent && maxAbs > 1e-3
+            ? Vector2(
+                (w.townCenter.x + dxdy.x * (pushExtent / maxAbs))
+                    .clamp(80.0, w.width - 80.0),
+                (w.townCenter.y + dxdy.y * (pushExtent / maxAbs))
+                    .clamp(80.0, w.height - 80.0),
+              )
+            : camp.position;
+
+        final ScenicTrail trail = TownNavigation.buildScenicTrail(
+          target: target,
+          world: w,
+          gridSize: gridSize,
+        );
+        expect(trail.points.length, greaterThanOrEqualTo(6));
+        final Vector2 expectedGatePos = w.gatePositionForGrid(trail.gate, gridSize);
+        expect(trail.points.first.distanceTo(expectedGatePos), lessThan(0.5));
+        expect(trail.points.last.distanceTo(target), lessThan(0.5));
+        for (int i = 1; i < trail.points.length; i++) {
+          final Vector2 pt = trail.points[i];
+          final bool insideWall =
+              pt.x > minX + 1.0 && pt.x < maxX - 1.0 && pt.y > minY + 1.0 && pt.y < maxY - 1.0;
+          expect(
+            insideWall,
+            isFalse,
+            reason: 'Scenic trail point $pt cut inside grid=$gridSize walls',
+          );
+        }
+      }
+    }
+
+    // Heroes following scenic trails reach all 4 Ring 1 camps and Boar's Hollow at 60 FPS.
+    const double dt = 1.0 / 60.0;
+    final List<Vector2> destinations = <Vector2>[
+      for (final MonsterCamp c in engine.camps)
+        if (c.ring == 1) c.position,
+      engine.dungeonPortals.firstWhere((DungeonPortalState p) => p.config.id == 'boar_alpha_den').position,
+    ];
+    for (final Vector2 dest in destinations) {
+      final HeroEntity hero = HeroEntity.createSquire(
+        position: engine.doorwayForBuilding(engine.buildings['inn_cozy_tavern']!),
+      );
+      hero.state = HeroState.patrolHunt;
+      bool reached = false;
+      for (int step = 0; step < 1200; step++) {
+        final Vector2 prev = hero.position.clone();
+        final Vector2 wp = TownNavigation.trailFollowingWaypoint(
+          from: prev,
+          destination: dest,
+          world: w,
+          gridSize: grid,
+        );
+        final Vector2 cand = prev.clone()
+          ..moveToward(wp, hero.effectiveMoveSpeed * dt);
+        hero.position = TownNavigation.resolveWallCollision(
+          prevPos: prev,
+          desiredPos: cand,
+          world: w,
+          gridSize: grid,
+          allowGatePassage: true,
+        );
+        if (hero.position.distanceTo(dest) <= 20.0) {
+          reached = true;
+          break;
+        }
+      }
+      expect(reached, isTrue, reason: 'Hero did not reach $dest via scenic trail');
+    }
+  });
+
   test('Returning heroes around all 4 gates never circle or stall at 60 FPS', () {
     final SimulationEngine engine = SimulationEngine.createDefaultV04();
     final WorldConfig w = engine.config.world;
