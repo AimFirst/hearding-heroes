@@ -1,0 +1,7 @@
+# Copy this file to android/key.properties (gitignored) and fill in your real values.
+# NEVER commit android/key.properties or any .jks / .keystore file to Git.
+storePassword=replace-with-store-password
+keyPassword=replace-with-key-password
+keyAlias=upload
+# Absolute path (recommended) or path relative to android/
+storeFile=/Users/you/keystores/herding-heroes-upload.jks

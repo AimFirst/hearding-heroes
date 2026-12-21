@@ -1,4 +1,4 @@
-package com.herdingheroes.herding_heroes
+package com.aimfirststudios.herding_heroes
 
 import io.flutter.embedding.android.FlutterActivity
 
