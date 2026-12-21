@@ -10,6 +10,7 @@ import 'models.dart';
 import 'offline_catchup_system.dart';
 import 'prestige_system.dart';
 import 'rescue_cart_system.dart';
+import 'save_snapshot.dart';
 import 'skill_tree.dart';
 import 'town_layout.dart';
 import 'town_navigation.dart';
@@ -204,6 +205,639 @@ class SimulationEngine {
       seed: seed,
       accountMeta: accountMeta,
     );
+  }
+
+  /// Hydrates a [SimulationEngine] from a validated [snapshot] and [config],
+  /// re-hydrating immutable stats/definitions from config and normalizing any
+  /// transient mid-combat, mid-dungeon, or Rescue Cart state.
+  factory SimulationEngine.fromSnapshot(
+    GameConfig config,
+    SaveSnapshot snapshot, {
+    int seed = 42,
+  }) {
+    final AccountMetaSnapshot metaSnap = snapshot.accountMeta;
+    final Map<String, int> validRanks = <String, int>{'ROOT_STANDARD': 1};
+    for (final MapEntry<String, int> entry in metaSnap.skillTreeRanks.entries) {
+      final SkillNodeDefinition? def = SkillTreeCatalog.byId(entry.key);
+      if (def == null) {
+        continue;
+      }
+      if (entry.key == 'ROOT_STANDARD') {
+        validRanks[entry.key] = 1;
+      } else {
+        validRanks[entry.key] = entry.value.clamp(0, def.maxRank);
+      }
+    }
+    final AccountMetaState meta = AccountMetaState(
+      frontierRank: math.max(1, metaSnap.frontierRank),
+      crownSeals: math.max(0, metaSnap.crownSeals),
+      lifetimeCrownSealsEarned: math.max(0, metaSnap.lifetimeCrownSealsEarned),
+      lifetimeDungeonsCleared: math.max(0, metaSnap.lifetimeDungeonsCleared),
+      totalAbyssalClears: math.max(0, metaSnap.totalAbyssalClears),
+      skillTree: RoyalSkillTreeState(initialRanks: validRanks),
+    );
+    for (final PreservedLandmarkSnapshot l in metaSnap.preservedLandmarks) {
+      meta.preservedLandmarks.add(
+        PreservedCharterLandmark(
+          frontierRank: l.frontierRank,
+          biomeId: l.biomeId,
+          townTitle: l.townTitle,
+          cottagesBuilt: l.cottagesBuilt,
+          townValuation: l.townValuation,
+          crownSealsAwarded: l.crownSealsAwarded,
+          pioneerNames: List<String>.from(l.pioneerNames),
+          passiveTributePerMin: l.passiveTributePerMin,
+        ),
+      );
+    }
+    meta.unlockedBiomeBadges
+      ..addAll(metaSnap.unlockedBiomeIds)
+      ..add(meta.currentBiome.id);
+
+    final SimulationEngine engine = SimulationEngine._hydrated(
+      config: config,
+      random: math.Random(seed),
+      accountMeta: meta,
+      snapshot: snapshot,
+    );
+    return engine;
+  }
+
+  SimulationEngine._hydrated({
+    required this.config,
+    required math.Random random,
+    required this.accountMeta,
+    required SaveSnapshot snapshot,
+  })  : _random = random,
+        treasuryGold = math.max(0, snapshot.town.treasuryGold),
+        activeTownGridSize = config.world.townGridSize,
+        economy = EconomySystem(config.simulation),
+        combat = CombatSystem(random: random),
+        offlineCatchUp = const OfflineCatchUpSystem() {
+    rescueCartSystem = RescueCartSystem(
+      rules: config.simulation,
+      economy: economy,
+    );
+    heroAi = HeroAiStateMachine(
+      config: config,
+      combat: combat,
+      economy: economy,
+      random: random,
+    );
+    dungeonSystem = DungeonSystem(
+      config: config,
+      combat: combat,
+    );
+
+    final TownSaveSnapshot town = snapshot.town;
+    bossShards = math.max(0, town.bossShards);
+    charterStarRank = town.charterStarRank.clamp(1, 5);
+    activeTownGridSize = currentCharter.gridSize;
+    totalDungeonsCleared = math.max(0, town.totalDungeonsCleared);
+    apexSovereignDefeated = town.apexSovereignDefeated;
+    abyssalClearsThisRun = math.max(0, town.abyssalClearsThisRun);
+    wellRestedRemainingSec = town.wellRestedRemainingSec.clamp(
+      0.0,
+      OfflineCatchUpSystem.wellRestedDurationSec,
+    );
+    elapsedSeconds = math.max(0.0, town.elapsedSeconds);
+    timeScale = town.timeScale.clamp(0.0, 4.0);
+    _nextBuildingSeq = math.max(1, town.nextBuildingSeq);
+    _nextHeroSeq = math.max(100, town.nextHeroSeq);
+
+    final Map<String, ItemDefinition> itemsById = <String, ItemDefinition>{
+      for (final ItemDefinition item in config.items) item.id: item,
+    };
+    final Map<String, SkillDefinition> skillsById = <String, SkillDefinition>{
+      for (final SkillDefinition skill in config.skills) skill.id: skill,
+    };
+    for (final String itemId in town.unlockedItemIds) {
+      if (itemsById.containsKey(itemId)) {
+        unlockedItemIds.add(itemId);
+      }
+    }
+    for (final String skillId in town.researchedSkillIds) {
+      if (skillsById.containsKey(skillId)) {
+        researchedSkillIds.add(skillId);
+      }
+    }
+
+    // Re-hydrate buildings by ID / blueprint ID.
+    final Map<String, BuildingConfig> startersById = <String, BuildingConfig>{
+      for (final BuildingConfig b in config.buildings) b.id: b,
+    };
+    final Map<String, BuildingBlueprintConfig> blueprintsById =
+        <String, BuildingBlueprintConfig>{
+      for (final BuildingBlueprintConfig bp in config.buildableCatalog)
+        bp.id: bp,
+    };
+    final Set<String> occupiedPlots = <String>{};
+
+    for (final BuildingSaveSnapshot bs in town.buildings) {
+      if (buildings.containsKey(bs.id)) {
+        continue;
+      }
+      BuildingState? state;
+      final BuildingConfig? starterCfg = startersById[bs.id];
+      if (starterCfg != null) {
+        state = starterCfg.toState();
+      } else {
+        final BuildingBlueprintConfig? bp = blueprintsById[bs.blueprintId];
+        if (bp == null) {
+          continue;
+        }
+        state = bp.toState(
+          instanceId: bs.id,
+          position: Vector2(bs.posX, bs.posY),
+        );
+      }
+
+      if (bs.name.isNotEmpty) {
+        state.name = bs.name;
+      }
+      state.upgradeLevel = math.max(0, bs.upgradeLevel);
+      state.hasGrandmasterWing =
+          state.kind == BuildingKind.specializationHall && bs.hasGrandmasterWing;
+      if (state.kind == BuildingKind.residentialLot) {
+        state.housingTier = bs.housingTier;
+        state.ownerHeroId =
+            bs.housingTier == HousingTier.emptyLot ? null : bs.ownerHeroId;
+      } else {
+        state.housingTier = HousingTier.emptyLot;
+        state.ownerHeroId = null;
+      }
+      state.rentTimerSec = bs.rentTimerSec.clamp(0.0, 3600.0);
+      state.passiveIncomeTimerSec = bs.passiveIncomeTimerSec.clamp(0.0, 3600.0);
+
+      final String? plotId = bs.plotId;
+      final TownPlot? plot =
+          plotId != null ? TownLayoutCatalog.byId(plotId) : null;
+      if (plot != null && occupiedPlots.add(plot.id)) {
+        final Vector2 pos = plot.worldPosition(
+          config.world.townCenter.x,
+          config.world.townCenter.y,
+        );
+        state.plotId = plot.id;
+        state.position.x = pos.x;
+        state.position.y = pos.y;
+        state.padWidth = plot.padWidth;
+        state.padHeight = plot.padHeight;
+      } else {
+        state.position.x = bs.posX;
+        state.position.y = bs.posY;
+      }
+
+      buildings[state.id] = state;
+      final int? suffix = _parseTrailingSeq(state.id);
+      if (suffix != null && suffix >= _nextBuildingSeq) {
+        _nextBuildingSeq = suffix + 1;
+      }
+    }
+
+    // Guarantee all mandatory starter buildings exist.
+    for (int i = 0; i < config.buildings.length; i++) {
+      final BuildingConfig b = config.buildings[i];
+      if (!buildings.containsKey(b.id)) {
+        final BuildingState state = b.toState();
+        _bindStarterPlot(state);
+        if (state.plotId != null && occupiedPlots.contains(state.plotId)) {
+          state.plotId = null;
+          state.position.x = b.position.x;
+          state.position.y = b.position.y;
+        } else if (state.plotId != null) {
+          occupiedPlots.add(state.plotId!);
+        }
+        state.passiveIncomeTimerSec = 4.0 + (i % 5) * 1.5;
+        buildings[b.id] = state;
+      }
+    }
+
+    final BuildingState? inn = buildings['inn_cozy_tavern'];
+    final Vector2 innPos = inn?.position ?? config.world.townCenter;
+    rescueCart = RescueCartEntity(
+      innPosition: innPos,
+      speed: config.simulation.rescueCartSpeedPxPerSec,
+    );
+
+    // Re-hydrate heroes, normalizing transient outdoor/combat/dungeon state.
+    final SkillTreeBonuses bonuses = skillBonuses;
+    final double cozyBonus = inn?.totalBonus ?? 0.0;
+    final Set<String> seenHeroIds = <String>{};
+
+    for (int i = 0; i < town.heroes.length; i++) {
+      final HeroSaveSnapshot hs = town.heroes[i];
+      if (!seenHeroIds.add(hs.id)) {
+        continue;
+      }
+      final HeroClassConfig? cls = config.classes[hs.role];
+      if (cls == null) {
+        continue;
+      }
+      final ClassEvolutionDefinition rawClassDef =
+          ClassEvolutionCatalog.byId(hs.classId);
+      final HeroClassId validClassId = rawClassDef.baseRole == hs.role
+          ? hs.classId
+          : ClassEvolutionCatalog.starterForRole(hs.role).id;
+      final ClassEvolutionDefinition validClassDef =
+          ClassEvolutionCatalog.byId(validClassId);
+
+      HeroClassId? validGoal;
+      if (hs.careerGoalClassId != null) {
+        final ClassEvolutionDefinition goalDef =
+            ClassEvolutionCatalog.byId(hs.careerGoalClassId!);
+        if (goalDef.parentClassId == validClassId) {
+          validGoal = hs.careerGoalClassId;
+        }
+      }
+
+      ItemDefinition? weapon;
+      if (hs.equippedWeaponId != null) {
+        final ItemDefinition? cand = itemsById[hs.equippedWeaponId!];
+        if (cand != null &&
+            cand.type == ItemType.weapon &&
+            (cand.classReq == null || cand.classReq == hs.role)) {
+          weapon = cand;
+        }
+      }
+      ItemDefinition? armor;
+      if (hs.equippedArmorId != null) {
+        final ItemDefinition? cand = itemsById[hs.equippedArmorId!];
+        if (cand != null &&
+            cand.type == ItemType.armor &&
+            (cand.classReq == null || cand.classReq == hs.role)) {
+          armor = cand;
+        }
+      }
+
+      String? homeBuildingId;
+      double homeRecoveryBonus = 0.0;
+      if (hs.homeBuildingId != null) {
+        final BuildingState? lot = buildings[hs.homeBuildingId!];
+        if (lot != null &&
+            lot.kind == BuildingKind.residentialLot &&
+            lot.housingTier != HousingTier.emptyLot &&
+            lot.ownerHeroId == hs.id) {
+          homeBuildingId = lot.id;
+          homeRecoveryBonus = lot.housingRecoveryBonus;
+        }
+      }
+
+      final BuildingState? restBuilding =
+          homeBuildingId != null ? buildings[homeBuildingId] : inn;
+      final Vector2 restPos = restBuilding?.position ?? innPos;
+      final double offsetX = (i.isEven ? -1.0 : 1.0) * 18.0;
+      final double offsetY = (i < 2 ? -1.0 : 1.0) * 14.0;
+
+      final HeroEntity hero = HeroEntity(
+        id: hs.id,
+        name: hs.name,
+        role: hs.role,
+        aiRole: validClassDef.aiRole,
+        trait: hs.trait,
+        level: math.max(1, hs.level),
+        xp: math.max(0, hs.xp),
+        baseHp: cls.baseHp,
+        baseMp: cls.baseMp,
+        baseAtk: cls.baseAtk,
+        baseDef: cls.baseDef,
+        moveSpeed: cls.moveSpeedPxPerSec,
+        attackRange: cls.attackRangePx,
+        kiteMinDistance: cls.kiteMinDistancePx,
+        attackInterval: cls.attackIntervalSec,
+        potionHpThreshold: cls.potionHpThreshold,
+        fleeHpThreshold: cls.fleeHpThreshold,
+        maxPotions: cls.maxPotions,
+        potions: hs.potions.clamp(0, cls.maxPotions),
+        pocketGold: math.max(0, hs.pocketGold),
+        equippedWeapon: weapon,
+        equippedArmor: armor,
+        xpCurveBase: config.simulation.xpCurveBase,
+        xpCurveExponent: config.simulation.xpCurveExponent,
+        position: Vector2(restPos.x + offsetX, restPos.y + offsetY),
+        state: HeroState.restAtInn,
+        insideBuildingId: restBuilding?.id,
+        homeBuildingId: homeBuildingId,
+        housingRecoveryBonus: homeRecoveryBonus,
+        cozyBedsBonus: cozyBonus,
+        buildingVisitRemaining: 0.8 + (i % 4) * 0.4,
+        barkCooldown: 3.0 + (i % 4) * 2.5,
+        pioneerStars: hs.pioneerStars.clamp(0, 5),
+        lifetimeKills: math.max(0, hs.lifetimeKills),
+        heirloomAtkBonus: math.max(0, hs.heirloomAtkBonus),
+        highestWeaponAtkThisRun: math.max(
+          math.max(0, hs.highestWeaponAtkThisRun),
+          weapon?.atkBonus ?? 0,
+        ),
+        classId: validClassId,
+      )
+        ..careerGoalClassId = validGoal
+        ..skillTreePhysicalAtkBonus = bonuses.physicalAtkBonus
+        ..skillTreeMagicBonus = bonuses.magicHealBonus
+        ..skillTreeHpDefBonus = bonuses.hpDefBonus
+        ..skillTreeSpeedBonus = bonuses.speedBonus;
+
+      for (final String skillId in hs.learnedSkillIds) {
+        final SkillDefinition? skill = skillsById[skillId];
+        if (skill != null && skill.classReq == hs.role) {
+          hero.learnSkill(skill);
+        }
+      }
+
+      hero.currentHp = hs.currentHp;
+      hero.currentMp = hs.currentMp;
+
+      if (hs.wasKnockedOut || hs.recoveryNapRemaining > 0.0) {
+        final double baseNap = math.min(300.0, hero.level * 10.0);
+        final double speedMult = 1.0 + cozyBonus + homeRecoveryBonus;
+        final double fallbackNap = baseNap / math.max(0.1, speedMult);
+        final double remaining = hs.recoveryNapRemaining > 0.0
+            ? hs.recoveryNapRemaining
+            : fallbackNap;
+        hero.recoveryNapRemaining = remaining;
+        hero.recoveryNapTotal = math.max(hs.recoveryNapTotal, remaining);
+        hero.needsHotCocoaFee = hs.needsHotCocoaFee || hs.wasKnockedOut;
+        hero.statusText = 'Resting after rescue';
+      }
+
+      heroes.add(hero);
+      final int? suffix = _parseTrailingSeq(hero.id);
+      if (suffix != null && suffix >= _nextHeroSeq) {
+        _nextHeroSeq = suffix + 1;
+      }
+    }
+
+    // Clear dangling residential lot ownership if owner hero is missing.
+    final Map<String, HeroEntity> heroesById = <String, HeroEntity>{
+      for (final HeroEntity h in heroes) h.id: h,
+    };
+    for (final BuildingState b in buildings.values) {
+      if (b.kind == BuildingKind.residentialLot &&
+          b.housingTier != HousingTier.emptyLot) {
+        final HeroEntity? owner =
+            b.ownerHeroId != null ? heroesById[b.ownerHeroId!] : null;
+        if (owner == null || owner.homeBuildingId != b.id) {
+          b.ownerHeroId = null;
+          b.housingTier = HousingTier.emptyLot;
+        }
+      }
+    }
+
+    // Guarantee at least the default starting roster if save had zero valid heroes.
+    if (heroes.isEmpty) {
+      for (int i = 0; i < config.startingHeroes.length; i++) {
+        final StartingHeroConfig sh = config.startingHeroes[i];
+        final HeroClassConfig? cls = config.classes[sh.heroClass];
+        if (cls == null) {
+          continue;
+        }
+        final double offsetX = (i.isEven ? -1.0 : 1.0) * 18.0;
+        final double offsetY = (i < 2 ? -1.0 : 1.0) * 14.0;
+        heroes.add(
+          HeroEntity(
+            id: sh.id,
+            name: sh.name,
+            role: sh.heroClass,
+            aiRole: cls.aiRole,
+            trait: sh.trait,
+            level: sh.level,
+            baseHp: cls.baseHp,
+            baseMp: cls.baseMp,
+            baseAtk: cls.baseAtk,
+            baseDef: cls.baseDef,
+            moveSpeed: cls.moveSpeedPxPerSec,
+            attackRange: cls.attackRangePx,
+            kiteMinDistance: cls.kiteMinDistancePx,
+            attackInterval: cls.attackIntervalSec,
+            potionHpThreshold: cls.potionHpThreshold,
+            fleeHpThreshold: cls.fleeHpThreshold,
+            maxPotions: cls.maxPotions,
+            pocketGold: sh.pocketGold,
+            xpCurveBase: config.simulation.xpCurveBase,
+            xpCurveExponent: config.simulation.xpCurveExponent,
+            position: Vector2(innPos.x + offsetX, innPos.y + offsetY),
+            insideBuildingId: inn?.id,
+            cozyBedsBonus: cozyBonus,
+            buildingVisitRemaining: 0.8 + i * 0.4,
+            barkCooldown: 3.0 + i * 2.5,
+          ),
+        );
+      }
+    }
+
+    for (final MonsterCampConfig c in config.monsterCamps) {
+      final bool unlocked = c.requiredCharterStar <= charterStarRank;
+      camps.add(
+        MonsterCamp(
+          id: c.id,
+          monsterId: c.monsterId,
+          position: c.position,
+          spawnCount: c.spawnCount,
+          respawnDelaySec: c.respawnDelaySec,
+          ring: c.ring,
+          requiredCharterStar: c.requiredCharterStar,
+          isUnlocked: unlocked,
+        ),
+      );
+    }
+
+    final Map<String, DungeonPortalSaveSnapshot> savedPortalsById =
+        <String, DungeonPortalSaveSnapshot>{
+      for (final DungeonPortalSaveSnapshot p in town.dungeonPortals) p.id: p,
+    };
+    for (final DungeonConfig d in config.dungeons) {
+      final DungeonPortalState portal = DungeonPortalState(
+        config: d,
+        isUnlocked: d.requiredCharterStar <= charterStarRank &&
+            (!d.requiresApexDefeated || apexSovereignDefeated),
+      );
+      final DungeonPortalSaveSnapshot? saved = savedPortalsById[d.id];
+      if (saved != null) {
+        portal.clearCount = math.max(0, saved.clearCount);
+        if (saved.cooldownRemainingSec > 0.0) {
+          portal.status = DungeonStatus.cooldown;
+          portal.timerSec = saved.cooldownRemainingSec;
+        }
+      }
+      dungeonPortals.add(portal);
+    }
+
+    _ensureCampsOutsideWalls();
+    for (final MonsterCamp camp in camps) {
+      if (camp.isUnlocked) {
+        _spawnCampWave(camp);
+      }
+    }
+    _syncHeroSkillBonuses();
+  }
+
+  /// Exports a pure read-only, integrity-checked [SaveSnapshot] of current
+  /// simulation state without mutating the running engine.
+  SaveSnapshot exportSnapshot({
+    required int saveRevision,
+    required DateTime savedAtUtc,
+    required String deviceId,
+    SavePreferencesSnapshot preferences = const SavePreferencesSnapshot(),
+    bool pendingCloudSync = false,
+  }) {
+    // Refund any active dungeon incentive gold in the exported snapshot so
+    // restarting mid-raid never loses player Treasury gold.
+    int refundedIncentives = 0;
+    final List<DungeonPortalSaveSnapshot> portalSnapshots =
+        <DungeonPortalSaveSnapshot>[];
+    for (final DungeonPortalState p in dungeonPortals) {
+      double cooldownRemaining = 0.0;
+      if (p.status == DungeonStatus.mustering ||
+          p.status == DungeonStatus.inProgress) {
+        refundedIncentives += math.max(0, p.bonusIncentiveGold);
+      } else if (p.status == DungeonStatus.cooldown) {
+        cooldownRemaining = math.max(0.0, p.timerSec);
+      }
+      portalSnapshots.add(
+        DungeonPortalSaveSnapshot(
+          id: p.config.id,
+          clearCount: math.max(0, p.clearCount),
+          cooldownRemainingSec: cooldownRemaining,
+        ),
+      );
+    }
+
+    final List<BuildingSaveSnapshot> buildingSnapshots = buildings.values
+        .map(
+          (BuildingState b) => BuildingSaveSnapshot(
+            id: b.id,
+            blueprintId: _resolveBlueprintIdFor(b),
+            name: b.name,
+            plotId: b.plotId,
+            posX: b.position.x,
+            posY: b.position.y,
+            upgradeLevel: math.max(0, b.upgradeLevel),
+            housingTier: b.housingTier,
+            ownerHeroId: b.ownerHeroId,
+            hasGrandmasterWing: b.hasGrandmasterWing,
+            rentTimerSec: math.max(0.0, b.rentTimerSec),
+            passiveIncomeTimerSec: math.max(0.0, b.passiveIncomeTimerSec),
+          ),
+        )
+        .toList(growable: false);
+
+    final List<HeroSaveSnapshot> heroSnapshots = heroes
+        .map(
+          (HeroEntity h) => HeroSaveSnapshot(
+            id: h.id,
+            name: h.name,
+            role: h.role,
+            classId: h.classId,
+            careerGoalClassId: h.careerGoalClassId,
+            trait: h.trait,
+            level: math.max(1, h.level),
+            xp: math.max(0, h.xp),
+            pocketGold: math.max(0, h.pocketGold),
+            potions: math.max(0, h.potions),
+            equippedWeaponId: h.equippedWeapon?.id,
+            equippedArmorId: h.equippedArmor?.id,
+            learnedSkillIds: h.learnedSkills
+                .map((SkillDefinition s) => s.id)
+                .toList(growable: false),
+            homeBuildingId: h.homeBuildingId,
+            pioneerStars: h.pioneerStars.clamp(0, 5),
+            lifetimeKills: math.max(0, h.lifetimeKills),
+            heirloomAtkBonus: math.max(0, h.heirloomAtkBonus),
+            highestWeaponAtkThisRun: math.max(0, h.highestWeaponAtkThisRun),
+            currentHp: math.max(0.0, h.currentHp),
+            currentMp: math.max(0.0, h.currentMp),
+            recoveryNapRemaining: math.max(0.0, h.recoveryNapRemaining),
+            recoveryNapTotal: math.max(0.0, h.recoveryNapTotal),
+            needsHotCocoaFee: h.needsHotCocoaFee,
+            wasKnockedOut: h.isKnockedOut || h.isCarriedByCart,
+          ),
+        )
+        .toList(growable: false);
+
+    final List<String> sortedItems = unlockedItemIds.toList()..sort();
+    final List<String> sortedSkills = researchedSkillIds.toList()..sort();
+
+    final AccountMetaSnapshot metaSnapshot = AccountMetaSnapshot(
+      frontierRank: math.max(1, accountMeta.frontierRank),
+      crownSeals: math.max(0, accountMeta.crownSeals),
+      lifetimeCrownSealsEarned: math.max(0, accountMeta.lifetimeCrownSealsEarned),
+      lifetimeDungeonsCleared: math.max(0, accountMeta.lifetimeDungeonsCleared),
+      totalAbyssalClears: math.max(0, accountMeta.totalAbyssalClears),
+      skillTreeRanks: Map<String, int>.from(accountMeta.skillTree.ranks),
+      preservedLandmarks: accountMeta.preservedLandmarks
+          .map(
+            (PreservedCharterLandmark l) => PreservedLandmarkSnapshot(
+              frontierRank: l.frontierRank,
+              biomeId: l.biomeId,
+              townTitle: l.townTitle,
+              cottagesBuilt: l.cottagesBuilt,
+              townValuation: l.townValuation,
+              crownSealsAwarded: l.crownSealsAwarded,
+              pioneerNames: List<String>.from(l.pioneerNames),
+              passiveTributePerMin: l.passiveTributePerMin,
+            ),
+          )
+          .toList(growable: false),
+      unlockedBiomeIds:
+          accountMeta.unlockedBiomeBadges.toList(growable: false),
+    );
+
+    final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
+      treasuryGold: math.max(0, treasuryGold) + refundedIncentives,
+      bossShards: math.max(0, bossShards),
+      charterStarRank: charterStarRank.clamp(1, 5),
+      activeTownGridSize: activeTownGridSize,
+      totalDungeonsCleared: math.max(0, totalDungeonsCleared),
+      apexSovereignDefeated: apexSovereignDefeated,
+      abyssalClearsThisRun: math.max(0, abyssalClearsThisRun),
+      wellRestedRemainingSec: wellRestedRemainingSec.clamp(
+        0.0,
+        OfflineCatchUpSystem.wellRestedDurationSec,
+      ),
+      elapsedSeconds: math.max(0.0, elapsedSeconds),
+      timeScale: timeScale.clamp(0.0, 4.0),
+      unlockedItemIds: sortedItems,
+      researchedSkillIds: sortedSkills,
+      nextBuildingSeq: math.max(1, _nextBuildingSeq),
+      nextHeroSeq: math.max(100, _nextHeroSeq),
+      buildings: buildingSnapshots,
+      heroes: heroSnapshots,
+      dungeonPortals: portalSnapshots,
+    );
+
+    return SaveSnapshot(
+      saveRevision: math.max(1, saveRevision),
+      savedAtUtc: savedAtUtc.toUtc(),
+      deviceId: deviceId,
+      pendingCloudSync: pendingCloudSync,
+      accountMeta: metaSnapshot,
+      town: townSnapshot,
+      preferences: preferences,
+    );
+  }
+
+  String _resolveBlueprintIdFor(BuildingState building) {
+    for (final BuildingConfig b in config.buildings) {
+      if (b.id == building.id) {
+        return b.id;
+      }
+    }
+    String? bestMatch;
+    for (final BuildingBlueprintConfig bp in config.buildableCatalog) {
+      if (building.id == bp.id || building.id.startsWith('${bp.id}_')) {
+        if (bestMatch == null || bp.id.length > bestMatch.length) {
+          bestMatch = bp.id;
+        }
+      }
+    }
+    return bestMatch ?? building.id;
+  }
+
+  static int? _parseTrailingSeq(String id) {
+    final int idx = id.lastIndexOf('_');
+    if (idx < 0 || idx + 1 >= id.length) {
+      return null;
+    }
+    return int.tryParse(id.substring(idx + 1));
   }
 
   /// Immutable configuration driving this simulation.

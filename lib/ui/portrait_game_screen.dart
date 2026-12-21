@@ -20,11 +20,15 @@ class PortraitGameScreen extends StatefulWidget {
   /// Creates the portrait game screen hosting [game].
   const PortraitGameScreen({
     required this.game,
+    this.onPersistRequested,
     super.key,
   });
 
   /// Flame game instance rendered inside the portrait frame.
   final HerdingHeroesGame game;
+
+  /// Optional persistence hook invoked on lifecycle suspend/exit and resume catch-up.
+  final Future<void> Function()? onPersistRequested;
 
   @override
   State<PortraitGameScreen> createState() => _PortraitGameScreenState();
@@ -50,14 +54,21 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      _pausedAt ??= DateTime.now();
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden) {
+        _pausedAt ??= DateTime.now();
+      }
+      widget.onPersistRequested?.call();
     } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
       final Duration elapsed = DateTime.now().difference(_pausedAt!);
       _pausedAt = null;
       if (elapsed.inSeconds >= 30) {
         widget.game.viewModel.applyOfflineAbsence(elapsed);
+        widget.onPersistRequested?.call();
       }
     }
   }

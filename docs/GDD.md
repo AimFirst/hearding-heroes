@@ -59,7 +59,8 @@ Build and nurture a self-sustaining fantasy adventure town from a muddy frontier
 * **Active Terrarium Simulation:** Combat pathfinding, shopping, and wild spawns execute exclusively while the application is active or minimized in short memory suspend.  
 * **Offline Catch-Up Engine:**  
   * **Overnight Housing Tribute:** Accumulates residential rent and basic tavern lodging fees up to an 8-hour cap.  
-  * **Well-Rested Multiplier:** When returning from an absence greater than 30 minutes, heroes receive a temporary Well-Rested aura granting \+25% XP and \+25% Gold dropped for the next 10 active minutes.
+  * **Well-Rested Multiplier:** When returning from an absence greater than 30 minutes, heroes receive a temporary Well-Rested aura granting \+25% XP and \+25% Gold dropped for the next 10 active minutes.  
+* **Persistence & Cloud Sync:** See [Section 12: Persistence, Offline Resume & Cloud Sync Architecture](#12-persistence-offline-resume--cloud-sync-architecture) for the local-first save format, cross-launch offline catch-up integration, and optional Supabase cloud sync design.
 
 # **4\. Hero Systems: Autonomy, Growth, Classes & Skills**
 
@@ -576,4 +577,241 @@ Final Nap Duration \= Base Nap Duration / Recovery Speed Multiplier (runs on 1x/
 | **Level 10 (100s Base)** | 100.0s | 80.0s | 71.4s | 64.5s |
 | **Level 20 (200s Base)** | 200.0s | 160.0s | 142.9s | 129.0s |
 | **Level 30+ Cap (300s Base)** | 300.0s (5m 00s) | 240.0s (4m 00s) | 214.3s (3m 34s) | 193.5s (3m 14s) |
+
+# **12\. Persistence, Offline Resume & Cloud Sync Architecture**
+
+This section specifies the canonical persistence, cross-launch offline catch-up, and optional cloud synchronization architecture for **Herding Heroes** across all five supported targets (`iOS`, `Android`, `macOS`, `Windows`, and `Linux`).
+
+## **12.1 Architectural Principles & Phased Rollout**
+
+* **Local-First Source of Truth:** Local disk storage is always the primary source of truth. Players can launch, play, save, and resume offline with zero login wall and zero outbound network calls.
+* **Single Kingdom Slot Per Account:** Each local installation and each authenticated cloud account maintains exactly one active kingdom save slot (`user_id` primary key on the backend), aligning cleanly with the infinite Prestige loop.
+* **Two-Phase Rollout:**
+  * **Phase 1 — Local-First Persistence & Cross-Launch Offline Catch-Up:** Atomic local JSON saves, corruption recovery, schema migrations, and persistent `savedAtUtc` timestamps feeding `OfflineCatchUpSystem` across full app restarts.
+  * **Phase 2 — Optional Supabase Cloud Sync:** Opt-in Supabase Auth (starting with Email OTP / Magic Link; Sign in with Apple + Google Sign-In deferred to a later mobile polish pass) backed by Postgres RLS and optimistic concurrency sync.
+* **SOLID / DIP Layer Separation:** Serialization logic remains pure Dart with zero Flutter, Flame, or Supabase imports. Storage and network adapters live behind narrow repository interfaces in a dedicated `lib/persistence/` layer:
+
+```text
+lib/
+|-- domain/
+|   `-- save_snapshot.dart       # Versioned SaveSnapshot DTO, JSON codec, validation, clamping & migrations (pure Dart)
+`-- persistence/
+    |-- persistence.dart         # Barrel exports
+    |-- save_repository.dart     # Abstract LocalSaveStore & CloudSaveStore contracts
+    |-- file_save_store.dart     # Atomic local JSON file store (path_provider) with .tmp/.bak rotation
+    |-- supabase_save_store.dart # Phase 2 Supabase Auth + Postgres RPC adapter
+    `-- sync_coordinator.dart    # Dirty tracking, debounced autosave, lifecycle push & conflict resolution
+```
+
+## **12.2 Canonical Save Snapshot Schema (`schemaVersion: 1`)**
+
+By persisting only mutable progression state and IDs while re-hydrating immutable balance definitions from `GameConfig` (`assets/data/v04_config.json`), a full late-game kingdom serializes to roughly **5–15 KB** of compact JSON.
+
+| Domain Group | Durable Persisted State | Normalized / Re-Hydrated on Load |
+| :---- | :---- | :---- |
+| **Save Envelope** | `schemaVersion`, `saveRevision` (monotonic int), `savedAtUtc` (ISO-8601 UTC), `deviceId`, `checksum` (SHA-256 over canonical payload), `pendingCloudSync` (local flag) | Never trust `checksum` or metadata blindly; recompute & validate on every load |
+| **Account Meta (`AccountMetaState`)** | `frontierRank`, `crownSeals`, `lifetimeCrownSealsEarned`, `lifetimeDungeonsCleared`, `totalAbyssalClears`, `skillTree.ranks`, `preservedLandmarks`, `unlockedBiomeBadges` | Derived multipliers (`enemyStatMultiplier`, `enemyRewardMultiplier`, `SkillTreeBonuses`) recomputed dynamically |
+| **Town & Economy (`SimulationEngine`)** | `treasuryGold`, `bossShards`, `charterStarRank`, `activeTownGridSize`, `totalDungeonsCleared`, `apexSovereignDefeated`, `abyssalClearsThisRun`, `wellRestedRemainingSec`, `elapsedSeconds`, `unlockedItemIds`, `researchedSkillIds`, `timeScale`, entity ID sequence counters | Static building/item/skill/camp definitions re-hydrated by ID from `GameConfig`; `layoutVersion` reset to `0` so renderers re-bake cleanly |
+| **Buildings (`BuildingState`)** | `id`, `plotId`, `position`, `upgradeLevel`, `housingTier`, `ownerHeroId`, `hasGrandmasterWing`, `rentTimerSec` | Static footprints, base costs, multipliers, and passive income rates re-hydrated from config; `doorGlowRemaining` reset to `0` |
+| **Heroes (`HeroEntity`)** | `id`, `name`, `role`, `classId`, `careerGoalClassId`, `trait`, `level`, `xp`, `pocketGold`, `potions`, `equippedWeaponId`, `equippedArmorId`, `learnedSkillIds`, `homeBuildingId`, `pioneerStars`, `lifetimeKills`, `heirloomAtkBonus`, `highestWeaponAtkThisRun`, `currentHp`, `currentMp`, `recoveryNapRemaining`, `needsHotCocoaFee` | Non-knocked-out heroes resume cleanly at the Inn (or their Cottage/Manor) with exact HP/MP/potions/gear/XP/gold intact; knocked-out heroes retain `recoveryNapRemaining` so offline catch-up resolves naps; mid-flight Rescue Cart, aggro locks, and combat VFX timers reset |
+| **Dungeons & Wilds** | Per-portal `clearCount` and cooldown timer; player audio preferences (`musicEnabled`, `sfxEnabled`) | Active wild monsters & camp waves respawn cleanly on load; any in-progress dungeon expedition resets to `idle` and refunds `bonusIncentiveGold` so heroes can never soft-lock in `dungeonCombat`; transient UI selection & camera zoom reset to default |
+
+**Validation, Clamping & Forward Migrations:**
+
+* `SaveSnapshot.fromJson()` validates every field's runtime type without `dynamic` escapes and clamps all numeric invariants (`treasuryGold >= 0`, `bossShards >= 0`, `crownSeals >= 0`, `charterStarRank` in `1..5`, `frontierRank >= 1`, `pioneerStars` in `0..5`, `level >= 1`, `xp >= 0`, `potions >= 0`, `currentHp >= 0`, `currentMp >= 0`).
+* Unknown item, skill, node, or building IDs (e.g., after future content patches) are dropped gracefully rather than throwing.
+* A SHA-256 digest over the canonical serialized payload detects partial writes or accidental file corruption; on integrity failure, the loader falls back to the backup slot (`save_v1.bak.json`).
+* Sequential pure-Dart migration functions (`migrateV1ToV2`, etc.) upgrade older `schemaVersion` payloads deterministically before hydration.
+
+## **12.3 Phase 1: Local-First Storage & Cross-Launch Offline Catch-Up**
+
+* **Atomic Two-Slot File Storage (`FileSaveStore`):**
+  * Stores saves in the platform application support directory via `path_provider` (`save_v1.json`, `save_v1.bak.json`, and staging file `save_v1.tmp`).
+  * Writes serialize to `save_v1.tmp`, flush to disk (`flush: true`), rotate the previous verified `save_v1.json` to `save_v1.bak.json`, and atomically rename `save_v1.tmp` over `save_v1.json`.
+  * On load, if `save_v1.json` is missing, unreadable, or fails schema/checksum validation, the loader attempts `save_v1.bak.json` before starting a fresh kingdom.
+* **Local Save Triggers:**
+  1. **High-value mutations (debounced 2s):** Charter promotion, Prestige (`Found a New Charter`), Skill Tree node purchase, building constructed/moved/upgraded, shop item or skill tome unlocked, and Set-Piece/Apex/Abyssal dungeon cleared.
+  2. **Periodic dirty autosave:** Every **30 seconds** while the simulation is unpaused and marked dirty.
+  3. **Lifecycle transitions:** On `AppLifecycleState.inactive`, `paused`, `hidden`, and `detached` (saving on `inactive`/`paused` is required on iOS/Android because mobile OSes frequently terminate suspended apps without firing `detached`).
+* **Cross-Launch Offline Catch-Up:**
+  * On startup, after hydrating `SaveSnapshot`, compute `elapsed = nowUtc.difference(snapshot.savedAtUtc)`.
+  * Guard against negative clock skew (`elapsed < Duration.zero` is treated as `Duration.zero`) and clamp to the 8-hour ceiling inside `OfflineCatchUpSystem`.
+  * Invoke `applyOfflineAbsence(elapsed)` so overnight housing tribute, completed recovery naps, and the 10-minute `Well-Rested` return aura (`+25%` XP/Gold for absences `>= 30 minutes`) work identically across full app restarts and in-memory suspends in `PortraitGameScreen`.
+
+## **12.4 Phase 2: Supabase Backend Schema, RLS & Optimistic Concurrency**
+
+The backend uses a single exposed Postgres table (`public.player_saves`) storing summary columns alongside the `jsonb` snapshot payload so conflict checks never require downloading or parsing full blobs.
+
+```sql
+-- Single kingdom save slot per authenticated user.
+create table public.player_saves (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  schema_version integer not null check (schema_version >= 1),
+  save_revision bigint not null default 1 check (save_revision >= 1),
+  frontier_rank integer not null default 1 check (frontier_rank >= 1),
+  charter_star_rank integer not null default 1 check (charter_star_rank between 1 and 5),
+  crown_seals integer not null default 0 check (crown_seals >= 0),
+  playtime_seconds double precision not null default 0 check (playtime_seconds >= 0),
+  device_id text not null,
+  payload jsonb not null check (pg_column_size(payload) <= 262144),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.player_saves enable row level security;
+
+-- Explicit grants (required when Data API auto-exposure is disabled).
+revoke all on table public.player_saves from anon;
+grant select, insert, update, delete on table public.player_saves to authenticated;
+
+-- Strict owner-only RLS policies (never use deprecated auth.role()).
+create policy "player_saves_select_own"
+  on public.player_saves for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy "player_saves_insert_own"
+  on public.player_saves for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create policy "player_saves_update_own"
+  on public.player_saves for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "player_saves_delete_own"
+  on public.player_saves for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- Atomic compare-and-swap upsert RPC preventing silent overwrites across devices.
+create or replace function public.upsert_player_save(
+  p_expected_revision bigint,
+  p_schema_version integer,
+  p_frontier_rank integer,
+  p_charter_star_rank integer,
+  p_crown_seals integer,
+  p_playtime_seconds double precision,
+  p_device_id text,
+  p_payload jsonb
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.player_saves%rowtype;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  if p_expected_revision = 0 then
+    insert into public.player_saves (
+      user_id, schema_version, save_revision, frontier_rank,
+      charter_star_rank, crown_seals, playtime_seconds, device_id, payload, updated_at
+    )
+    values (
+      v_user_id, p_schema_version, 1, p_frontier_rank,
+      p_charter_star_rank, p_crown_seals, p_playtime_seconds, p_device_id, p_payload, now()
+    )
+    on conflict (user_id) do nothing
+    returning * into v_row;
+
+    if found then
+      return jsonb_build_object(
+        'status', 'ok',
+        'save_revision', v_row.save_revision,
+        'updated_at', v_row.updated_at
+      );
+    end if;
+  else
+    update public.player_saves
+       set schema_version = p_schema_version,
+           save_revision = save_revision + 1,
+           frontier_rank = p_frontier_rank,
+           charter_star_rank = p_charter_star_rank,
+           crown_seals = p_crown_seals,
+           playtime_seconds = p_playtime_seconds,
+           device_id = p_device_id,
+           payload = p_payload,
+           updated_at = now()
+     where user_id = v_user_id
+       and save_revision = p_expected_revision
+    returning * into v_row;
+
+    if found then
+      return jsonb_build_object(
+        'status', 'ok',
+        'save_revision', v_row.save_revision,
+        'updated_at', v_row.updated_at
+      );
+    end if;
+  end if;
+
+  select * into v_row
+    from public.player_saves
+   where user_id = v_user_id;
+
+  return jsonb_build_object(
+    'status', 'conflict',
+    'remote', jsonb_build_object(
+      'schema_version', v_row.schema_version,
+      'save_revision', v_row.save_revision,
+      'frontier_rank', v_row.frontier_rank,
+      'charter_star_rank', v_row.charter_star_rank,
+      'crown_seals', v_row.crown_seals,
+      'playtime_seconds', v_row.playtime_seconds,
+      'device_id', v_row.device_id,
+      'updated_at', v_row.updated_at
+    )
+  );
+end;
+$$;
+
+revoke all on function public.upsert_player_save(
+  bigint, integer, integer, integer, integer, double precision, text, jsonb
+) from public;
+grant execute on function public.upsert_player_save(
+  bigint, integer, integer, integer, integer, double precision, text, jsonb
+) to authenticated;
+```
+
+* **Migration Hygiene:** Before committing any Supabase migration, run `supabase db advisors` (CLI v2.81.3+) or MCP `get_advisors` and resolve all security/performance warnings. Keep `upsert_player_save` as `SECURITY INVOKER` so Postgres RLS always applies.
+
+## **12.5 Authentication, Sync Cadence & Conflict Resolution**
+
+* **Guest-First UX:** Zero outbound network calls occur until a player explicitly opts in via **Settings → Cloud Save**. Local play continues seamlessly if the player never signs in or goes offline.
+* **Authentication Providers:**
+  * **Phase 2 Launch:** **Email OTP / Magic Link** via Supabase Auth, working uniformly across `iOS`, `Android`, `macOS`, `Windows`, and `Linux` with minimal native setup.
+  * **Future Mobile Polish:** Add **Sign in with Apple** and **Google Sign-In** together for one-tap mobile sign-in (Apple App Store guidelines require Sign in with Apple whenever third-party social login is offered).
+* **Cloud Sync Triggers (when signed in):**
+  1. **App launch & foreground resume:** Query remote summary columns (`save_revision`, `updated_at`) and compare against local `lastSyncedRevision`.
+  2. **High-value milestones (debounced 5s):** Charter promotion, Prestige, Skill Tree purchase, and Dungeon clear.
+  3. **Periodic dirty push:** Every **3–5 minutes** while active and dirty.
+  4. **On backgrounding (`paused`/`hidden`):** Best-effort push; if offline or interrupted, the local save is already durable and flagged `pendingCloudSync = true` for automatic retry on next launch.
+  5. **Manual control:** A **"Sync Now"** button and last-synced status indicator inside Settings.
+* **Conflict Resolution Rules (Never Silently Overwrite):**
+  * **Fast-Forward Push:** `cloud.save_revision == local.lastSyncedRevision` (or no cloud row exists) and local is dirty → call `upsert_player_save` with `expected_revision`.
+  * **Fast-Forward Pull:** Local is clean and `cloud.save_revision > local.lastSyncedRevision` → download remote `payload`, validate, write atomically locally, and hydrate.
+  * **Diverged Conflict:** Local is dirty **and** `cloud.save_revision > local.lastSyncedRevision` (e.g., offline play on two devices) → surface a side-by-side **Conflict Picker** modal comparing `Frontier Rank`, `Charter ★`, `Crown Seals`, `Playtime`, and `Last Saved` so the player explicitly selects **"Keep This Device"** or **"Load Cloud Save"**.
+
+## **12.6 Security, Privacy & Transport Hardening (`AGENTS.md` Compliance)**
+
+* **Zero Secrets in Git or Client Binaries:** Inject non-secret configuration (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) via `--dart-define-from-file=dart_defines.json` (gitignored in `.gitignore`). Never commit `.env` files, keys, or ship a `service_role` / secret key in the client binary.
+* **Post-Quantum-Ready Transport:** On Phase 2 integration, pass platform-native HTTP clients (`cupertino_http` on Apple platforms, `cronet_http` on Android) into `Supabase.initialize(httpClient: ...)` so OS-level Network.framework / BoringSSL negotiates hybrid post-quantum TLS (`X25519MLKEM768`) automatically. Keep certificate validation strictly enabled and enforce HTTPS-only URLs.
+* **Auth & Session Safety:** Never use `user_metadata` claims for authorization. Store Supabase session tokens via platform-secure storage, and guard verbose sync logs behind `kDebugMode`.
+* **In-App Account Deletion (App Store Guideline 5.1.1(v) & GDPR):** Provide a **Delete Cloud Account** action inside Settings that signs out / revokes local sessions first and invokes a server-side Supabase Edge Function to delete the user's `auth.users` record (cascading automatically to `public.player_saves`). Local play remains intact if the user chooses to keep their device save.
+
+## **12.7 Automated Verification Plan**
+
+* **Phase 1 Tests:**
+  * `test/domain/save_snapshot_test.dart` — full export/import round-trip covering Prestige ranks, Royal Skill Tree ranks, Pioneer Stars & Heirloom bonuses, cottages/manors, hero gear/skills/naps, dungeon cooldowns, strict bounds clamping, unknown-ID dropping, SHA-256 mismatch detection, and negative clock skew handling.
+  * `test/persistence/file_save_store_test.dart` — atomic `.tmp` → `save_v1.json` replacement, `.bak.json` rotation, and automatic fallback when the primary file is truncated or corrupted.
+* **Phase 2 Tests:**
+  * `test/persistence/sync_coordinator_test.dart` — deterministic tests against a fake `CloudSaveStore` verifying fast-forward push/pull, conflict detection without silent overwrite, debounced milestone triggers, and `pendingCloudSync` offline retry recovery.
+  * **Supabase Integration Check:** Verify RLS isolation across two distinct test accounts (confirming cross-user `SELECT`/`UPDATE`/`DELETE` return empty/rejected), test `upsert_player_save` optimistic conflict behavior, and run `supabase db advisors` with zero unresolved security findings.
 

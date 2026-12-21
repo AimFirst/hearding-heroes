@@ -5,11 +5,13 @@ import 'package:provider/provider.dart';
 
 import 'domain/domain.dart';
 import 'game/game.dart';
+import 'persistence/persistence.dart';
 import 'state/state.dart';
 import 'ui/ui.dart';
 
-/// Application entry point loading `v01_config.json`, wiring the pure-Dart
-/// simulation engine, view-model, and Flame diorama inside a `9:16` frame.
+/// Application entry point loading `v04_config.json`, restoring any local save
+/// snapshot with cross-launch offline catch-up, and wiring the Flame diorama
+/// inside a `9:16` frame.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -22,8 +24,47 @@ Future<void> main() async {
   }
 
   final GameConfig config = await _loadConfig();
-  final SimulationEngine engine = SimulationEngine.fromConfig(config);
-  final TownViewModel viewModel = TownViewModel(engine);
+  final FileSaveStore saveStore = FileSaveStore();
+  final String deviceId = await saveStore.loadOrCreateDeviceId();
+  final SaveLoadResult loadResult = await saveStore.load();
+  final SaveSnapshot? restored = loadResult.snapshot;
+
+  if (kDebugMode && loadResult.errorMessage != null) {
+    debugPrint('Save load note: ${loadResult.errorMessage}');
+  }
+
+  final SimulationEngine engine;
+  final TownViewModel viewModel;
+  int initialRevision = 0;
+
+  if (restored != null) {
+    engine = SimulationEngine.fromSnapshot(config, restored);
+    final Duration elapsed = LocalSaveController.computeOfflineElapsed(
+      savedAtUtc: restored.savedAtUtc,
+      nowUtc: DateTime.now().toUtc(),
+    );
+    if (elapsed.inSeconds >= 30) {
+      engine.applyOfflineAbsence(elapsed);
+    }
+    viewModel = TownViewModel(
+      engine,
+      initialBgmMuted: restored.preferences.isBgmMuted,
+      initialSfxMuted: restored.preferences.isSfxMuted,
+    );
+    initialRevision = restored.saveRevision;
+  } else {
+    engine = SimulationEngine.fromConfig(config);
+    viewModel = TownViewModel(engine);
+  }
+
+  final LocalSaveController saveController = LocalSaveController(
+    engine: engine,
+    viewModel: viewModel,
+    store: saveStore,
+    deviceId: deviceId,
+    initialRevision: initialRevision,
+  )..start();
+
   final HerdingHeroesGame game = HerdingHeroesGame(
     engine: engine,
     viewModel: viewModel,
@@ -32,7 +73,10 @@ Future<void> main() async {
   runApp(
     ChangeNotifierProvider<TownViewModel>.value(
       value: viewModel,
-      child: HerdingHeroesApp(game: game),
+      child: HerdingHeroesApp(
+        game: game,
+        onPersistRequested: saveController.saveNow,
+      ),
     ),
   );
 }
@@ -55,11 +99,15 @@ class HerdingHeroesApp extends StatelessWidget {
   /// Creates the root application widget.
   const HerdingHeroesApp({
     required this.game,
+    this.onPersistRequested,
     super.key,
   });
 
   /// Active Flame game instance.
   final HerdingHeroesGame game;
+
+  /// Optional persistence hook invoked on lifecycle transitions.
+  final Future<void> Function()? onPersistRequested;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +115,10 @@ class HerdingHeroesApp extends StatelessWidget {
       title: 'Herding Heroes',
       color: const Color(0xFF11141B),
       debugShowCheckedModeBanner: false,
-      home: PortraitGameScreen(game: game),
+      home: PortraitGameScreen(
+        game: game,
+        onPersistRequested: onPersistRequested,
+      ),
       pageRouteBuilder: <T>(
         RouteSettings settings,
         WidgetBuilder builder,

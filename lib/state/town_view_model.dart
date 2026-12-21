@@ -898,7 +898,12 @@ class MonsterSnapshot {
 /// Narrow, throttled reactive view-model bridging [SimulationEngine] to Flutter UI.
 class TownViewModel extends ChangeNotifier {
   /// Creates a view-model bound to [engine].
-  TownViewModel(this._engine);
+  TownViewModel(
+    this._engine, {
+    bool initialBgmMuted = false,
+    bool initialSfxMuted = false,
+  })  : _isBgmMuted = initialBgmMuted,
+        _isSfxMuted = initialSfxMuted;
 
   final SimulationEngine _engine;
 
@@ -911,8 +916,13 @@ class TownViewModel extends ChangeNotifier {
   int _cameraResetSeq = 0;
   int _cameraFocusSeq = 0;
   Vector2? _cameraFocusTarget;
-  bool _isBgmMuted = false;
-  bool _isSfxMuted = false;
+  bool _isBgmMuted;
+  bool _isSfxMuted;
+  int _milestoneVersion = 0;
+
+  /// Monotonically incremented on player-triggered durable mutations so the
+  /// local persistence controller can schedule a debounced save.
+  int get milestoneVersion => _milestoneVersion;
   bool _isSkillTreeOpen = false;
   bool _isSettingsOpen = false;
   UpgradeBatchMode _upgradeBatchMode = UpgradeBatchMode.x1;
@@ -1841,6 +1851,7 @@ class TownViewModel extends ChangeNotifier {
   bool unlockSkillNode(String nodeId) {
     final bool ok = _engine.unlockSkillNode(nodeId);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -1875,6 +1886,7 @@ class TownViewModel extends ChangeNotifier {
       _movingBuildingId = null;
       _pendingBuildBlueprintId = null;
       _cameraResetSeq += 1;
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -1930,6 +1942,7 @@ class TownViewModel extends ChangeNotifier {
   bool setHeroCareerGoal(String heroId, HeroClassId targetClassId) {
     final bool ok = _engine.setHeroCareerGoal(heroId, targetClassId);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -1942,6 +1955,7 @@ class TownViewModel extends ChangeNotifier {
     }
     final bool ok = _engine.upgradeToGrandmasterWing(_selectedId!);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -1950,12 +1964,14 @@ class TownViewModel extends ChangeNotifier {
   /// Toggles looping background music mute state.
   void toggleBgmMute() {
     _isBgmMuted = !_isBgmMuted;
+    _milestoneVersion += 1;
     notifyListeners();
   }
 
   /// Toggles tactile SFX mute state.
   void toggleSfxMute() {
     _isSfxMuted = !_isSfxMuted;
+    _milestoneVersion += 1;
     notifyListeners();
   }
 
@@ -2002,6 +2018,7 @@ class TownViewModel extends ChangeNotifier {
     final bool moved = _engine.moveBuildingToPlot(id, plotId);
     if (moved) {
       _movingBuildingId = null;
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return moved;
@@ -2017,6 +2034,7 @@ class TownViewModel extends ChangeNotifier {
     final bool moved = _engine.moveBuilding(id, gridX, gridY);
     if (moved) {
       _movingBuildingId = null;
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return moved;
@@ -2052,6 +2070,7 @@ class TownViewModel extends ChangeNotifier {
       _pendingBuildBlueprintId = null;
       _selectionType = SelectionType.building;
       _selectedId = created.id;
+      _milestoneVersion += 1;
       notifyListeners();
       return true;
     }
@@ -2069,6 +2088,7 @@ class TownViewModel extends ChangeNotifier {
       _pendingBuildBlueprintId = null;
       _selectionType = SelectionType.building;
       _selectedId = created.id;
+      _milestoneVersion += 1;
       notifyListeners();
       return true;
     }
@@ -2088,6 +2108,7 @@ class TownViewModel extends ChangeNotifier {
       _pendingBuildBlueprintId = null;
       _selectionType = SelectionType.building;
       _selectedId = created.id;
+      _milestoneVersion += 1;
       notifyListeners();
       return true;
     }
@@ -2098,6 +2119,7 @@ class TownViewModel extends ChangeNotifier {
   bool promoteCharter() {
     final bool ok = _engine.promoteCharter();
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -2110,6 +2132,7 @@ class TownViewModel extends ChangeNotifier {
     }
     final bool ok = _engine.upgradeCottageToManor(_selectedId!);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -2131,6 +2154,7 @@ class TownViewModel extends ChangeNotifier {
   /// Sets the simulation speed multiplier (`0.0`, `1.0`, `2.0`).
   void setTimeScale(double scale) {
     _engine.setTimeScale(scale);
+    _milestoneVersion += 1;
     notifyListeners();
   }
 
@@ -2141,6 +2165,7 @@ class TownViewModel extends ChangeNotifier {
     }
     final bool ok = _engine.upgradeBuilding(_selectedId!);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -2162,6 +2187,7 @@ class TownViewModel extends ChangeNotifier {
       exactLevels: exactLevels,
     );
     if (upgraded > 0) {
+      _milestoneVersion += 1;
       notifyListeners();
       return true;
     }
@@ -2172,6 +2198,7 @@ class TownViewModel extends ChangeNotifier {
   bool researchSkill(String skillId) {
     final bool ok = _engine.researchSkill(skillId);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;
@@ -2181,6 +2208,7 @@ class TownViewModel extends ChangeNotifier {
   bool unlockItem(String itemId) {
     final bool ok = _engine.unlockItem(itemId);
     if (ok) {
+      _milestoneVersion += 1;
       notifyListeners();
     }
     return ok;

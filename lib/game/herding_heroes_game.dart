@@ -65,6 +65,8 @@ class HerdingHeroesGame extends FlameGame
     _lastFocusSeq = viewModel.cameraFocusSeq;
     _lastBgmMuted = viewModel.isBgmMuted;
     _lastSfxMuted = viewModel.isSfxMuted;
+    audioService.setBgmMuted(_lastBgmMuted);
+    audioService.setSfxMuted(_lastSfxMuted);
   }
 
   @override

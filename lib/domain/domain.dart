@@ -9,6 +9,7 @@ export 'models.dart';
 export 'offline_catchup_system.dart';
 export 'prestige_system.dart';
 export 'rescue_cart_system.dart';
+export 'save_snapshot.dart';
 export 'simulation_engine.dart';
 export 'skill_tree.dart';
 export 'town_layout.dart';
