@@ -53,6 +53,10 @@ class LocalSaveController {
   bool _disposed = false;
   Timer? _debounceTimer;
   Timer? _periodicTimer;
+  Future<void> _saveQueue = Future<void>.value();
+
+  /// Completes once all currently queued save operations have finished.
+  Future<void> waitForIdle() => _saveQueue;
 
   /// Most recently persisted local save revision number.
   int get saveRevision => _saveRevision;
@@ -114,39 +118,46 @@ class LocalSaveController {
 
   /// Immediately exports and atomically persists the current game state.
   /// Returns `true` when the write completes without error.
-  Future<bool> saveNow({bool pendingCloudSync = false}) async {
+  Future<bool> saveNow({bool pendingCloudSync = false}) {
     if (_disposed) {
-      return false;
+      return Future<bool>.value(false);
     }
     _debounceTimer?.cancel();
     _debounceTimer = null;
 
-    final int nextRevision = _saveRevision + 1;
-    final SaveSnapshot snapshot = engine.exportSnapshot(
-      saveRevision: nextRevision,
-      savedAtUtc: _clock().toUtc(),
-      deviceId: deviceId,
-      pendingCloudSync: pendingCloudSync,
-      preferences: SavePreferencesSnapshot(
-        isBgmMuted: viewModel.isBgmMuted,
-        isSfxMuted: viewModel.isSfxMuted,
-      ),
-    );
-    try {
-      await store.save(snapshot);
-      _saveRevision = nextRevision;
-      _lastObservedMilestoneVersion = viewModel.milestoneVersion;
-      _lastObservedDungeonsCleared = engine.totalDungeonsCleared;
-      _lastSavedElapsedSeconds = engine.elapsedSeconds;
-      _isDirty = false;
-      return true;
-    } catch (error) {
-      if (kDebugMode) {
-        debugPrint('LocalSaveController.saveNow failed: $error');
+    final Future<bool> next = _saveQueue.then<bool>((_) async {
+      if (_disposed) {
+        return false;
       }
-      _isDirty = true;
-      return false;
-    }
+      final int nextRevision = _saveRevision + 1;
+      final SaveSnapshot snapshot = engine.exportSnapshot(
+        saveRevision: nextRevision,
+        savedAtUtc: _clock().toUtc(),
+        deviceId: deviceId,
+        pendingCloudSync: pendingCloudSync,
+        preferences: SavePreferencesSnapshot(
+          isBgmMuted: viewModel.isBgmMuted,
+          isSfxMuted: viewModel.isSfxMuted,
+        ),
+      );
+      try {
+        await store.save(snapshot);
+        _saveRevision = nextRevision;
+        _lastObservedMilestoneVersion = viewModel.milestoneVersion;
+        _lastObservedDungeonsCleared = engine.totalDungeonsCleared;
+        _lastSavedElapsedSeconds = engine.elapsedSeconds;
+        _isDirty = false;
+        return true;
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('LocalSaveController.saveNow failed: $error');
+        }
+        _isDirty = true;
+        return false;
+      }
+    });
+    _saveQueue = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
   }
 
   /// Resets dirty tracking and revision cursor after an external (cloud) save

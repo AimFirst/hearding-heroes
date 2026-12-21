@@ -106,7 +106,12 @@ void main() {
       expect(skew, Duration.zero);
 
       vm.toggleBgmMute();
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      final Stopwatch waitTimer = Stopwatch()..start();
+      while (controller.saveRevision < 1 &&
+          waitTimer.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      await controller.waitForIdle();
 
       expect(controller.saveRevision, 1);
       final SaveLoadResult afterDebounce = await store.load();
@@ -123,6 +128,35 @@ void main() {
       expect(afterManual.snapshot!.town.treasuryGold, 777);
     } finally {
       controller.dispose();
+      await controller.waitForIdle();
+    }
+  });
+
+  test('LocalSaveController serializes concurrent saveNow calls without revision collision', () async {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final TownViewModel vm = TownViewModel(engine);
+    final LocalSaveController controller = LocalSaveController(
+      engine: engine,
+      viewModel: vm,
+      store: store,
+      deviceId: 'ctrl-device',
+      periodicInterval: const Duration(seconds: 60),
+    )..start();
+
+    try {
+      final List<bool> results = await Future.wait<bool>(<Future<bool>>[
+        controller.saveNow(),
+        controller.saveNow(),
+      ]);
+      expect(results, <bool>[true, true]);
+      expect(controller.saveRevision, 2);
+
+      final SaveLoadResult loaded = await store.load();
+      expect(loaded.hasSnapshot, isTrue);
+      expect(loaded.snapshot!.saveRevision, 2);
+    } finally {
+      controller.dispose();
+      await controller.waitForIdle();
     }
   });
 }
