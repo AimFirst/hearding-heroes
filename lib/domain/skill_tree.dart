@@ -630,6 +630,14 @@ class RoyalSkillTreeState {
   /// Unmodifiable view of current node ranks.
   Map<String, int> get ranks => Map<String, int>.unmodifiable(_ranks);
 
+  /// Replaces invested node ranks in-place (preserving `ROOT_STANDARD: 1`).
+  void replaceRanks(Map<String, int> validatedRanks) {
+    _ranks
+      ..clear()
+      ..addAll(validatedRanks);
+    _ranks['ROOT_STANDARD'] = 1;
+  }
+
   /// Current rank invested in [nodeId] (`0` if unlearned).
   int rankOf(String nodeId) => _ranks[nodeId] ?? 0;
 

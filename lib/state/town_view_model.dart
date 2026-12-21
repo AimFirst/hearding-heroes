@@ -1975,6 +1975,31 @@ class TownViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Applies audio preferences restored from an external (cloud) save without
+  /// bumping [milestoneVersion].
+  void applyRestoredPreferences({
+    required bool isBgmMuted,
+    required bool isSfxMuted,
+  }) {
+    _isBgmMuted = isBgmMuted;
+    _isSfxMuted = isSfxMuted;
+    notifyListeners();
+  }
+
+  /// Clears transient UI selection/placement state and refreshes observers
+  /// after an external save restore replaces the simulation state in-place.
+  void notifyExternalStateChange() {
+    _selectedPioneerIds.clear();
+    _dismissedDungeonRunKey = null;
+    _selectionType = SelectionType.none;
+    _selectedId = null;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _cameraResetSeq += 1;
+    notifyListeners();
+  }
+
   /// Clears the current drawer selection and active placement modes.
   void clearSelection() {
     if (_selectionType == SelectionType.none &&

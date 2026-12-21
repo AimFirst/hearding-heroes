@@ -7,14 +7,20 @@
       "request": "launch",
       "program": "lib/main.dart",
       "flutterMode": "debug",
-      "deviceId": "macos"
+      "deviceId": "macos",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
     },
     {
       "name": "Herding Heroes — Active Device / Mobile (Debug)",
       "type": "dart",
       "request": "launch",
       "program": "lib/main.dart",
-      "flutterMode": "debug"
+      "flutterMode": "debug",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
     },
     {
       "name": "Herding Heroes — Windows (Debug)",
@@ -22,7 +28,10 @@
       "request": "launch",
       "program": "lib/main.dart",
       "flutterMode": "debug",
-      "deviceId": "windows"
+      "deviceId": "windows",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
     },
     {
       "name": "Herding Heroes — Linux (Debug)",
@@ -30,7 +39,10 @@
       "request": "launch",
       "program": "lib/main.dart",
       "flutterMode": "debug",
-      "deviceId": "linux"
+      "deviceId": "linux",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
     },
     {
       "name": "Herding Heroes — macOS (Profile)",
@@ -38,7 +50,10 @@
       "request": "launch",
       "program": "lib/main.dart",
       "flutterMode": "profile",
-      "deviceId": "macos"
+      "deviceId": "macos",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ]
     },
     {
       "name": "Herding Heroes — Domain Unit Tests",

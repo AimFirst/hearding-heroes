@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -34,6 +35,9 @@ class FileSaveStore implements LocalSaveStore {
 
   /// Stable device identifier filename.
   static const String deviceIdFileName = 'device_id.txt';
+
+  /// Local sync cursor metadata filename.
+  static const String syncMetaFileName = 'sync_meta.json';
 
   final Future<Directory> Function() _directoryProvider;
   Future<void> _serialQueue = Future<void>.value();
@@ -148,6 +152,7 @@ class FileSaveStore implements LocalSaveStore {
         backupFileName,
         tempFileName,
         backupTempFileName,
+        syncMetaFileName,
       ]) {
         final File f = _fileIn(dir, name);
         if (await f.exists()) {
@@ -173,6 +178,47 @@ class FileSaveStore implements LocalSaveStore {
       await tmp.writeAsString(generated, flush: true);
       await _replaceFile(tmp, file);
       return generated;
+    });
+  }
+
+  @override
+  Future<int> loadLastSyncedRevision() {
+    return _enqueue<int>(() async {
+      try {
+        final Directory dir = await _ensureDir();
+        final File file = _fileIn(dir, syncMetaFileName);
+        if (!await file.exists()) {
+          return 0;
+        }
+        final Object? decoded = jsonDecode(await file.readAsString());
+        if (decoded is Map<Object?, Object?>) {
+          final Object? rev = decoded['lastSyncedRevision'];
+          if (rev is int && rev >= 0) {
+            return rev;
+          }
+        }
+        return 0;
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('FileSaveStore.loadLastSyncedRevision failed: $error');
+        }
+        return 0;
+      }
+    });
+  }
+
+  @override
+  Future<void> saveLastSyncedRevision(int revision) {
+    return _enqueue<void>(() async {
+      final Directory dir = await _ensureDir();
+      final File file = _fileIn(dir, syncMetaFileName);
+      final File tmp = _fileIn(dir, '$syncMetaFileName.tmp');
+      final int safeRev = math.max(0, revision);
+      final String encoded = jsonEncode(<String, Object?>{
+        'lastSyncedRevision': safeRev,
+      });
+      await tmp.writeAsString(encoded, flush: true);
+      await _replaceFile(tmp, file);
     });
   }
 

@@ -149,6 +149,18 @@ class LocalSaveController {
     }
   }
 
+  /// Resets dirty tracking and revision cursor after an external (cloud) save
+  /// replaces the active simulation state in-place.
+  void resetBaselineAfterExternalRestore({required int saveRevision}) {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _saveRevision = saveRevision;
+    _lastObservedMilestoneVersion = viewModel.milestoneVersion;
+    _lastObservedDungeonsCleared = engine.totalDungeonsCleared;
+    _lastSavedElapsedSeconds = engine.elapsedSeconds;
+    _isDirty = false;
+  }
+
   /// Stops listeners and cancels pending save timers.
   void dispose() {
     if (_disposed) {

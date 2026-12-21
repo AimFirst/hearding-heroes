@@ -36,4 +36,10 @@ abstract interface class LocalSaveStore {
 
   /// Returns a stable per-install device identifier, creating one if absent.
   Future<String> loadOrCreateDeviceId();
+
+  /// Loads the last cloud `save_revision` known to be synced on this device (`0` if never synced).
+  Future<int> loadLastSyncedRevision();
+
+  /// Atomically persists the last cloud `save_revision` synced on this device.
+  Future<void> saveLastSyncedRevision(int revision);
 }

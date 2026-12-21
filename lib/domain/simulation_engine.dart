@@ -215,6 +215,16 @@ class SimulationEngine {
     SaveSnapshot snapshot, {
     int seed = 42,
   }) {
+    final AccountMetaState meta = _buildAccountMetaFromSnapshot(snapshot);
+    return SimulationEngine._hydrated(
+      config: config,
+      random: math.Random(seed),
+      accountMeta: meta,
+      snapshot: snapshot,
+    );
+  }
+
+  static AccountMetaState _buildAccountMetaFromSnapshot(SaveSnapshot snapshot) {
     final AccountMetaSnapshot metaSnap = snapshot.accountMeta;
     final Map<String, int> validRanks = <String, int>{'ROOT_STANDARD': 1};
     for (final MapEntry<String, int> entry in metaSnap.skillTreeRanks.entries) {
@@ -253,14 +263,7 @@ class SimulationEngine {
     meta.unlockedBiomeBadges
       ..addAll(metaSnap.unlockedBiomeIds)
       ..add(meta.currentBiome.id);
-
-    final SimulationEngine engine = SimulationEngine._hydrated(
-      config: config,
-      random: math.Random(seed),
-      accountMeta: meta,
-      snapshot: snapshot,
-    );
-    return engine;
+    return meta;
   }
 
   SimulationEngine._hydrated({
@@ -288,8 +291,49 @@ class SimulationEngine {
       config: config,
       combat: combat,
     );
+    rescueCart = RescueCartEntity(
+      innPosition: config.world.townCenter,
+      speed: config.simulation.rescueCartSpeedPxPerSec,
+    );
+    _applySnapshotState(snapshot);
+  }
 
+  /// Replaces the live engine state in-place from a validated [snapshot]
+  /// (used when pulling a newer cloud save at runtime). Bumps [worldGeneration]
+  /// and [layoutVersion] so Flame components cleanly re-sync.
+  void restoreFromSnapshot(SaveSnapshot snapshot) {
+    final AccountMetaState nextMeta = _buildAccountMetaFromSnapshot(snapshot);
+    accountMeta.frontierRank = nextMeta.frontierRank;
+    accountMeta.crownSeals = nextMeta.crownSeals;
+    accountMeta.lifetimeCrownSealsEarned = nextMeta.lifetimeCrownSealsEarned;
+    accountMeta.lifetimeDungeonsCleared = nextMeta.lifetimeDungeonsCleared;
+    accountMeta.totalAbyssalClears = nextMeta.totalAbyssalClears;
+    accountMeta.skillTree.replaceRanks(nextMeta.skillTree.ranks);
+    accountMeta.preservedLandmarks
+      ..clear()
+      ..addAll(nextMeta.preservedLandmarks);
+    accountMeta.unlockedBiomeBadges
+      ..clear()
+      ..addAll(nextMeta.unlockedBiomeBadges);
+
+    _pendingEvents.clear();
+    unlockedItemIds.clear();
+    researchedSkillIds.clear();
+    buildings.clear();
+    heroes.clear();
+    camps.clear();
+    monsters.clear();
+    dungeonPortals.clear();
+    lastOfflineReport = null;
+
+    _applySnapshotState(snapshot);
+    layoutVersion += 1;
+    worldGeneration += 1;
+  }
+
+  void _applySnapshotState(SaveSnapshot snapshot) {
     final TownSaveSnapshot town = snapshot.town;
+    treasuryGold = math.max(0, town.treasuryGold);
     bossShards = math.max(0, town.bossShards);
     charterStarRank = town.charterStarRank.clamp(1, 5);
     activeTownGridSize = currentCharter.gridSize;
@@ -414,10 +458,11 @@ class SimulationEngine {
 
     final BuildingState? inn = buildings['inn_cozy_tavern'];
     final Vector2 innPos = inn?.position ?? config.world.townCenter;
-    rescueCart = RescueCartEntity(
-      innPosition: innPos,
-      speed: config.simulation.rescueCartSpeedPxPerSec,
-    );
+    rescueCart
+      ..position = innPos.clone()
+      ..state = RescueCartState.idleAtInn
+      ..targetHeroId = null
+      ..queue.clear();
 
     // Re-hydrate heroes, normalizing transient outdoor/combat/dungeon state.
     final SkillTreeBonuses bonuses = skillBonuses;

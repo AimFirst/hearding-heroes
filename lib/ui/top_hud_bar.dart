@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/domain.dart';
+import '../persistence/persistence.dart';
 import '../state/town_view_model.dart';
 import 'ui_theme.dart';
 import 'ui_widgets.dart';
@@ -161,6 +162,7 @@ class TopHudBar extends StatelessWidget {
                         vm.closeSettings();
                       },
                       onClose: vm.closeSettings,
+                      syncCoordinator: _maybeSyncCoordinator(context),
                     ),
                   ),
                 if (report != null)
@@ -527,6 +529,7 @@ class _SettingsPopover extends StatelessWidget {
     required this.onToggleRearrange,
     required this.onRecenter,
     required this.onClose,
+    this.syncCoordinator,
   });
 
   final bool isBgmMuted;
@@ -538,6 +541,7 @@ class _SettingsPopover extends StatelessWidget {
   final VoidCallback onToggleRearrange;
   final VoidCallback onRecenter;
   final VoidCallback onClose;
+  final SyncCoordinator? syncCoordinator;
 
   @override
   Widget build(BuildContext context) {
@@ -647,9 +651,36 @@ class _SettingsPopover extends StatelessWidget {
               ),
             ],
           ),
+          if (syncCoordinator != null) ...<Widget>[
+            const SizedBox(height: 6),
+            ListenableBuilder(
+              listenable: syncCoordinator!,
+              builder: (BuildContext context, Widget? child) {
+                final SyncCoordinator sc = syncCoordinator!;
+                return _PopoverTile(
+                  emblem: HudEmblem.prestige,
+                  label: 'Cloud Save • ${sc.shortStatusLabel}',
+                  active: sc.isSignedIn && sc.status == CloudSyncStatus.synced,
+                  enabled: true,
+                  onTap: () {
+                    onClose();
+                    sc.openCloudModal();
+                  },
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
+  }
+}
+
+SyncCoordinator? _maybeSyncCoordinator(BuildContext context) {
+  try {
+    return Provider.of<SyncCoordinator>(context, listen: false);
+  } on ProviderNotFoundException {
+    return null;
   }
 }
 

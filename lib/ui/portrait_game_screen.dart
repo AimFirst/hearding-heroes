@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../game/herding_heroes_game.dart';
+import '../persistence/persistence.dart';
 import '../state/town_view_model.dart';
 import 'bottom_action_dock.dart';
+import 'cloud_save_modal.dart';
 import 'contextual_drawer.dart';
 import 'skill_tree_overlay.dart';
 import 'top_hud_bar.dart';
@@ -21,6 +23,8 @@ class PortraitGameScreen extends StatefulWidget {
   const PortraitGameScreen({
     required this.game,
     this.onPersistRequested,
+    this.onLifecycleBackgrounded,
+    this.onLifecycleResumed,
     super.key,
   });
 
@@ -29,6 +33,12 @@ class PortraitGameScreen extends StatefulWidget {
 
   /// Optional persistence hook invoked on lifecycle suspend/exit and resume catch-up.
   final Future<void> Function()? onPersistRequested;
+
+  /// Optional cloud push hook invoked when the app moves to background.
+  final Future<void> Function()? onLifecycleBackgrounded;
+
+  /// Optional cloud sync check hook invoked when the app returns to foreground.
+  final Future<void> Function()? onLifecycleResumed;
 
   @override
   State<PortraitGameScreen> createState() => _PortraitGameScreenState();
@@ -61,15 +71,19 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
       if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
         _pausedAt ??= DateTime.now();
+        widget.onLifecycleBackgrounded?.call();
       }
       widget.onPersistRequested?.call();
-    } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
-      final Duration elapsed = DateTime.now().difference(_pausedAt!);
-      _pausedAt = null;
-      if (elapsed.inSeconds >= 30) {
-        widget.game.viewModel.applyOfflineAbsence(elapsed);
-        widget.onPersistRequested?.call();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_pausedAt != null) {
+        final Duration elapsed = DateTime.now().difference(_pausedAt!);
+        _pausedAt = null;
+        if (elapsed.inSeconds >= 30) {
+          widget.game.viewModel.applyOfflineAbsence(elapsed);
+          widget.onPersistRequested?.call();
+        }
       }
+      widget.onLifecycleResumed?.call();
     }
   }
 
@@ -184,6 +198,32 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
             },
           ),
         ),
+        Positioned.fill(
+          child: Builder(
+            builder: (BuildContext context) {
+              final SyncCoordinator? sc = _maybeSyncCoordinator(context);
+              if (sc == null) {
+                return const SizedBox.shrink();
+              }
+              return ListenableBuilder(
+                listenable: sc,
+                builder: (BuildContext context, Widget? child) {
+                  final CloudConflictState? conflict = sc.activeConflict;
+                  if (conflict != null) {
+                    return CloudConflictModal(
+                      coordinator: sc,
+                      conflict: conflict,
+                    );
+                  }
+                  if (sc.isCloudModalOpen) {
+                    return CloudSaveModal(coordinator: sc);
+                  }
+                  return const SizedBox.shrink();
+                },
+              );
+            },
+          ),
+        ),
       ],
     );
 
@@ -236,5 +276,13 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
         ),
       ),
     );
+  }
+}
+
+SyncCoordinator? _maybeSyncCoordinator(BuildContext context) {
+  try {
+    return Provider.of<SyncCoordinator>(context, listen: false);
+  } on ProviderNotFoundException {
+    return null;
   }
 }
