@@ -67,22 +67,28 @@ class GameAssetRegistry {
 
     // Flame.images defaults to prefix 'assets/images/'; point to 'assets/sprites/'.
     Flame.images.prefix = 'assets/sprites/';
-    for (final String key in _spriteKeys) {
-      final String fullPath = 'assets/sprites/$key';
-      if (bundledAssets != null && !bundledAssets.contains(fullPath)) {
-        continue;
-      }
-      try {
-        final ui.Image img = await Flame.images.load(key);
-        sprites[key] = img;
-      } catch (_) {
-        // Graceful fallback to procedural Canvas shapes when an image is absent.
-      }
-    }
+    final List<Future<void>> tasks = <Future<void>>[
+      for (final String key in _spriteKeys)
+        if (bundledAssets == null ||
+            bundledAssets.contains('assets/sprites/$key'))
+          _tryLoadSprite(key),
+      _tryLoadShader('assets/shaders/glow_aura.frag')
+          .then((ui.FragmentProgram? p) => glowAuraProgram = p),
+      _tryLoadShader('assets/shaders/ice_tint.frag')
+          .then((ui.FragmentProgram? p) => iceTintProgram = p),
+      _tryLoadShader('assets/shaders/hit_flash.frag')
+          .then((ui.FragmentProgram? p) => hitFlashProgram = p),
+    ];
+    await Future.wait<void>(tasks);
+  }
 
-    glowAuraProgram = await _tryLoadShader('assets/shaders/glow_aura.frag');
-    iceTintProgram = await _tryLoadShader('assets/shaders/ice_tint.frag');
-    hitFlashProgram = await _tryLoadShader('assets/shaders/hit_flash.frag');
+  Future<void> _tryLoadSprite(String key) async {
+    try {
+      final ui.Image img = await Flame.images.load(key);
+      sprites[key] = img;
+    } catch (_) {
+      // Graceful fallback to procedural Canvas shapes when an image is absent.
+    }
   }
 
   /// Returns a preloaded sprite for [key], or `null` to trigger Canvas fallback.

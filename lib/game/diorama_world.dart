@@ -214,9 +214,12 @@ class DioramaWorld extends World {
   }
 
   ui.Picture _recordStaticWorldPicture() {
-    final ui.PictureRecorder recorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(recorder);
     final dom.WorldConfig w = engine.config.world;
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(
+      recorder,
+      Rect.fromLTWH(-200, -200, w.width + 400, w.height + 400),
+    );
     final int gridSize = engine.activeTownGridSize;
 
     final dom.BiomeTheme biome = engine.currentBiome;

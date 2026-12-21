@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flame_audio/flame_audio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -7,6 +9,10 @@ import '../domain/domain.dart' as dom;
 abstract class GameAudioService {
   /// Preloads sound effects and starts looping town music if unmuted.
   Future<void> init();
+
+  /// Unlocks playback after a user gesture (required by Web autoplay policies)
+  /// and starts background music when eligible.
+  void unlockOnUserInteraction();
 
   /// Triggers an appropriate tactile SFX clip for [event], throttled smoothly.
   void playEvent(dom.SimulationEvent event);
@@ -39,6 +45,9 @@ class NoopGameAudioService implements GameAudioService {
   Future<void> init() async {}
 
   @override
+  void unlockOnUserInteraction() {}
+
+  @override
   void playEvent(dom.SimulationEvent event) {}
 
   @override
@@ -68,6 +77,8 @@ class FlameGameAudioService implements GameAudioService {
   bool _bgmMuted = false;
   bool _sfxMuted = false;
   bool _bgmStarted = false;
+  bool _bgmStartPending = false;
+  bool _userGestureUnlocked = !kIsWeb;
   final Map<String, DateTime> _lastPlayed = <String, DateTime>{};
 
   static const List<String> _sfxFiles = <String>[
@@ -101,11 +112,7 @@ class FlameGameAudioService implements GameAudioService {
         ..._sfxFiles,
       ]);
       _audioReady = true;
-      if (!_bgmMuted) {
-        await FlameAudio.bgm.initialize();
-        await FlameAudio.bgm.play('bgm_cozy_town.wav', volume: 0.22);
-        _bgmStarted = true;
-      }
+      _startBgmIfEligible();
     } catch (err) {
       _audioReady = false;
       if (kDebugMode) {
@@ -115,7 +122,47 @@ class FlameGameAudioService implements GameAudioService {
   }
 
   @override
+  void unlockOnUserInteraction() {
+    if (!_userGestureUnlocked) {
+      _userGestureUnlocked = true;
+    }
+    _startBgmIfEligible();
+  }
+
+  void _startBgmIfEligible() {
+    if (!_audioReady ||
+        !_userGestureUnlocked ||
+        _bgmMuted ||
+        _bgmStarted ||
+        _bgmStartPending) {
+      return;
+    }
+    _bgmStartPending = true;
+    unawaited(
+      FlameAudio.bgm
+          .initialize()
+          .then<void>(
+            (_) => FlameAudio.bgm.play('bgm_cozy_town.wav', volume: 0.22),
+          )
+          .then<void>(
+            (_) {
+              _bgmStarted = true;
+            },
+            onError: (Object err) {
+              if (kDebugMode) {
+                debugPrint('BGM start skipped: $err');
+              }
+            },
+          )
+          .whenComplete(() {
+        _bgmStartPending = false;
+      }),
+    );
+  }
+
+  @override
   void playUiClick() {
+    unlockOnUserInteraction();
     _playSfx('sfx_ui_click.wav', volume: 0.35, minIntervalMs: 60);
   }
 
@@ -199,7 +246,7 @@ class FlameGameAudioService implements GameAudioService {
     required double volume,
     required int minIntervalMs,
   }) {
-    if (_sfxMuted || !_audioReady) {
+    if (_sfxMuted || !_audioReady || !_userGestureUnlocked) {
       return;
     }
     final DateTime now = DateTime.now();
@@ -231,15 +278,7 @@ class FlameGameAudioService implements GameAudioService {
         if (_bgmStarted) {
           FlameAudio.bgm.resume().then<void>((_) {}, onError: (Object _) {});
         } else {
-          FlameAudio.bgm.initialize().then<void>(
-            (_) {
-              FlameAudio.bgm
-                  .play('bgm_cozy_town.wav', volume: 0.22)
-                  .then<void>((_) {}, onError: (Object _) {});
-              _bgmStarted = true;
-            },
-            onError: (Object _) {},
-          );
+          _startBgmIfEligible();
         }
       }
     } catch (_) {}

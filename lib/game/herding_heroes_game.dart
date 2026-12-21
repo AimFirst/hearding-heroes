@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
+import 'package:flutter/painting.dart';
 
 import '../domain/domain.dart' as dom;
 import '../state/town_view_model.dart';
@@ -46,10 +48,12 @@ class HerdingHeroesGame extends FlameGame
   bool _lastSfxMuted = false;
 
   @override
+  Color backgroundColor() => const Color(0xFF11141B);
+
+  @override
   Future<void> onLoad() async {
     await super.onLoad();
     await assetRegistry.loadAll();
-    await audioService.init();
 
     world = DioramaWorld(
       engine: engine,
@@ -67,6 +71,9 @@ class HerdingHeroesGame extends FlameGame
     _lastSfxMuted = viewModel.isSfxMuted;
     audioService.setBgmMuted(_lastBgmMuted);
     audioService.setSfxMuted(_lastSfxMuted);
+    // Do not block world creation on audio initialization (on Web, AudioContext
+    // resume can stall until a user gesture occurs).
+    unawaited(audioService.init());
   }
 
   @override

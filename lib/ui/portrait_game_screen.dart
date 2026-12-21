@@ -156,7 +156,10 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
 
   @override
   Widget build(BuildContext context) {
-    final Widget gameStack = Stack(
+    final Widget gameStack = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => widget.game.audioService.unlockOnUserInteraction(),
+      child: Stack(
       children: <Widget>[
         Positioned.fill(
           child: Listener(
@@ -225,6 +228,7 @@ class _PortraitGameScreenState extends State<PortraitGameScreen>
           ),
         ),
       ],
+      ),
     );
 
     return ScrollConfiguration(
