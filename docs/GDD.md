@@ -156,6 +156,51 @@ The following behavioral matrix specifies level tolerance thresholds, disengagem
 
 *\*Note: Inside Set-Piece Dungeons, heroes do not flee out of the dungeon mid-fight—they fight until the room clears or rely on inter-room Acolyte/Cleric revives.*
 
+## **4.8 Inn Tavern Recruitment Board, Hero Rarity & Roster Management**
+
+Rather than silently auto-spawning heroes on a timer, roster growth is player-driven through the **Inn Visitor Board** inside the Inn & Cozy Tavern. This turns every open population slot into a meaningful decision, builds early emotional attachment (Pillar 3), and pairs naturally with the Pioneer Caravan macro-loop.
+
+* **Starting Roster & Soft-Lock Safety:**
+  * A fresh **1-Star Frontier Camp** (`populationCap: 4`) starts with **2 guaranteed Level 1 starters** (`1 Squire`, `1 Apprentice`), **2 open hiring slots**, **3 initial visitors** already waiting at the Inn, and enough starting Treasury gold to hire immediately. This guarantees the town begins generating gold and XP right away while giving the player two immediate roster choices.
+  * On Prestige (**Founding a New Charter**), migrated Pioneer Caravan veterans fill the first 2–5 slots (retaining their **rarity**, evolved class, learned Guild Hall skills, and Pioneer Stars), and remaining slots open for Tavern recruitment. If fewer than 2 Pioneers exist, the roster is padded with Level 1 starters so at least 2 active heroes are always present at run start.
+* **Inn Visitor Board (Rotating Cozy Applicants):**
+  * Shows **3 prospective visitors** at once (expandable to 4 via future Inn or Skill Tree upgrades), naturally rotating every **45–60 seconds** of active simulation time.
+  * Each applicant card displays their generated name (plus heroic epithet for Rare+), Tier-1 class, portrait, cosmetic personality trait, Rarity tier badge, starting level (`Lv. 1`, or `Lv. 5` at 3-Star Charter with the **Guild Training Yard** built), and Treasury gold hiring fee.
+* **Tier-1 Recruitment Only:**
+  * The Tavern Board exclusively recruits **Tier-1 base classes** (`Squire`, `Apprentice`, `Scout`, `Acolyte`, plus any future Tier-1 base archetypes unlocked in the Radial Royal Guild Skill Tree).
+  * Tier-2 and Tier-3 specializations are **never** hired directly—leveling a recruit to Level 10/20 and guiding their promotion through Specialization Halls remains a deliberate, rewarding milestone.
+* **Guild Hall Pool Gating:**
+  * Visitors roll exclusively from Tier-1 classes whose corresponding **Guild Hall** is constructed in town (`Warrior's Hall`, `Mage's Tower`, `Scout's Lodge`, `Acolyte's Chapel`, and any future Tier-1 halls).
+  * Build order directly shapes the visitor pool (e.g., building only `Warrior's Hall` and `Acolyte's Chapel` early biases arrivals toward tanks and healers). When 3 or more Tier-1 Guild Halls are built, duplicate classes are avoided within the same visitor batch whenever possible.
+* **Manual Refresh, Pin / Reserve Room & Cozy Retirement:**
+  * **Refresh Tavern:** Optional Treasury gold button to replace all unpinned visitors immediately. Cost escalates gently per manual refresh within a rotation window and resets to its base cost on the next natural rotation.
+  * **Pin / Reserve Room:** Players may lock **1 visitor** at the Inn so they remain pinned across natural and manual refreshes while saving Treasury gold or promoting the Town Charter.
+  * **Cozy Retirement (*"Retire to Countryside"*):** Any existing hero can be gracefully dismissed from the Hero inspection sheet with a happy farewell bark, immediately freeing their population slot and vacating their Cottage/Manor back to an unowned lot. Retirement is disabled if it would leave fewer than 1 hero in town or while the hero is actively inside a Set-Piece Dungeon raid.
+* **Hero Rarity (In-Game Renown Tiers — Zero Monetized Gacha):**
+  * Visitors roll an in-game renown tier recruited solely with **Town Treasury Gold** (zero real-money currency, lootboxes, or energy timers).
+  * Rarity grants tight, balanced stat and economy bonuses tuned to complement **Pioneer Stars**—with **no unique combat passive traits**—so a roster of Commons can still clear 5-Star content while a Rare/Epic/Legendary feels exciting and becomes a prime Pioneer Caravan candidate.
+
+| Rarity / Renown | Stat Bonus (HP/MP/ATK/DEF) | Cozy Flavor Bonus | Hiring Cost Multiplier | Visual Presentation |
+| :---- | :---- | :---- | :---- | :---- |
+| **Common** | Baseline (`1.00x`, \+0%) | None | `1.0x` | Standard bronze frame |
+| **Rare** | `+8%` (`1.08x`) | \+5% XP gain | `1.6x` | Sapphire border \+ title |
+| **Epic** | `+16%` (`1.16x`) | \+10% XP & \+10% cottage rent | `2.8x` | Amethyst border \+ subtle sparkle |
+| **Legendary** | `+25%` (`1.25x`) | \+15% XP, \+15% cottage rent & \+1 bonus starting level (or extra pocket gold) | `4.5x` | Gold crest \+ heroic epithet |
+
+* **Charter-Scaled Visitor Rarity Odds:** Higher Town Charter Star Ranks raise town renown, gradually attracting Epics and Legendaries:
+
+| Charter Rank | Common | Rare | Epic | Legendary |
+| :---- | :---- | :---- | :---- | :---- |
+| **1-Star (Frontier Camp)** | 88.0% | 11.0% | 1.0% | 0.0% |
+| **2-Star (Settled Village)** | 76.0% | 19.0% | 4.5% | 0.5% |
+| **3-Star (Bustling Town)** | 62.0% | 26.0% | 10.0% | 2.0% |
+| **4-Star (Trade Hub)** | 48.0% | 32.0% | 15.0% | 5.0% |
+| **5-Star (Royal Charter)** | 35.0% | 35.0% | 21.0% | 9.0% |
+
+* **UI Integration:**
+  * Recruitment lives inside the **Inn & Cozy Tavern** drawer (*"Tavern Visitors"* section) and via a **"Recruit (X Open)"** action at the top of the **Hero Roster** drawer, keeping the 5-button `BottomActionDock` uncluttered.
+  * The top HUD `Heroes` counter displays a subtle colored readiness dot whenever open population slots have an affordable visitor waiting (tinted to match the highest waiting Rare / Epic / Legendary tier).
+
 # **5\. Town Management, Buildings & Closed-Loop Economy**
 
 ## **5.1 Closed-Loop Economic Model**
@@ -216,7 +261,7 @@ The economy operates across distinct personal, town-level, and account-wide curr
 | Currency / Counter | Scope & Persistence | Primary Sources | Primary Sinks & Utility |
 | :---- | :---- | :---- | :---- |
 | **Hero Pocket Gold** | Per-Hero (Resets on Prestige) | Defeating monsters in the Perimeter Wilds, looting chests in Set-Piece Dungeons, and receiving Dungeon Quest Call bonus incentives. | Permanent weapons and armor at Smithy, consumable potions at Alchemy Apothecary, learning Guild Hall abilities, Level 10/20 Promotion Crests, Inn lodging, and personal Hero Cottages. |
-| **Town Treasury Gold** | Player/Town (Resets on Prestige) | Sales tax / shop cuts on hero purchases, periodic Hero Cottage rent/tributes, passive income from Grand Marketplace and Royal Tax Office, and accumulated overnight housing tribute. | Constructing new buildings, infinite shop/guild micro-upgrades, researching major tier blueprints and skill tomes, planting Priority Bounty flags, funding Dungeon incentives, and paying the gold portion of Town Charter promotions. |
+| **Town Treasury Gold** | Player/Town (Resets on Prestige) | Sales tax / shop cuts on hero purchases, periodic Hero Cottage rent/tributes, passive income from Grand Marketplace and Royal Tax Office, and accumulated overnight housing tribute. | Constructing new buildings, hiring Tavern visitors, refreshing the Inn Visitor Board, infinite shop/guild micro-upgrades, researching major tier blueprints and skill tomes, planting Priority Bounty flags, funding Dungeon incentives, and paying the gold portion of Town Charter promotions. |
 | **Boss Shards** | Player/Town (Resets on Prestige) | Defeating Set-Piece Dungeon bosses (primary source) and rare drops from late-tier Perimeter elites. | Spent alongside Treasury Gold to manually promote the Town Charter Rank (2-Star through 5-Star) once star prerequisites are met. |
 | **Crown Seals** | Account-Wide (Persists Forever) | Awarded upon reaching 5-Star Royal Charter and defeating the Regional Apex Threat, scaled by Hero Cottages built, Town Valuation milestones, and post-boss Abyssal Dungeons cleared. | Spent in the Radial Royal Guild Skill Tree for permanent stat bonuses, extra Pioneer Caravan slots, and specialized building blueprints. |
 | **Pioneer Stars** | Per-Hero Non-Spendable Rank (Persists Forever, Hard-Capped at 5 Stars) | Earned (+1 Star per migration, up to 5 Stars max) whenever a hero is chosen for the Pioneer Caravan. | Grants \+3% base stats, \+5% XP gain, and \+5% bonus periodic cottage rent/tribute per star (capping at \+15% base stats, \+25% XP gain, and \+25% bonus cottage rent at 5 Stars). |
@@ -340,7 +385,7 @@ Upon reaching a 5-Star Royal Charter and defeating the Regional Apex Threat, the
 
 Players select 2 veteran heroes (expandable up to 5 via the Royal Guild Skill Tree) to migrate to the new frontier.
 
-* **What Pioneers Retain:** Character Name, Cosmetic Personality Traits, Evolved Class Silhouette, All Learned Guild Hall Spells, and their lifetime monster kill record.  
+* **What Pioneers Retain:** Character Name, **Hero Rarity Tier**, Cosmetic Personality Traits, Evolved Class Silhouette, All Learned Guild Hall Spells, and their lifetime monster kill record.  
 * **The Pioneer Star Buff:** Pioneer Stars are hard-capped at 5 Stars. Each migration awards the hero \+1 Pioneer Star, granting \+3% baseline stat scaling, \+5% XP acquisition multiplier, and \+5% bonus periodic cottage rent/tribute per star (capping at \+15% base stats, \+25% XP, and \+25% bonus rent at 5 Stars), ensuring veteran Pioneers feel rewarding without soloing endgame content.  
 * **The Fresh Start:** Pioneers arrive in basic peasant clothing with empty equipment slots and reset to Level 1\. This allows players to watch their signature champions conquer new gear tiers with their full arsenal of retained abilities.
 
@@ -480,6 +525,7 @@ The following catalog defines the concrete first-pass node dataset, organized by
 | **Active Simulation** | Adjust 1x/2x game speed; spot check low-health heroes; tag elite wandering monsters with Bounty Flags. |
 | **Town Management** | Arrange town layout for walking efficiency; balance spending between infinite micro-upgrades and Charter-gated milestone blueprints. |
 | **Hero Steering** | Select Level 10/20 class paths for heroes; purchase Guild Hall skill tomes that complement current combat needs. |
+| **Tavern Recruitment** | Check rotating Inn Visitor Board applicants; pin desired Rare/Epic/Legendary visitors while saving gold; shape the Tier-1 visitor pool via Guild Hall build order; retire heroes to remodel the roster. |
 | **Expedition Calls** | Stock the town with potions and armor; fund quest incentives to draw veterans to set-piece Dungeons. |
 | **Prestige Migration** | Hand-pick Pioneer Caravan members; spend Crown Seals in the radial skill tree to tailor future runs. |
 
@@ -578,6 +624,30 @@ Final Nap Duration \= Base Nap Duration / Recovery Speed Multiplier (runs on 1x/
 | **Level 20 (200s Base)** | 200.0s | 160.0s | 142.9s | 129.0s |
 | **Level 30+ Cap (300s Base)** | 300.0s (5m 00s) | 240.0s (4m 00s) | 214.3s (3m 34s) | 193.5s (3m 14s) |
 
+## **11.6 Hero Rarity & Hiring Cost Scaling**
+
+Rarity stat multipliers scale multiplicatively alongside class evolution, Pioneer Stars, and Royal Guild Skill Tree bonuses, while XP and cottage rent bonuses stack cleanly onto existing hero multipliers:
+
+Effective Stat \= round(BaseWithLevelAndGear x ClassEvolutionMult x PioneerStarMult x RarityStatMult x SkillTreeMult)
+
+Effective XP Multiplier \= PioneerXpMult x (1.0 \+ RarityXpBonus)
+
+Effective Rent Bonus \= PioneerRentBonus \+ RarityRentBonus
+
+Tavern hiring costs scale gently with current roster size (after the 2 guaranteed starters) and rarity tier so early slots remain brisk while late-game roster expansion stays a meaningful Treasury gold sink:
+
+BaseHireCost \= 50g
+
+HireCost \= round(BaseHireCost x (1.0 \+ max(0, RosterCount \- 2) x 0.15) x RarityCostMultiplier)
+
+| Roster Size (Current) | Common (`1.0x`) | Rare (`1.6x`) | Epic (`2.8x`) | Legendary (`4.5x`) |
+| :---- | :---- | :---- | :---- | :---- |
+| **2 Heroes (3rd Slot)** | 50g | 80g | 140g | 225g |
+| **4 Heroes (5th Slot)** | 65g | 104g | 182g | 293g |
+| **8 Heroes (9th Slot)** | 95g | 152g | 266g | 428g |
+| **12 Heroes (13th Slot)** | 125g | 200g | 350g | 563g |
+| **16 Heroes (17th Slot)** | 155g | 248g | 434g | 698g |
+
 # **12\. Persistence, Offline Resume & Cloud Sync Architecture**
 
 This section specifies the canonical persistence, cross-launch offline catch-up, and optional cloud synchronization architecture for **Herding Heroes** across all five supported targets (`iOS`, `Android`, `macOS`, `Windows`, and `Linux`).
@@ -611,9 +681,9 @@ By persisting only mutable progression state and IDs while re-hydrating immutabl
 | :---- | :---- | :---- |
 | **Save Envelope** | `schemaVersion`, `saveRevision` (monotonic int), `savedAtUtc` (ISO-8601 UTC), `deviceId`, `checksum` (SHA-256 over canonical payload), `pendingCloudSync` (local flag) | Never trust `checksum` or metadata blindly; recompute & validate on every load |
 | **Account Meta (`AccountMetaState`)** | `frontierRank`, `crownSeals`, `lifetimeCrownSealsEarned`, `lifetimeDungeonsCleared`, `totalAbyssalClears`, `skillTree.ranks`, `preservedLandmarks`, `unlockedBiomeBadges` | Derived multipliers (`enemyStatMultiplier`, `enemyRewardMultiplier`, `SkillTreeBonuses`) recomputed dynamically |
-| **Town & Economy (`SimulationEngine`)** | `treasuryGold`, `bossShards`, `charterStarRank`, `activeTownGridSize`, `totalDungeonsCleared`, `apexSovereignDefeated`, `abyssalClearsThisRun`, `wellRestedRemainingSec`, `elapsedSeconds`, `unlockedItemIds`, `researchedSkillIds`, `timeScale`, entity ID sequence counters | Static building/item/skill/camp definitions re-hydrated by ID from `GameConfig`; `layoutVersion` reset to `0` so renderers re-bake cleanly |
+| **Town & Economy (`SimulationEngine`)** | `treasuryGold`, `bossShards`, `charterStarRank`, `activeTownGridSize`, `totalDungeonsCleared`, `apexSovereignDefeated`, `abyssalClearsThisRun`, `wellRestedRemainingSec`, `elapsedSeconds`, `unlockedItemIds`, `researchedSkillIds`, `timeScale`, entity ID sequence counters, pinned Tavern visitor snapshot (and visitor refresh state) | Static building/item/skill/camp definitions re-hydrated by ID from `GameConfig`; `layoutVersion` reset to `0` so renderers re-bake cleanly |
 | **Buildings (`BuildingState`)** | `id`, `plotId`, `position`, `upgradeLevel`, `housingTier`, `ownerHeroId`, `hasGrandmasterWing`, `rentTimerSec` | Static footprints, base costs, multipliers, and passive income rates re-hydrated from config; `doorGlowRemaining` reset to `0` |
-| **Heroes (`HeroEntity`)** | `id`, `name`, `role`, `classId`, `careerGoalClassId`, `trait`, `level`, `xp`, `pocketGold`, `potions`, `equippedWeaponId`, `equippedArmorId`, `learnedSkillIds`, `homeBuildingId`, `pioneerStars`, `lifetimeKills`, `heirloomAtkBonus`, `highestWeaponAtkThisRun`, `currentHp`, `currentMp`, `recoveryNapRemaining`, `needsHotCocoaFee` | Non-knocked-out heroes resume cleanly at the Inn (or their Cottage/Manor) with exact HP/MP/potions/gear/XP/gold intact; knocked-out heroes retain `recoveryNapRemaining` so offline catch-up resolves naps; mid-flight Rescue Cart, aggro locks, and combat VFX timers reset |
+| **Heroes (`HeroEntity`)** | `id`, `name`, `role`, `classId`, `careerGoalClassId`, `rarity` (introduced in `schemaVersion: 2`; `migrateV1ToV2` defaults legacy heroes to `common`), `trait`, `level`, `xp`, `pocketGold`, `potions`, `equippedWeaponId`, `equippedArmorId`, `learnedSkillIds`, `homeBuildingId`, `pioneerStars`, `lifetimeKills`, `heirloomAtkBonus`, `highestWeaponAtkThisRun`, `currentHp`, `currentMp`, `recoveryNapRemaining`, `needsHotCocoaFee` | Non-knocked-out heroes resume cleanly at the Inn (or their Cottage/Manor) with exact HP/MP/potions/gear/XP/gold intact; knocked-out heroes retain `recoveryNapRemaining` so offline catch-up resolves naps; mid-flight Rescue Cart, aggro locks, and combat VFX timers reset |
 | **Dungeons & Wilds** | Per-portal `clearCount` and cooldown timer; player audio preferences (`musicEnabled`, `sfxEnabled`) | Active wild monsters & camp waves respawn cleanly on load; any in-progress dungeon expedition resets to `idle` and refunds `bonusIncentiveGold` so heroes can never soft-lock in `dungeonCombat`; transient UI selection & camera zoom reset to default |
 
 **Validation, Clamping & Forward Migrations:**

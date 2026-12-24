@@ -107,3 +107,12 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] In-app **Delete Cloud Account** flow backed by server-side Supabase Edge Function (`auth.users` deletion cascading to `public.player_saves`) — `supabase/functions/delete-account/index.ts`, `lib/persistence/supabase_save_store.dart`, & `lib/ui/cloud_save_modal.dart`
 - [x] Sync state-machine unit tests (`test/persistence/sync_coordinator_test.dart`) and cross-account RLS isolation verification — `docs/GDD.md §12.7`
 - [ ] Follow-up mobile auth polish: Sign in with Apple + Google Sign-In alongside Email & Password — `docs/GDD.md §12.5`
+
+---
+
+## Milestone v0.6 — Tavern Recruitment Board & Hero Rarity (Planned)
+- [ ] Data-driven `HeroRarity` enum/config (`common`, `rare`, `epic`, `legendary`), stat/XP/rent/cost multipliers, and Charter-scaled visitor odds in `assets/data/v04_config.json` & `lib/domain/models.dart` — `docs/GDD.md §4.8`, `§11.6`
+- [ ] Starting roster update (`2` starter heroes + `2` open `1★` slots) and `TavernRecruitmentSystem` replacing auto-spawning (Tier-1 only, Guild-Hall-gated visitor pool, 45–60s natural refresh, escalating paid manual refresh, 1-slot Pin/Reserve, and Cozy Retirement) — `docs/GDD.md §4.8`
+- [ ] Pioneer Caravan carryover & Save Snapshot `schemaVersion: 2` (`migrateV1ToV2`) persistence for `HeroRarity` (defaulting legacy heroes to `common`) and pinned Tavern visitors — `docs/GDD.md §8.3`, `§12.2`
+- [ ] Inn & Hero Roster recruitment UI (rarity-framed applicant cards, Hire/Pin/Refresh controls, Hero sheet *"Retire to Countryside"*, and Top HUD Heroes readiness/rarity dot) — `docs/GDD.md §4.8`
+- [ ] Headless domain & widget tests verifying hiring economy invariants, soft-lock safety, rarity scaling bounds, Guild Hall pool gating, pin persistence, retirement cleanup, and `v1 -> v2` save migration — `docs/GDD.md §4.8`, `§11.6`, `§12.2`
