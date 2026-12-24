@@ -21,6 +21,7 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Android package ID (`com.aimfirststudios.herding_heroes`), launcher label (`Herding Heroes`), and release keystore Gradle signing with debug fallback — `android/app/build.gradle.kts`, `android/app/src/main/kotlin/com/aimfirststudios/herding_heroes/MainActivity.kt`, & `android/key.properties.example`
 - [x] Pannable & zoomable `1600 x 1600` unified world camera (touch drag/pinch + desktop mouse drag, cursor-anchored scroll-wheel, & trackpad scroll/pinch zoom) — `lib/game/herding_heroes_game.dart`, `lib/ui/portrait_game_screen.dart`, & `test/ui/map_zoom_test.dart`
 - [x] Automated Python background-removal & sprite-trimming script (`tools/asset_pipeline/clean_cutouts.py`)
+- [x] Cross-platform storybook app icons & favicons (`assets/icon/app_icon_master.png`, `tools/asset_pipeline/generate_app_icons.rb`) across iOS (opaque `AppIcon.appiconset`), Android (legacy + Adaptive API 26+ XML & Play Store `512x512`), macOS (HIG squircle `AppIcon.appiconset`), Windows (7-frame `app_icon.ico`), Linux (GTK `app_icon.png` + CMake install), and Web/PWA (`favicon.png`, 3-frame `favicon.ico`, maskable & `apple-touch-icon.png`)
 
 ### Town & Closed-Loop Economy
 - [x] Pre-placed 1-Star starter buildings (`Inn & Cozy Tavern`, `Weapon & Armor Smithy`, `Alchemy Apothecary`, `Warrior's Hall`, `Mage's Tower`) with procedural Canvas fallbacks — `lib/game/building_component.dart` & `assets/data/v01_config.json` (`buildings`)
