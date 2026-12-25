@@ -1054,7 +1054,8 @@ class SimulationEngine {
       siegeRank: math.max(1, frontierSiege.siegeRank),
       siegesDefeatedThisRun: math.max(0, frontierSiege.siegesDefeatedThisRun),
       nextSiegeTimerSec: frontierSiege.phase == SiegePhase.dormant
-          ? frontierSiege.timerSec.clamp(15.0, FrontierSiegeSystem.respawnMaxSec)
+          ? frontierSiege.timerSec
+              .clamp(15.0, FrontierSiegeSystem.breachRespawnMaxSec)
           : FrontierSiegeSystem.initialGraceSec,
       townRattledRemainingSec: math.max(0.0, frontierSiege.townRattledRemainingSec),
     );
@@ -3877,20 +3878,26 @@ class SimulationEngine {
 
     // Hero vs. Hero accumulation pass (skip separation inside narrow gate
     // archways so entering and exiting heroes never deadlock face-to-face).
+    const double townHeroMinSep = 18.0;
     for (int i = 0; i < heroCount; i++) {
       final HeroEntity a = _sepHeroes[i];
       if (isInGateCorridor(a)) {
         continue;
       }
+      final bool aInsideTown =
+          config.world.isInsideTownForGrid(a.position, activeTownGridSize);
       for (int j = i + 1; j < heroCount; j++) {
         final HeroEntity b = _sepHeroes[j];
         if ((a.isKnockedOut && b.isKnockedOut) || isInGateCorridor(b)) {
           continue;
         }
+        final bool eitherInTown = aInsideTown ||
+            config.world.isInsideTownForGrid(b.position, activeTownGridSize);
+        final double minSep = eitherInTown ? townHeroMinSep : heroHeroMinSep;
         final double dx = b.position.x - a.position.x;
         final double dy = b.position.y - a.position.y;
         final double dist = math.sqrt(dx * dx + dy * dy);
-        if (dist >= heroHeroMinSep) {
+        if (dist >= minSep) {
           continue;
         }
 
@@ -3909,7 +3916,63 @@ class SimulationEngine {
             a.isKnockedOut ? 0.0 : (b.isKnockedOut ? 1.0 : 0.5);
         final double shareB =
             b.isKnockedOut ? 0.0 : (a.isKnockedOut ? 1.0 : 0.5);
-        final double overlap = heroHeroMinSep - dist;
+        final double overlap = minSep - dist;
+
+        if (eitherInTown) {
+          final double aVelLen = a.velocity.length;
+          final double bVelLen = b.velocity.length;
+          final bool aMoving = !a.isKnockedOut && aVelLen > 5.0;
+          final bool bMoving = !b.isKnockedOut && bVelLen > 5.0;
+
+          if (aMoving && bMoving) {
+            final double uAx = a.velocity.x / aVelLen;
+            final double uAy = a.velocity.y / aVelLen;
+            final double uBx = b.velocity.x / bVelLen;
+            final double uBy = b.velocity.y / bVelLen;
+            final double sameDirDot = uAx * uBx + uAy * uBy;
+            if (sameDirDot < 0.5) {
+              // Crossing at an intersection or passing head-on in narrow
+              // lanes/stoops: apply zero radial pushback and only a gentle
+              // strictly perpendicular keep-right sidestep.
+              final double lat = math.min(overlap, 20.0 * dt) * 0.5;
+              _sepOffsetX[i] += -uAy * lat;
+              _sepOffsetY[i] += uAx * lat;
+              _sepOffsetX[j] += -uBy * lat;
+              _sepOffsetY[j] += uBx * lat;
+            } else {
+              final double pushMag = math.min(overlap, 42.0 * dt);
+              _sepOffsetX[i] -= nx * pushMag * 0.5;
+              _sepOffsetY[i] -= ny * pushMag * 0.5;
+              _sepOffsetX[j] += nx * pushMag * 0.5;
+              _sepOffsetY[j] += ny * pushMag * 0.5;
+            }
+          } else if (aMoving || bMoving) {
+            final int moverIdx = aMoving ? i : j;
+            final int stillIdx = aMoving ? j : i;
+            final HeroEntity mover = aMoving ? a : b;
+            final HeroEntity still = aMoving ? b : a;
+            final double moverVelLen = aMoving ? aVelLen : bVelLen;
+            final double uX = mover.velocity.x / moverVelLen;
+            final double uY = mover.velocity.y / moverVelLen;
+            final double lat = math.min(overlap, 16.0 * dt) * 0.5;
+            _sepOffsetX[moverIdx] += -uY * lat;
+            _sepOffsetY[moverIdx] += uX * lat;
+            if (!still.isKnockedOut) {
+              final double stillPush = math.min(overlap, 28.0 * dt);
+              final double sign = aMoving ? 1.0 : -1.0;
+              _sepOffsetX[stillIdx] += nx * stillPush * sign;
+              _sepOffsetY[stillIdx] += ny * stillPush * sign;
+            }
+          } else {
+            final double pushMag = math.min(overlap, 28.0 * dt);
+            _sepOffsetX[i] -= nx * pushMag * shareA;
+            _sepOffsetY[i] -= ny * pushMag * shareA;
+            _sepOffsetX[j] += nx * pushMag * shareB;
+            _sepOffsetY[j] += ny * pushMag * shareB;
+          }
+          continue;
+        }
+
         final double pushMag = math.min(overlap, pairHeroPushCap);
 
         _sepOffsetX[i] -= nx * pushMag * shareA;
@@ -3959,9 +4022,13 @@ class SimulationEngine {
           sy += ux * redirect;
         }
       }
+      final double cap = (velLen > 5.0 &&
+              config.world.isInsideTownForGrid(h.position, activeTownGridSize))
+          ? 24.0 * dt
+          : maxHeroSepStep;
       final double mag = math.sqrt(sx * sx + sy * sy);
-      if (mag > maxHeroSepStep && mag > 1e-9) {
-        final double scale = maxHeroSepStep / mag;
+      if (mag > cap && mag > 1e-9) {
+        final double scale = cap / mag;
         sx *= scale;
         sy *= scale;
       }

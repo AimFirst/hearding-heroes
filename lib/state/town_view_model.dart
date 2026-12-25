@@ -1355,7 +1355,7 @@ class TownViewModel extends ChangeNotifier {
       bossCurrentHp: currentHp,
       bossMaxHp: maxHp,
       targetGateLabel: FrontierSiegeSystem.gateLabel(siege.targetGate),
-      timerSec: siege.timerSec.ceil().clamp(0, 999),
+      timerSec: siege.timerSec.ceil().clamp(0, 3600),
       breachFraction: siege.breachFraction,
       isTownRattled: siege.isTownRattled,
       townRattledRemainingSec: siege.townRattledRemainingSec.ceil().clamp(0, 999),

@@ -356,4 +356,140 @@ void main() {
       }
     }
   });
+
+  test('Strong Apprentice does not kite a Timber Wolf it can quickly defeat', () {
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 10)
+      ..position = Vector2(500.0, 500.0);
+    final MonsterEntity wolf = MonsterEntity.createTimberWolf()
+      ..position = Vector2(536.0, 500.0); // Well inside 57.6px trigger distance.
+
+    final CombatAction action = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[wolf],
+      0.1,
+      worldWidth: 3200.0,
+      worldHeight: 3200.0,
+    );
+    expect(action.type, equals(CombatActionType.basicAttack));
+  });
+
+  test('Cornered Acolyte and Apprentice stand ground and attack instead of stalling',
+      () {
+    final CombatSystem combat = CombatSystem();
+    final HeroEntity acolyte = HeroEntity.createAcolyte(level: 3)
+      ..position = Vector2(24.0, 3176.0)
+      ..state = HeroState.patrolHunt;
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 3)
+      ..position = Vector2(36.0, 3164.0)
+      ..state = HeroState.patrolHunt;
+    final MonsterEntity w1 = MonsterEntity.createTimberWolf(id: 'cw1')
+      ..position = Vector2(24.0, 3130.0);
+    final MonsterEntity w2 = MonsterEntity.createTimberWolf(id: 'cw2')
+      ..position = Vector2(72.0, 3176.0);
+    final List<MonsterEntity> wolves = <MonsterEntity>[w1, w2];
+    final double totalHpBefore = w1.currentHp + w2.currentHp;
+
+    for (int i = 0; i < 40; i++) {
+      for (final HeroEntity hero in <HeroEntity>[acolyte, apprentice]) {
+        hero.tickTimers(0.1);
+        final CombatAction action = CombatSystem.evaluateHeroAction(
+          hero,
+          wolves,
+          0.1,
+          allies: <HeroEntity>[acolyte, apprentice],
+          worldWidth: 3200.0,
+          worldHeight: 3200.0,
+        );
+        expect(action.type, isNot(equals(CombatActionType.kiteBackward)));
+        combat.executeHeroCombatAction(
+          hero: hero,
+          action: action,
+          allMonsters: wolves,
+          skillById: const <String, SkillDefinition>{},
+          worldWidth: 3200.0,
+          worldHeight: 3200.0,
+          dt: 0.1,
+          potionPotencyBonus: 0.0,
+          warriorSkillBonus: 0.0,
+          mageSpellBonus: 0.0,
+          events: <SimulationEvent>[],
+          onMonsterDefeated: (_, __) {},
+        );
+      }
+      expect(acolyte.currentHp, greaterThanOrEqualTo(0.0));
+      expect(apprentice.currentHp, greaterThanOrEqualTo(0.0));
+    }
+
+    expect(w1.currentHp + w2.currentHp, lessThan(totalHpBefore));
+  });
+
+  test('Border kiting steers into open space and ends burst so hero lands attacks',
+      () {
+    final CombatSystem combat = CombatSystem();
+    final HeroEntity apprentice = HeroEntity.createApprentice(level: 1)
+      ..position = Vector2(60.0, 1600.0)
+      ..state = HeroState.patrolHunt;
+    // Strong wolf that does threaten Lv.1 Apprentice so kiting triggers.
+    final MonsterEntity wolf = MonsterEntity(
+      id: 'fast_wolf',
+      archetypeId: 'timber_wolf',
+      campId: 'c1',
+      name: 'Timber Wolf',
+      level: 3,
+      maxHp: 220,
+      atk: 24,
+      def: 4,
+      moveSpeed: 96.0,
+      attackInterval: 1.2,
+      xpReward: 40,
+      goldDrop: 20,
+      position: Vector2(96.0, 1600.0),
+    );
+
+    final CombatAction firstAction = CombatSystem.evaluateHeroAction(
+      apprentice,
+      <MonsterEntity>[wolf],
+      0.05,
+      worldWidth: 3200.0,
+      worldHeight: 3200.0,
+    );
+    expect(firstAction.type, equals(CombatActionType.kiteBackward));
+    expect(firstAction.moveDirection, isNotNull);
+    // Must deflect away from left world border (not straight left).
+    expect(firstAction.moveDirection!.x, greaterThanOrEqualTo(-0.05));
+
+    bool landedAttack = false;
+    final double hpBefore = wolf.currentHp;
+    for (int i = 0; i < 40; i++) {
+      apprentice.tickTimers(0.05);
+      final CombatAction action = CombatSystem.evaluateHeroAction(
+        apprentice,
+        <MonsterEntity>[wolf],
+        0.05,
+        worldWidth: 3200.0,
+        worldHeight: 3200.0,
+      );
+      if (action.type == CombatActionType.basicAttack) {
+        landedAttack = true;
+      }
+      combat.executeHeroCombatAction(
+        hero: apprentice,
+        action: action,
+        allMonsters: <MonsterEntity>[wolf],
+        skillById: const <String, SkillDefinition>{},
+        worldWidth: 3200.0,
+        worldHeight: 3200.0,
+        dt: 0.05,
+        potionPotencyBonus: 0.0,
+        warriorSkillBonus: 0.0,
+        mageSpellBonus: 0.0,
+        events: <SimulationEvent>[],
+        onMonsterDefeated: (_, __) {},
+      );
+      wolf.position.moveToward(apprentice.position, wolf.moveSpeed * 0.05);
+    }
+
+    expect(landedAttack, isTrue);
+    expect(wolf.currentHp, lessThan(hpBefore));
+  });
 }

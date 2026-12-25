@@ -845,7 +845,7 @@ class FrontierSiegeSaveSnapshot {
         raw['nextSiegeTimerSec'],
         fallback: 180.0,
         min: 15.0,
-        max: 600.0,
+        max: 1200.0,
       ),
       townRattledRemainingSec: _readDouble(
         raw['townRattledRemainingSec'],

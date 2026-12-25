@@ -69,6 +69,12 @@ class FrontierSiegeSystem {
   /// Maximum cooldown between subsequent Siege warnings (seconds).
   static const double respawnMaxSec = 300.0;
 
+  /// Minimum cooldown after a failed Siege gate breach (seconds).
+  static const double breachRespawnMinSec = 900.0;
+
+  /// Maximum cooldown after a failed Siege gate breach (seconds).
+  static const double breachRespawnMaxSec = 1080.0;
+
   /// Warning countdown before the boss spawns outside the gate (seconds).
   static const double warningDurationSec = 30.0;
 
@@ -533,7 +539,7 @@ class FrontierSiegeSystem {
     activeBossId = null;
     activeEscortIds.clear();
     phase = SiegePhase.dormant;
-    timerSec = _rollRespawnDelay();
+    timerSec = _rollBreachRespawnDelay();
 
     // Cozy breach: siegeRank intentionally stays the same for the rematch.
     events.add(
@@ -574,12 +580,17 @@ class FrontierSiegeSystem {
     activeBossId = null;
     activeEscortIds.clear();
     gateBreachProgressSec = 0.0;
-    timerSec = savedNextSiegeTimerSec.clamp(15.0, respawnMaxSec);
+    timerSec = savedNextSiegeTimerSec.clamp(15.0, breachRespawnMaxSec);
     townRattledRemainingSec =
         savedTownRattledRemainingSec.clamp(0.0, townRattledDurationSec);
   }
 
   double _rollRespawnDelay() {
     return respawnMinSec + _random.nextDouble() * (respawnMaxSec - respawnMinSec);
+  }
+
+  double _rollBreachRespawnDelay() {
+    return breachRespawnMinSec +
+        _random.nextDouble() * (breachRespawnMaxSec - breachRespawnMinSec);
   }
 }

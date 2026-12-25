@@ -49,7 +49,153 @@ abstract class CombatRoleStrategy {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   });
+
+  /// Returns `true` when [hero] should kite away from [closest] rather than
+  /// standing ground to cast or finish off a weak threat.
+  bool shouldKiteEnemy(
+    HeroEntity hero,
+    MonsterEntity closest,
+    double closestDist,
+  ) {
+    final double kiteDist = hero.effectiveKiteMinDistance;
+    if (kiteDist <= 0.0 || hero.kiteCooldownRemaining > 0.0) {
+      return false;
+    }
+    final double triggerDist = kiteDist * 0.80;
+    if (closestDist >= triggerDist) {
+      return false;
+    }
+    final double estHit = math.max(
+      1.0,
+      hero.effectiveAtk * (100.0 / (100.0 + closest.def * 3.0)),
+    );
+    if (closest.currentHp <= estHit * 2.0 && hero.hpRatio >= 0.45) {
+      return false;
+    }
+    final double estEnemyHit = math.max(
+      1.0,
+      closest.atk * (100.0 / (100.0 + hero.effectiveDef * 4.0)),
+    );
+    if (!closest.isElite &&
+        !closest.isSiegeBoss &&
+        estEnemyHit <= hero.maxHp * 0.08 &&
+        hero.hpRatio >= 0.50) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Picks a world- and wall-safe unit kiting vector away from nearby threats,
+  /// returning `null` if the hero is cornered and should stand ground.
+  Vector2? computeSafeKiteDirection({
+    required HeroEntity hero,
+    required MonsterEntity closest,
+    required List<MonsterEntity> livingEnemies,
+    required double kiteDist,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
+  }) {
+    final double threatRadius = math.max(kiteDist * 1.4, 96.0);
+    double sumX = 0.0;
+    double sumY = 0.0;
+    for (final MonsterEntity enemy in livingEnemies) {
+      final double d = hero.position.distanceTo(enemy.position);
+      if (d > threatRadius) {
+        continue;
+      }
+      final double weight = 1.0 / math.max(12.0, d);
+      final Vector2 diff = hero.position - enemy.position;
+      if (diff.length > 1e-6) {
+        final Vector2 u = diff.normalized();
+        sumX += u.x * weight;
+        sumY += u.y * weight;
+      }
+    }
+    Vector2 away = Vector2(sumX, sumY).normalized();
+    if (away.length <= 1e-6) {
+      away = (hero.position - closest.position).normalized();
+    }
+    if (away.length <= 1e-6) {
+      away = Vector2(0.0, -1.0);
+    }
+    if (worldWidth == null || worldHeight == null) {
+      return away;
+    }
+
+    const List<double> candidateAngles = <double>[
+      0.0,
+      math.pi / 4.0,
+      -math.pi / 4.0,
+      math.pi / 2.0,
+      -math.pi / 2.0,
+      (2.0 * math.pi) / 3.0,
+      -(2.0 * math.pi) / 3.0,
+    ];
+    const double probeDist = 48.0;
+    final bool checkTownWall = world != null &&
+        activeTownGridSize != null &&
+        !world.isInsideTownForGrid(hero.position, activeTownGridSize);
+    final double closestCurrentDist = hero.position.distanceTo(closest.position);
+
+    Vector2? bestDir;
+    double bestScore = double.negativeInfinity;
+    for (final double angle in candidateAngles) {
+      final double cosA = math.cos(angle);
+      final double sinA = math.sin(angle);
+      final double cx = away.x * cosA - away.y * sinA;
+      final double cy = away.x * sinA + away.y * cosA;
+      final Vector2 probe = Vector2(
+        hero.position.x + cx * probeDist,
+        hero.position.y + cy * probeDist,
+      );
+      if (probe.x < 52.0 ||
+          probe.x > worldWidth - 52.0 ||
+          probe.y < 52.0 ||
+          probe.y > worldHeight - 52.0) {
+        continue;
+      }
+      if (checkTownWall &&
+          probe.x > world.minXForGrid(activeTownGridSize) - 28.0 &&
+          probe.x < world.maxXForGrid(activeTownGridSize) + 28.0 &&
+          probe.y > world.minYForGrid(activeTownGridSize) - 28.0 &&
+          probe.y < world.maxYForGrid(activeTownGridSize) + 28.0) {
+        continue;
+      }
+      if (probe.distanceTo(closest.position) < closestCurrentDist + 8.0) {
+        continue;
+      }
+
+      final double alignment = (cx * away.x + cy * away.y) * 2.0;
+      final double edgeClear = math.min(
+        math.min(probe.x, worldWidth - probe.x),
+        math.min(probe.y, worldHeight - probe.y),
+      );
+      final double clearanceBonus = math.min(edgeClear, 160.0) / 160.0;
+      double crowdPenalty = 0.0;
+      for (final MonsterEntity e in livingEnemies) {
+        if (e.id == closest.id) {
+          continue;
+        }
+        if (probe.distanceTo(e.position) < kiteDist * 0.9 &&
+            probe.distanceTo(e.position) < hero.position.distanceTo(e.position)) {
+          crowdPenalty += 1.5;
+        }
+      }
+      final double score = alignment + clearanceBonus - crowdPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestDir = Vector2(cx, cy);
+      }
+    }
+    return bestDir;
+  }
 
   /// Returns the first ready non-ally skill whose required range reaches [dist],
   /// prioritizing higher-tier ultimates and specialization skills cleanly.
@@ -120,6 +266,10 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -200,6 +350,10 @@ class MeleeBruiserStrategy extends CombatRoleStrategy {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -269,6 +423,10 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -280,7 +438,8 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
       return const CombatAction(type: CombatActionType.flee);
     }
 
-    // Step back if any enemy closes inside the kiting safety buffer (72px).
+    // Step back if a real threat closes inside the kiting safety buffer and
+    // there is safe open space (never back into corners or kite weak mobs).
     MonsterEntity closest = target;
     double closestDist = dist;
     for (final MonsterEntity enemy in livingEnemies) {
@@ -290,25 +449,32 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
         closestDist = d;
       }
     }
-    final double kiteDist = hero.effectiveKiteMinDistance;
-    if (kiteDist > 0.0 && closestDist < kiteDist) {
-      Vector2 away = (hero.position - closest.position).normalized();
-      if (away.length <= 1e-6) {
-        away = Vector2(0.0, -1.0);
-      }
-      if (hero.isSkillReady(SkillCatalog.evasiveRoll.id)) {
+    if (shouldKiteEnemy(hero, closest, closestDist)) {
+      final Vector2? safeAway = computeSafeKiteDirection(
+        hero: hero,
+        closest: closest,
+        livingEnemies: livingEnemies,
+        kiteDist: hero.effectiveKiteMinDistance,
+        worldWidth: worldWidth,
+        worldHeight: worldHeight,
+        world: world,
+        activeTownGridSize: activeTownGridSize,
+      );
+      if (safeAway != null) {
+        if (hero.isSkillReady(SkillCatalog.evasiveRoll.id)) {
+          return CombatAction(
+            type: CombatActionType.castSkill,
+            targetMonsterId: closest.id,
+            skillId: SkillCatalog.evasiveRoll.id,
+            moveDirection: safeAway,
+          );
+        }
         return CombatAction(
-          type: CombatActionType.castSkill,
+          type: CombatActionType.kiteBackward,
           targetMonsterId: closest.id,
-          skillId: SkillCatalog.evasiveRoll.id,
-          moveDirection: away,
+          moveDirection: safeAway,
         );
       }
-      return CombatAction(
-        type: CombatActionType.kiteBackward,
-        targetMonsterId: closest.id,
-        moveDirection: away,
-      );
     }
 
     if (dist <= hero.effectiveAttackRange) {
@@ -386,6 +552,10 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     final MonsterEntity target = selectNearestEnemy(hero, livingEnemies);
     final double dist = hero.position.distanceTo(target.position);
@@ -469,17 +639,24 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
         closestDist = d;
       }
     }
-    final double kiteDist = hero.effectiveKiteMinDistance;
-    if (kiteDist > 0.0 && closestDist < kiteDist) {
-      Vector2 away = (hero.position - closest.position).normalized();
-      if (away.length <= 1e-6) {
-        away = Vector2(0.0, -1.0);
-      }
-      return CombatAction(
-        type: CombatActionType.kiteBackward,
-        targetMonsterId: closest.id,
-        moveDirection: away,
+    if (shouldKiteEnemy(hero, closest, closestDist)) {
+      final Vector2? safeAway = computeSafeKiteDirection(
+        hero: hero,
+        closest: closest,
+        livingEnemies: livingEnemies,
+        kiteDist: hero.effectiveKiteMinDistance,
+        worldWidth: worldWidth,
+        worldHeight: worldHeight,
+        world: world,
+        activeTownGridSize: activeTownGridSize,
       );
+      if (safeAway != null) {
+        return CombatAction(
+          type: CombatActionType.kiteBackward,
+          targetMonsterId: closest.id,
+          moveDirection: safeAway,
+        );
+      }
     }
 
     // 3. Cast Sanctuary Ward or Blessing of Haste on an active combat ally.
@@ -567,6 +744,15 @@ class CombatSystem {
     CombatAiRole.backlineSupport: BacklineSupportStrategy(),
   };
 
+  /// Maximum continuous duration of a single kiting reposition burst.
+  static const double maxKiteBurstSec = 0.75;
+
+  /// Cooldown before kiting again after completing a kiting burst.
+  static const double kiteCooldownSec = 2.8;
+
+  /// Cooldown before kiting again after being blocked by a wall or corner.
+  static const double cornerBlockedKiteCooldownSec = 3.5;
+
   /// Evaluates the next tactical action for [hero] against [enemies].
   static CombatAction evaluateHeroAction(
     HeroEntity hero,
@@ -574,6 +760,10 @@ class CombatSystem {
     double dt, {
     List<HeroEntity> allies = const <HeroEntity>[],
     bool allowFlee = true,
+    double? worldWidth,
+    double? worldHeight,
+    WorldConfig? world,
+    int? activeTownGridSize,
   }) {
     if (hero.isKnockedOut || hero.isDungeonDowned || hero.isStunned) {
       return CombatAction.idle();
@@ -591,6 +781,10 @@ class CombatSystem {
       dt,
       allies: allies,
       allowFlee: allowFlee,
+      worldWidth: worldWidth,
+      worldHeight: worldHeight,
+      world: world,
+      activeTownGridSize: activeTownGridSize,
     );
   }
 
@@ -619,6 +813,10 @@ class CombatSystem {
     WorldConfig? world,
     int? activeTownGridSize,
   }) {
+    if (action.type != CombatActionType.kiteBackward) {
+      hero.kiteDurationSec = 0.0;
+    }
+
     if (action.type == CombatActionType.idle) {
       hero.velocity = Vector2.zero();
       return;
@@ -664,6 +862,18 @@ class CombatSystem {
         );
       }
       hero.position = candidate;
+      if (action.type == CombatActionType.kiteBackward) {
+        final double actualMoved = hero.position.distanceTo(prev);
+        final double expectedStep = speed * dt;
+        hero.kiteDurationSec += dt;
+        if (expectedStep > 1e-4 && actualMoved < expectedStep * 0.35) {
+          hero.kiteDurationSec = 0.0;
+          hero.kiteCooldownRemaining = cornerBlockedKiteCooldownSec;
+        } else if (hero.kiteDurationSec >= maxKiteBurstSec) {
+          hero.kiteDurationSec = 0.0;
+          hero.kiteCooldownRemaining = kiteCooldownSec;
+        }
+      }
       if (dt > 1e-6) {
         hero.velocity = (hero.position - prev) * (1.0 / dt);
       } else {
@@ -1682,6 +1892,7 @@ class CombatSystem {
       }
       hero.position = candidate;
       hero.evasiveBuffRemaining = skill.durationSec * (1.0 + scoutSkillBonus);
+      hero.kiteCooldownRemaining = math.max(hero.kiteCooldownRemaining, 1.5);
       hero.attackLungeRemaining = 0.18;
       if (!hero.isInDungeon || emitInDungeon) {
         events.add(

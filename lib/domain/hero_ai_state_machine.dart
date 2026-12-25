@@ -788,6 +788,10 @@ class HeroAiStateMachine {
       living,
       dt,
       allies: allHeroes,
+      worldWidth: config.world.width,
+      worldHeight: config.world.height,
+      world: config.world,
+      activeTownGridSize: gridSize,
     );
 
     if (action.type == CombatActionType.flee) {
@@ -1013,6 +1017,7 @@ class HeroAiStateMachine {
 
     // 3. Keep locked target if still alive and either already close or not
     //    heavily dogpiled by distant heroes.
+    MonsterEntity? lockedTarget;
     if (hero.targetMonsterId != null) {
       for (final MonsterEntity m in living) {
         if (m.id == hero.targetMonsterId) {
@@ -1032,6 +1037,7 @@ class HeroAiStateMachine {
           if (otherLockers < 2) {
             return m;
           }
+          lockedTarget = m;
           break;
         }
       }
@@ -1041,6 +1047,7 @@ class HeroAiStateMachine {
     //    large rosters across multiple camps instead of dogpiling one target.
     MonsterEntity? bestTarget;
     double bestScore = double.infinity;
+    double lockedScore = double.infinity;
     for (final MonsterEntity m in living) {
       final double dist = hero.position.distanceTo(m.position);
       final int underLevel = (hero.level - 3) - m.level;
@@ -1066,10 +1073,19 @@ class HeroAiStateMachine {
       final double crowdPenalty = sameMonsterCount * 420.0 +
           sameCampCount * (m.isElite ? 90.0 : 220.0);
       final double score = dist + levelPenalty + crowdPenalty;
+      if (lockedTarget != null && m.id == lockedTarget.id) {
+        lockedScore = score;
+      }
       if (score < bestScore) {
         bestScore = score;
         bestTarget = m;
       }
+    }
+    if (lockedTarget != null &&
+        bestTarget != null &&
+        bestTarget.id != lockedTarget.id &&
+        bestScore + 180.0 >= lockedScore) {
+      return lockedTarget;
     }
     return bestTarget;
   }

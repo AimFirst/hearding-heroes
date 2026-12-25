@@ -452,6 +452,30 @@ void main() {
       expect(engine.frontierSiege.siegeRank, equals(1)); // Same rank rematch
       expect(engine.frontierSiege.phase, equals(SiegePhase.dormant));
       expect(engine.activeSiegeBoss, isNull);
+      expect(
+        engine.frontierSiege.timerSec,
+        greaterThan(FrontierSiegeSystem.respawnMaxSec),
+      );
+      expect(
+        engine.frontierSiege.timerSec,
+        inInclusiveRange(
+          FrontierSiegeSystem.breachRespawnMinSec,
+          FrontierSiegeSystem.breachRespawnMaxSec,
+        ),
+      );
+
+      final double expectedTimer = engine.frontierSiege.timerSec;
+      final SaveSnapshot snap = engine.exportSnapshot(
+        saveRevision: 2,
+        savedAtUtc: DateTime.utc(2026, 12, 25, 16, 0),
+        deviceId: 'test-device',
+      );
+      final SaveSnapshot? restoredSnap =
+          SaveSnapshot.tryFromJsonString(snap.toJsonString());
+      expect(restoredSnap, isNotNull);
+      final SimulationEngine restoredEngine =
+          SimulationEngine.fromSnapshot(engine.config, restoredSnap!);
+      expect(restoredEngine.frontierSiege.timerSec, closeTo(expectedTimer, 0.1));
     });
   });
 

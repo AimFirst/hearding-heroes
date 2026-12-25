@@ -776,4 +776,73 @@ void main() {
 
     expect(a.position.distanceTo(b.position), greaterThanOrEqualTo(26.0));
   });
+
+  test('Two Squires crossing at 2-star West Avenue T-junction clear cleanly at 1x and 4x',
+      () {
+    for (final double dt in <double>[1.0 / 60.0, 0.05]) {
+      final SimulationEngine engine = createTwoStarTownWithEightHeroes();
+      engine.monsters.clear();
+      for (final MonsterCamp camp in engine.camps) {
+        camp.respawnTimer = 9999.0;
+      }
+      final WorldConfig w = engine.config.world;
+      final double cx = w.townCenter.x;
+      final double cy = w.townCenter.y;
+      final BuildingState smithy = engine.buildings['weapon_smithy']!;
+      final BuildingState inn = engine.buildings['inn_cozy_tavern']!;
+
+      // Park unused heroes safely inside the Inn so the T-junction test is isolated.
+      for (final HeroEntity h in engine.heroes) {
+        h
+          ..insideBuildingId = inn.id
+          ..state = HeroState.restAtInn
+          ..recoveryNapRemaining = 999.0;
+      }
+
+      // Hero A walks north along West flank lane (c.x - 260) toward Inn doorway.
+      // Hero B walks west along West Main Avenue (y = c.y) through (c.x - 260, c.y)
+      // toward Smithy / West Market exit.
+      final HeroEntity a = engine.heroes[0]
+        ..insideBuildingId = null
+        ..recoveryNapRemaining = 0.0
+        ..buildingVisitRemaining = 0.0
+        ..currentHp = engine.heroes[0].maxHp.toDouble()
+        ..currentMp = engine.heroes[0].maxMp.toDouble()
+        ..state = HeroState.returnTown
+        ..position = Vector2(cx - 260.0, cy + 44.0)
+        ..velocity = Vector2(0.0, -70.0);
+      final HeroEntity b = engine.heroes[1]
+        ..insideBuildingId = null
+        ..recoveryNapRemaining = 0.0
+        ..buildingVisitRemaining = 0.0
+        ..currentHp = engine.heroes[1].maxHp.toDouble()
+        ..currentMp = engine.heroes[1].maxMp.toDouble()
+        ..state = HeroState.shopTown
+        ..shopSubStep = 1
+        ..pocketGold = 500
+        ..position = Vector2(cx - 216.0, cy)
+        ..velocity = Vector2(-70.0, 0.0);
+      engine.unlockItem('wpn_bronze_sword');
+
+      final Vector2 junction = Vector2(cx - 260.0, cy);
+      final int steps = (2.0 / dt).ceil();
+      bool clearedJunction = false;
+      for (int i = 0; i < steps; i++) {
+        engine.tick(dt);
+        if (a.position.distanceTo(junction) > 36.0 &&
+            (b.position.distanceTo(junction) > 36.0 ||
+                b.insideBuildingId == smithy.id)) {
+          clearedJunction = true;
+          break;
+        }
+      }
+
+      expect(
+        clearedJunction,
+        isTrue,
+        reason:
+            'dt=$dt heroes stalled near T-junction: A=${a.position} (${a.state}), B=${b.position} (${b.state})',
+      );
+    }
+  });
 }

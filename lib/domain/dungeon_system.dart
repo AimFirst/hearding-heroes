@@ -786,6 +786,8 @@ class DungeonSystem {
         dt,
         allies: standing,
         allowFlee: false,
+        worldWidth: DungeonPortalState.chamberWidth,
+        worldHeight: DungeonPortalState.chamberHeight,
       );
       int unlockedPotionHeal = 50;
       for (final ItemDefinition item in config.items) {

@@ -1738,6 +1738,12 @@ class HeroEntity {
   /// Remaining hit recoil shake timer in seconds.
   double hitRecoilRemaining = 0.0;
 
+  /// Continuous seconds spent in the current kiting reposition burst.
+  double kiteDurationSec = 0.0;
+
+  /// Cooldown remaining before this hero considers kiting again.
+  double kiteCooldownRemaining = 0.0;
+
   /// Normalized direction of the most recent attack or cast.
   Vector2 attackDirection = Vector2(1.0, 0.0);
 
@@ -2312,6 +2318,9 @@ class HeroEntity {
     if (barkCooldown > 0.0) {
       barkCooldown = math.max(0.0, barkCooldown - dt);
     }
+    if (kiteCooldownRemaining > 0.0) {
+      kiteCooldownRemaining = math.max(0.0, kiteCooldownRemaining - dt);
+    }
     for (final String key in skillCooldowns.keys.toList()) {
       final double current = skillCooldowns[key] ?? 0.0;
       if (current > 0.0) {
@@ -2690,6 +2699,12 @@ class MonsterEntity {
 
   /// Remaining hit recoil shake timer in seconds.
   double hitRecoilRemaining = 0.0;
+
+  /// Continuous seconds spent in the current kiting reposition burst.
+  double kiteDurationSec = 0.0;
+
+  /// Cooldown remaining before this hero considers kiting again.
+  double kiteCooldownRemaining = 0.0;
 
   /// Normalized facing/attack direction vector.
   Vector2 attackDirection = Vector2(-1.0, 0.0);
