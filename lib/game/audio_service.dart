@@ -69,17 +69,132 @@ class NoopGameAudioService implements GameAudioService {
   void dispose() {}
 }
 
-/// FlameAudio-backed SFX & looping BGM service with safe throttling and
-/// graceful fallback when audio codecs/devices are unavailable.
+/// Reusable single-channel SFX playback slot backed by an underlying player.
+abstract class SfxPlayerSlot {
+  /// Whether this slot is currently executing an asynchronous play sequence.
+  bool get isBusy;
+
+  /// Plays [file] at [volume], reusing the underlying player without leaking.
+  Future<void> play(String file, double volume);
+
+  /// Releases all resources held by this slot.
+  Future<void> dispose();
+}
+
+class _FlameSfxPlayerSlot implements SfxPlayerSlot {
+  _FlameSfxPlayerSlot() {
+    _player = AudioPlayer()
+      ..audioCache = FlameAudio.audioCache
+      // Disable FramePositionUpdater so low-latency SFX players never register
+      // per-frame SchedulerBinding callbacks or MethodChannel polling on Android.
+      ..positionUpdater = null;
+  }
+
+  static final AudioContext _sfxAudioContext = AudioContextConfig(
+    focus: AudioContextConfigFocus.mixWithOthers,
+  ).build();
+
+  late final AudioPlayer _player;
+  bool _initialized = false;
+  bool _busy = false;
+  bool _disposed = false;
+  String? _loadedFile;
+
+  @override
+  bool get isBusy => _busy;
+
+  @override
+  Future<void> play(String file, double volume) async {
+    if (_disposed || _busy) {
+      return;
+    }
+    _busy = true;
+    try {
+      if (!_initialized) {
+        await _player.setAudioContext(_sfxAudioContext);
+        await _player.setPlayerMode(PlayerMode.lowLatency);
+        await _player.setReleaseMode(ReleaseMode.stop);
+        _initialized = true;
+      }
+      if (_disposed) {
+        return;
+      }
+      if (_loadedFile != file) {
+        await _player.setSource(AssetSource(file));
+        _loadedFile = file;
+      }
+      if (_disposed) {
+        return;
+      }
+      // On Android, SoundPoolPlayer does not emit completion callbacks, so stop()
+      // resets playing/streamId while keeping the decoded soundId cached.
+      await _player.stop();
+      await _player.setVolume(volume);
+      await _player.resume();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    try {
+      await _player.dispose();
+    } catch (_) {}
+  }
+}
+
+/// FlameAudio-backed SFX & looping BGM service with bounded reusable player
+/// pools, safe throttling, and graceful fallback when audio is unavailable.
 class FlameGameAudioService implements GameAudioService {
+  /// Creates a pooled audio service with optional test doubles.
+  FlameGameAudioService({
+    SfxPlayerSlot Function()? sfxSlotFactory,
+    Future<void> Function(List<String> files)? cacheLoader,
+    DateTime Function()? clock,
+    bool? isWebOverride,
+  })  : _sfxSlotFactory = sfxSlotFactory ?? _FlameSfxPlayerSlot.new,
+        _cacheLoader = cacheLoader ?? FlameAudio.audioCache.loadAll,
+        _clock = clock ?? DateTime.now,
+        _isWeb = isWebOverride ?? kIsWeb {
+    _userGestureUnlocked = !_isWeb;
+  }
+
+  final SfxPlayerSlot Function() _sfxSlotFactory;
+  final Future<void> Function(List<String> files) _cacheLoader;
+  final DateTime Function() _clock;
+  final bool _isWeb;
+
   bool _initAttempted = false;
   bool _audioReady = false;
   bool _bgmMuted = false;
   bool _sfxMuted = false;
   bool _bgmStarted = false;
   bool _bgmStartPending = false;
-  bool _userGestureUnlocked = !kIsWeb;
+  bool _disposed = false;
+  late bool _userGestureUnlocked;
+
   final Map<String, DateTime> _lastPlayed = <String, DateTime>{};
+  final Map<String, List<SfxPlayerSlot>> _sfxPools =
+      <String, List<SfxPlayerSlot>>{};
+  final Map<String, int> _sfxCursors = <String, int>{};
+  final List<SfxPlayerSlot> _webSfxPool = <SfxPlayerSlot>[];
+  int _webSfxCursor = 0;
+
+  static const int _maxWebSfxSlots = 4;
+
+  static const Set<String> _rapidSfxFiles = <String>{
+    'sfx_ui_click.wav',
+    'sfx_coin_chime.wav',
+    'sfx_smithy_clink.wav',
+    'sfx_potion_pop.wav',
+    'sfx_sword_hit.wav',
+    'sfx_spell_cast.wav',
+  };
 
   static const List<String> _sfxFiles = <String>[
     'sfx_ui_click.wav',
@@ -102,15 +217,18 @@ class FlameGameAudioService implements GameAudioService {
 
   @override
   Future<void> init() async {
-    if (_initAttempted) {
+    if (_initAttempted || _disposed) {
       return;
     }
     _initAttempted = true;
     try {
-      await FlameAudio.audioCache.loadAll(<String>[
+      await _cacheLoader(<String>[
         'bgm_cozy_town.wav',
         ..._sfxFiles,
       ]);
+      if (_disposed) {
+        return;
+      }
       _audioReady = true;
       _startBgmIfEligible();
     } catch (err) {
@@ -123,6 +241,9 @@ class FlameGameAudioService implements GameAudioService {
 
   @override
   void unlockOnUserInteraction() {
+    if (_disposed) {
+      return;
+    }
     if (!_userGestureUnlocked) {
       _userGestureUnlocked = true;
     }
@@ -130,7 +251,8 @@ class FlameGameAudioService implements GameAudioService {
   }
 
   void _startBgmIfEligible() {
-    if (!_audioReady ||
+    if (_disposed ||
+        !_audioReady ||
         !_userGestureUnlocked ||
         _bgmMuted ||
         _bgmStarted ||
@@ -138,6 +260,9 @@ class FlameGameAudioService implements GameAudioService {
       return;
     }
     _bgmStartPending = true;
+    // Disable FramePositionUpdater so looping BGM never polls getCurrentPosition
+    // over a MethodChannel on every frame.
+    FlameAudio.bgm.audioPlayer.positionUpdater = null;
     unawaited(
       FlameAudio.bgm
           .initialize()
@@ -270,26 +395,72 @@ class FlameGameAudioService implements GameAudioService {
     }
   }
 
+  SfxPlayerSlot? _acquireSfxSlot(String file) {
+    if (_isWeb) {
+      for (int i = 0; i < _webSfxPool.length; i++) {
+        final int idx = (_webSfxCursor + i) % _webSfxPool.length;
+        final SfxPlayerSlot slot = _webSfxPool[idx];
+        if (!slot.isBusy) {
+          _webSfxCursor = (idx + 1) % _webSfxPool.length;
+          return slot;
+        }
+      }
+      if (_webSfxPool.length < _maxWebSfxSlots) {
+        final SfxPlayerSlot created = _sfxSlotFactory();
+        _webSfxPool.add(created);
+        _webSfxCursor = 0;
+        return created;
+      }
+      return null;
+    }
+
+    final List<SfxPlayerSlot> pool =
+        _sfxPools.putIfAbsent(file, () => <SfxPlayerSlot>[]);
+    final int maxSlots = _rapidSfxFiles.contains(file) ? 2 : 1;
+    if (pool.isNotEmpty) {
+      final int start = _sfxCursors[file] ?? 0;
+      for (int i = 0; i < pool.length; i++) {
+        final int idx = (start + i) % pool.length;
+        final SfxPlayerSlot slot = pool[idx];
+        if (!slot.isBusy) {
+          _sfxCursors[file] = (idx + 1) % pool.length;
+          return slot;
+        }
+      }
+    }
+    if (pool.length < maxSlots) {
+      final SfxPlayerSlot created = _sfxSlotFactory();
+      pool.add(created);
+      _sfxCursors[file] = 0;
+      return created;
+    }
+    return null;
+  }
+
   void _playSfx(
     String file, {
     required double volume,
     required int minIntervalMs,
   }) {
-    if (_sfxMuted || !_audioReady || !_userGestureUnlocked) {
+    if (_disposed || _sfxMuted || !_audioReady || !_userGestureUnlocked) {
       return;
     }
-    final DateTime now = DateTime.now();
+    final DateTime now = _clock();
     final DateTime? prev = _lastPlayed[file];
     if (prev != null && now.difference(prev).inMilliseconds < minIntervalMs) {
       return;
     }
+    final SfxPlayerSlot? slot = _acquireSfxSlot(file);
+    if (slot == null) {
+      return;
+    }
     _lastPlayed[file] = now;
-    try {
-      FlameAudio.play(file, volume: volume).then<void>(
+    unawaited(
+      slot.play(file, volume).then<void>(
         (_) {},
         onError: (Object _) {},
-      );
-    } catch (_) {}
+      ),
+    );
   }
 
   @override
@@ -320,6 +491,21 @@ class FlameGameAudioService implements GameAudioService {
 
   @override
   void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    for (final List<SfxPlayerSlot> pool in _sfxPools.values) {
+      for (final SfxPlayerSlot slot in pool) {
+        unawaited(slot.dispose().then<void>((_) {}, onError: (Object _) {}));
+      }
+    }
+    _sfxPools.clear();
+    _sfxCursors.clear();
+    for (final SfxPlayerSlot slot in _webSfxPool) {
+      unawaited(slot.dispose().then<void>((_) {}, onError: (Object _) {}));
+    }
+    _webSfxPool.clear();
     if (!_audioReady) {
       return;
     }

@@ -49,6 +49,8 @@ class DioramaWorld extends World {
       <String, DungeonPortalComponent>{};
   final Map<String, MonsterComponent> _monsterComponents =
       <String, MonsterComponent>{};
+  final Set<String> _scratchActiveIds = <String>{};
+  final List<String> _scratchRemoveIds = <String>[];
   ui.Picture? _worldPicture;
   int _bakedLayoutVersion = -1;
   int _syncedWorldGeneration = 0;
@@ -58,9 +60,9 @@ class DioramaWorld extends World {
     await super.onLoad();
     _vfx = VfxFactory(this);
 
-    await _syncBuildingComponents();
-    await _syncDungeonPortalComponents();
-    await _syncHeroComponents();
+    _syncBuildingComponents();
+    _syncDungeonPortalComponents();
+    _syncHeroComponents();
 
     // Add invulnerable Inn Rescue Cart.
     await add(
@@ -127,9 +129,13 @@ class DioramaWorld extends World {
       _bakedLayoutVersion = engine.layoutVersion;
     }
     final List<dom.SimulationEvent> events = engine.drainEvents();
-    for (final dom.SimulationEvent ev in events) {
-      _vfx.emitForEvent(ev);
-      audioService?.playEvent(ev);
+    if (events.isNotEmpty) {
+      _vfx.emitForEvents(events);
+      if (audioService != null) {
+        for (final dom.SimulationEvent ev in events) {
+          audioService!.playEvent(ev);
+        }
+      }
     }
   }
 
@@ -154,7 +160,7 @@ class DioramaWorld extends World {
     _bakedLayoutVersion = -1;
   }
 
-  Future<void> _syncDungeonPortalComponents() async {
+  void _syncDungeonPortalComponents() {
     for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
       if (_portalComponents.containsKey(portal.config.id)) {
         continue;
@@ -168,11 +174,11 @@ class DioramaWorld extends World {
             viewModel.selectedId == id,
       );
       _portalComponents[portal.config.id] = comp;
-      await add(comp);
+      add(comp);
     }
   }
 
-  Future<void> _syncBuildingComponents() async {
+  void _syncBuildingComponents() {
     for (final dom.BuildingState b in engine.buildings.values) {
       if (_buildingComponents.containsKey(b.id)) {
         continue;
@@ -190,18 +196,22 @@ class DioramaWorld extends World {
             .length,
       );
       _buildingComponents[b.id] = comp;
-      await add(comp);
+      add(comp);
     }
   }
 
-  Future<void> _syncHeroComponents() async {
-    final Set<String> activeIds = <String>{
-      for (final dom.HeroEntity hero in engine.heroes) hero.id,
-    };
-    final List<String> removedIds = _heroComponents.keys
-        .where((String id) => !activeIds.contains(id))
-        .toList(growable: false);
-    for (final String id in removedIds) {
+  void _syncHeroComponents() {
+    _scratchActiveIds.clear();
+    for (final dom.HeroEntity hero in engine.heroes) {
+      _scratchActiveIds.add(hero.id);
+    }
+    _scratchRemoveIds.clear();
+    for (final String id in _heroComponents.keys) {
+      if (!_scratchActiveIds.contains(id)) {
+        _scratchRemoveIds.add(id);
+      }
+    }
+    for (final String id in _scratchRemoveIds) {
       _heroComponents.remove(id)?.removeFromParent();
     }
 
@@ -218,7 +228,7 @@ class DioramaWorld extends World {
             viewModel.selectedId == id,
       );
       _heroComponents[hero.id] = comp;
-      await add(comp);
+      add(comp);
     }
   }
 
@@ -2600,16 +2610,21 @@ class DioramaWorld extends World {
   }
 
   void _syncMonsterComponents() {
-    final Set<String> activeIds = engine.monsters
-        .where((dom.MonsterEntity m) => m.isAlive)
-        .map((dom.MonsterEntity m) => m.id)
-        .toSet();
+    _scratchActiveIds.clear();
+    for (final dom.MonsterEntity monster in engine.monsters) {
+      if (monster.isAlive) {
+        _scratchActiveIds.add(monster.id);
+      }
+    }
 
     // Remove slain monster components.
-    final List<String> toRemove = _monsterComponents.keys
-        .where((String id) => !activeIds.contains(id))
-        .toList();
-    for (final String id in toRemove) {
+    _scratchRemoveIds.clear();
+    for (final String id in _monsterComponents.keys) {
+      if (!_scratchActiveIds.contains(id)) {
+        _scratchRemoveIds.add(id);
+      }
+    }
+    for (final String id in _scratchRemoveIds) {
       _monsterComponents.remove(id)?.removeFromParent();
     }
 
@@ -2655,6 +2670,12 @@ class _TownPlotOverlayComponent extends PositionComponent {
     ..color = const Color(0x99FFFFFF);
   final Paint _pillBgPaint = Paint()..color = const Color(0xDD263238);
   final TextPainter _labelPainter = TextPainter(textDirection: TextDirection.ltr);
+
+  @override
+  void onRemove() {
+    _labelPainter.dispose();
+    super.onRemove();
+  }
 
   @override
   void update(double dt) {
@@ -2880,6 +2901,12 @@ class _PlazaWellComponent extends PositionComponent
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.0;
   final Paint _pillBgPaint = Paint()..color = const Color(0xDD263238);
+
+  @override
+  void onRemove() {
+    _labelPainter.dispose();
+    super.onRemove();
+  }
 
   @override
   void onHoverEnter() {

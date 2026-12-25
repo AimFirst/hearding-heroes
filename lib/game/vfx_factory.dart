@@ -36,6 +36,11 @@ class FloatingNumberComponent extends PositionComponent {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    _layerBounds = Rect.fromCenter(
+      center: Offset.zero,
+      width: _painter.width + 8.0,
+      height: _painter.height + 8.0,
+    );
   }
 
   final String text;
@@ -45,8 +50,15 @@ class FloatingNumberComponent extends PositionComponent {
   final double riseSpeed;
 
   late final TextPainter _painter;
+  late final Rect _layerBounds;
   final Paint _layerPaint = Paint();
   double _elapsed = 0.0;
+
+  @override
+  void onRemove() {
+    _painter.dispose();
+    super.onRemove();
+  }
 
   @override
   void update(double dt) {
@@ -64,9 +76,14 @@ class FloatingNumberComponent extends PositionComponent {
     if (alpha <= 0.01) {
       return;
     }
+    final Offset textOffset = Offset(-_painter.width / 2, -_painter.height / 2);
+    if (alpha >= 0.99) {
+      _painter.paint(canvas, textOffset);
+      return;
+    }
     _layerPaint.color = Color.fromRGBO(255, 255, 255, alpha);
-    canvas.saveLayer(null, _layerPaint);
-    _painter.paint(canvas, Offset(-_painter.width / 2, -_painter.height / 2));
+    canvas.saveLayer(_layerBounds, _layerPaint);
+    _painter.paint(canvas, textOffset);
     canvas.restore();
   }
 }
@@ -158,6 +175,27 @@ class LevelUpPillarComponent extends PositionComponent {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    _textLayerBounds = Rect.fromCenter(
+      center: Offset.zero,
+      width: _textPainter.width + 8.0,
+      height: _textPainter.height + 8.0,
+    );
+    _beamPaint.shader = ui.Gradient.linear(
+      const Offset(0, -220),
+      const Offset(0, 0),
+      const <Color>[
+        Color(0x00FFE57F),
+        Color(0xFFFFD54F),
+      ],
+    );
+    _coreBeamPaint.shader = ui.Gradient.linear(
+      const Offset(0, -220),
+      const Offset(0, 0),
+      const <Color>[
+        Color(0x00FFFFFF),
+        Color(0xFFFFFDE7),
+      ],
+    );
   }
 
   /// New hero level reached, or `0` if omitted.
@@ -166,6 +204,7 @@ class LevelUpPillarComponent extends PositionComponent {
   final List<double> _starX = List<double>.filled(16, 0.0);
   final List<double> _starY = List<double>.filled(16, 0.0);
   late final TextPainter _textPainter;
+  late final Rect _textLayerBounds;
   final Paint _beamPaint = Paint();
   final Paint _coreBeamPaint = Paint();
   final Paint _ringPaint = Paint()
@@ -178,6 +217,12 @@ class LevelUpPillarComponent extends PositionComponent {
   final Paint _layerPaint = Paint();
   double _elapsed = 0.0;
   static const double _duration = 1.4;
+
+  @override
+  void onRemove() {
+    _textPainter.dispose();
+    super.onRemove();
+  }
 
   @override
   void update(double dt) {
@@ -220,27 +265,13 @@ class LevelUpPillarComponent extends PositionComponent {
       );
     }
 
-    // Outer golden pillar + inner white-gold core.
+    // Outer golden pillar + inner white-gold core using pre-allocated shaders.
     const Rect beamRect = Rect.fromLTWH(-18.0, -220.0, 36.0, 220.0);
-    _beamPaint.shader = ui.Gradient.linear(
-      const Offset(0, -220),
-      const Offset(0, 0),
-      <Color>[
-        const Color(0xFFFFE57F).withValues(alpha: 0.0),
-        const Color(0xFFFFD54F).withValues(alpha: 0.58 * alpha),
-      ],
-    );
+    _beamPaint.color = Color.fromRGBO(255, 255, 255, 0.58 * alpha);
     canvas.drawRect(beamRect, _beamPaint);
 
     const Rect coreRect = Rect.fromLTWH(-5.0, -220.0, 10.0, 220.0);
-    _coreBeamPaint.shader = ui.Gradient.linear(
-      const Offset(0, -220),
-      const Offset(0, 0),
-      <Color>[
-        const Color(0xFFFFFFFF).withValues(alpha: 0.0),
-        const Color(0xFFFFFDE7).withValues(alpha: 0.70 * alpha),
-      ],
-    );
+    _coreBeamPaint.color = Color.fromRGBO(255, 255, 255, 0.70 * alpha);
     canvas.drawRect(coreRect, _coreBeamPaint);
 
     // 16 twinkling 4-pointed star sparkles rising upward.
@@ -261,16 +292,19 @@ class LevelUpPillarComponent extends PositionComponent {
         : (progress < 0.30
             ? (1.15 - 0.15 * ((progress - 0.18) / 0.12))
             : 1.0);
-    _layerPaint.color = Color.fromRGBO(255, 255, 255, alpha);
+    final Offset textOffset =
+        Offset(-_textPainter.width / 2, -_textPainter.height / 2);
     canvas.save();
     canvas.translate(0.0, textY);
     canvas.scale(popScale, popScale);
-    canvas.saveLayer(null, _layerPaint);
-    _textPainter.paint(
-      canvas,
-      Offset(-_textPainter.width / 2, -_textPainter.height / 2),
-    );
-    canvas.restore();
+    if (alpha >= 0.99) {
+      _textPainter.paint(canvas, textOffset);
+    } else {
+      _layerPaint.color = Color.fromRGBO(255, 255, 255, alpha);
+      canvas.saveLayer(_textLayerBounds, _layerPaint);
+      _textPainter.paint(canvas, textOffset);
+      canvas.restore();
+    }
     canvas.restore();
   }
 }
@@ -961,26 +995,63 @@ class VfxFactory {
 
   static const int _maxConcurrentVfx = 80;
 
+  static bool _isVfxComponent(Component c) {
+    return c is FloatingNumberComponent ||
+        c is CoinPopComponent ||
+        c is LevelUpPillarComponent ||
+        c is MeleeSlashComponent ||
+        c is ArcaneBoltComponent ||
+        c is SlimeSlamVfxComponent ||
+        c is GoblinBashVfxComponent ||
+        c is WolfClawVfxComponent ||
+        c is FireballSpellComponent ||
+        c is FrostNovaSpellComponent ||
+        c is AegisCastVfxComponent ||
+        c is HealSparkleComponent ||
+        c is CritBurstComponent ||
+        c is PromotionConfettiComponent ||
+        c is FloatingBarkComponent;
+  }
+
+  /// Counts currently active VFX children, avoiding extra allocations.
+  int _countActiveVfx() {
+    int count = 0;
+    for (final Component c in world.children) {
+      if (_isVfxComponent(c)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  /// Translates a batch of [events] into bounded visual effects, counting
+  /// active VFX components once per frame.
+  void emitForEvents(List<dom.SimulationEvent> events) {
+    if (events.isEmpty) {
+      return;
+    }
+    int activeVfx = _countActiveVfx();
+    for (final dom.SimulationEvent event in events) {
+      if (activeVfx >= _maxConcurrentVfx) {
+        return;
+      }
+      activeVfx += _emitSingle(event);
+    }
+  }
+
   /// Translates a [dom.SimulationEvent] into bounded visual effects.
   void emitForEvent(dom.SimulationEvent event) {
-    final int currentVfx = world.children.where((Component c) {
-      return c is FloatingNumberComponent ||
-          c is CoinPopComponent ||
-          c is LevelUpPillarComponent ||
-          c is MeleeSlashComponent ||
-          c is ArcaneBoltComponent ||
-          c is SlimeSlamVfxComponent ||
-          c is GoblinBashVfxComponent ||
-          c is WolfClawVfxComponent ||
-          c is FireballSpellComponent ||
-          c is FrostNovaSpellComponent ||
-          c is AegisCastVfxComponent ||
-          c is HealSparkleComponent ||
-          c is CritBurstComponent ||
-          c is FloatingBarkComponent;
-    }).length;
-    if (currentVfx >= _maxConcurrentVfx) {
+    if (_countActiveVfx() >= _maxConcurrentVfx) {
       return;
+    }
+    _emitSingle(event);
+  }
+
+  int _emitSingle(dom.SimulationEvent event) {
+    int added = 0;
+    void spawn(Component component) {
+      world.add(component);
+      added += 1;
     }
 
     final Vector2 pos = Vector2(event.position.x, event.position.y);
@@ -990,7 +1061,7 @@ class VfxFactory {
 
     switch (event.type) {
       case dom.SimulationEventType.damageNumber:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -24),
             text: event.text,
@@ -999,8 +1070,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.critNumber:
-        world.add(CritBurstComponent(position: pos + Vector2(0, -10)));
-        world.add(
+        spawn(CritBurstComponent(position: pos + Vector2(0, -10)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -28),
             text: event.text,
@@ -1009,23 +1080,23 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.squireSlash:
-        world.add(MeleeSlashComponent(origin: pos, target: target));
+        spawn(MeleeSlashComponent(origin: pos, target: target));
       case dom.SimulationEventType.arcaneBolt:
-        world.add(ArcaneBoltComponent(origin: pos, target: target));
+        spawn(ArcaneBoltComponent(origin: pos, target: target));
       case dom.SimulationEventType.scoutArrow:
       case dom.SimulationEventType.piercingVolleyCast:
-        world.add(ArcaneBoltComponent(origin: pos, target: target));
+        spawn(ArcaneBoltComponent(origin: pos, target: target));
       case dom.SimulationEventType.markedTargetCast:
-        world.add(CritBurstComponent(position: target));
+        spawn(CritBurstComponent(position: target));
       case dom.SimulationEventType.evasiveRollCast:
-        world.add(AegisCastVfxComponent(position: pos));
+        spawn(AegisCastVfxComponent(position: pos));
       case dom.SimulationEventType.acolyteSmite:
-        world.add(ArcaneBoltComponent(origin: pos, target: target));
+        spawn(ArcaneBoltComponent(origin: pos, target: target));
       case dom.SimulationEventType.sunbeamHealCast:
       case dom.SimulationEventType.monsterMurkyMend:
-        world.add(HealSparkleComponent(position: target));
+        spawn(HealSparkleComponent(position: target));
         if (event.text.isNotEmpty) {
-          world.add(
+          spawn(
             FloatingNumberComponent(
               position: target + Vector2(0, -24),
               text: event.text,
@@ -1036,19 +1107,19 @@ class VfxFactory {
         }
       case dom.SimulationEventType.hasteBlessingCast:
       case dom.SimulationEventType.sanctuaryWardCast:
-        world.add(AegisCastVfxComponent(position: target));
+        spawn(AegisCastVfxComponent(position: target));
       case dom.SimulationEventType.monsterSlimeSlam:
-        world.add(SlimeSlamVfxComponent(target: target));
+        spawn(SlimeSlamVfxComponent(target: target));
       case dom.SimulationEventType.monsterGoblinBash:
       case dom.SimulationEventType.monsterGroundSlam:
-        world.add(GoblinBashVfxComponent(origin: pos, target: target));
+        spawn(GoblinBashVfxComponent(origin: pos, target: target));
       case dom.SimulationEventType.monsterWolfClaw:
       case dom.SimulationEventType.monsterTripleSnap:
-        world.add(WolfClawVfxComponent(origin: pos, target: target));
+        spawn(WolfClawVfxComponent(origin: pos, target: target));
       case dom.SimulationEventType.monsterThornyBulwark:
-        world.add(AegisCastVfxComponent(position: pos));
+        spawn(AegisCastVfxComponent(position: pos));
       case dom.SimulationEventType.monsterFrostfireBreath:
-        world.add(
+        spawn(
           FrostNovaSpellComponent(
             origin: pos,
             epicenter: target,
@@ -1056,8 +1127,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.coinPop:
-        world.add(CoinPopComponent(position: pos));
-        world.add(
+        spawn(CoinPopComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -20),
             text: event.text,
@@ -1066,11 +1137,11 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.levelUp:
-        world.add(
+        spawn(
           LevelUpPillarComponent(position: pos, level: event.value),
         );
       case dom.SimulationEventType.fireballCast:
-        world.add(
+        spawn(
           FireballSpellComponent(
             origin: pos,
             epicenter: target,
@@ -1078,7 +1149,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.frostNovaCast:
-        world.add(
+        spawn(
           FrostNovaSpellComponent(
             origin: pos,
             epicenter: target,
@@ -1086,10 +1157,10 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.aegisCast:
-        world.add(AegisCastVfxComponent(position: pos));
+        spawn(AegisCastVfxComponent(position: pos));
       case dom.SimulationEventType.potionDrink:
-        world.add(HealSparkleComponent(position: pos));
-        world.add(
+        spawn(HealSparkleComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -24),
             text: event.text,
@@ -1098,7 +1169,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.speechBark:
-        world.add(
+        spawn(
           FloatingBarkComponent(
             position: pos + Vector2(0, -48),
             text: event.text,
@@ -1106,8 +1177,8 @@ class VfxFactory {
         );
       case dom.SimulationEventType.bountyClaimed:
       case dom.SimulationEventType.bossShardDrop:
-        world.add(CritBurstComponent(position: pos));
-        world.add(
+        spawn(CritBurstComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -34),
             text: event.text,
@@ -1118,7 +1189,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.rentCollected:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -34),
             text: event.text,
@@ -1139,7 +1210,7 @@ class VfxFactory {
       case dom.SimulationEventType.skillResearched:
       case dom.SimulationEventType.itemUnlocked:
       case dom.SimulationEventType.heroRecovered:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -36),
             text: event.text,
@@ -1155,7 +1226,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.heroKnockedOut:
-        world.add(
+        spawn(
           FloatingBarkComponent(
             position: pos + Vector2(0, -46),
             text: 'Need Rescue Cart!',
@@ -1163,10 +1234,10 @@ class VfxFactory {
         );
       case dom.SimulationEventType.heroPromoted:
       case dom.SimulationEventType.grandmasterWingBuilt:
-        world.add(LevelUpPillarComponent(position: pos));
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(LevelUpPillarComponent(position: pos));
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
         if (event.text.isNotEmpty) {
-          world.add(
+          spawn(
             FloatingNumberComponent(
               position: pos + Vector2(0, -46),
               text: event.text,
@@ -1177,8 +1248,8 @@ class VfxFactory {
           );
         }
       case dom.SimulationEventType.dungeonHornSounded:
-        world.add(AegisCastVfxComponent(position: pos));
-        world.add(
+        spawn(AegisCastVfxComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1189,8 +1260,8 @@ class VfxFactory {
         );
       case dom.SimulationEventType.dungeonRoomCleared:
       case dom.SimulationEventType.dungeonClericRevive:
-        world.add(HealSparkleComponent(position: pos));
-        world.add(
+        spawn(HealSparkleComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -36),
             text: event.text,
@@ -1200,9 +1271,9 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.dungeonCleared:
-        world.add(CoinPopComponent(position: pos));
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
-        world.add(
+        spawn(CoinPopComponent(position: pos));
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -46),
             text: event.text,
@@ -1212,7 +1283,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.dungeonFailed:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1222,7 +1293,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.dungeonBossSkill:
-        world.add(
+        spawn(
           FireballSpellComponent(
             origin: pos,
             epicenter: pos,
@@ -1231,7 +1302,7 @@ class VfxFactory {
         );
       case dom.SimulationEventType.t2SkillCast:
       case dom.SimulationEventType.t3UltimateCast:
-        world.add(
+        spawn(
           FireballSpellComponent(
             origin: pos,
             epicenter: target,
@@ -1240,9 +1311,9 @@ class VfxFactory {
         );
       case dom.SimulationEventType.apexSovereignDefeated:
       case dom.SimulationEventType.charterFounded:
-        world.add(LevelUpPillarComponent(position: pos));
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
-        world.add(
+        spawn(LevelUpPillarComponent(position: pos));
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -48),
             text: event.text,
@@ -1254,8 +1325,8 @@ class VfxFactory {
       case dom.SimulationEventType.abyssalRaidCleared:
       case dom.SimulationEventType.crownSealsEarned:
       case dom.SimulationEventType.skillNodeUnlocked:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1265,8 +1336,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.caravanTariffArrived:
-        world.add(CoinPopComponent(position: pos));
-        world.add(
+        spawn(CoinPopComponent(position: pos));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -36),
             text: event.text,
@@ -1278,9 +1349,9 @@ class VfxFactory {
       case dom.SimulationEventType.heroHired:
         final bool isRarePlus = event.value >= dom.HeroRarity.rare.index;
         if (isRarePlus) {
-          world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+          spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
         }
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1296,14 +1367,14 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.heroRetired:
-        world.add(
+        spawn(
           FloatingBarkComponent(
             position: pos + Vector2(0, -44),
             text: event.text,
           ),
         );
       case dom.SimulationEventType.tavernRefreshed:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -36),
             text: event.text,
@@ -1313,8 +1384,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.goldenSightingSpawned:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -18)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -18)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -38),
             text: event.text,
@@ -1324,8 +1395,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.goldenSightingDefeated:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -44),
             text: event.text,
@@ -1335,7 +1406,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.goldenSightingEscaped:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -32),
             text: event.text,
@@ -1345,8 +1416,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.masteryUpgraded:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1359,8 +1430,8 @@ class VfxFactory {
         );
       case dom.SimulationEventType.relicDiscovered:
       case dom.SimulationEventType.relicUpgraded:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -44),
             text: event.text,
@@ -1370,7 +1441,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.curioWagonArrived:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -40),
             text: event.text,
@@ -1380,7 +1451,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.curioWagonDeparted:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -32),
             text: event.text,
@@ -1391,8 +1462,8 @@ class VfxFactory {
         );
       case dom.SimulationEventType.deedTierCompleted:
       case dom.SimulationEventType.deedMilestoneClaimed:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -46),
             text: event.text,
@@ -1402,7 +1473,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.tauntCast:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -34),
             text: event.text.isNotEmpty ? event.text : 'TAUNT!',
@@ -1415,7 +1486,7 @@ class VfxFactory {
         final Vector2 dartTarget = event.targetPosition != null
             ? Vector2(event.targetPosition!.x, event.targetPosition!.y)
             : (pos + Vector2(40, 0));
-        world.add(
+        spawn(
           ArcaneBoltComponent(
             origin: pos,
             target: dartTarget,
@@ -1425,7 +1496,7 @@ class VfxFactory {
         final Vector2 hexTarget = event.targetPosition != null
             ? Vector2(event.targetPosition!.x, event.targetPosition!.y)
             : (pos + Vector2(40, 0));
-        world.add(
+        spawn(
           ArcaneBoltComponent(
             origin: pos,
             target: hexTarget,
@@ -1434,7 +1505,7 @@ class VfxFactory {
       case dom.SimulationEventType.siegeWarning:
       case dom.SimulationEventType.siegeStarted:
       case dom.SimulationEventType.siegeAlarmRung:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -48),
             text: event.text,
@@ -1444,8 +1515,8 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.siegeDefeated:
-        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
-        world.add(
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -48),
             text: event.text,
@@ -1455,7 +1526,7 @@ class VfxFactory {
           ),
         );
       case dom.SimulationEventType.siegeBreached:
-        world.add(
+        spawn(
           FloatingNumberComponent(
             position: pos + Vector2(0, -48),
             text: event.text,
@@ -1465,5 +1536,6 @@ class VfxFactory {
           ),
         );
     }
+    return added;
   }
 }

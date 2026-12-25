@@ -20,19 +20,41 @@ class FloatingBarkComponent extends PositionComponent {
       textDirection: TextDirection.ltr,
       maxLines: 2,
     )..layout(maxWidth: 136.0);
+    _bubble = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: _painter.width + 14.0,
+        height: _painter.height + 10.0,
+      ),
+      const Radius.circular(8.0),
+    );
+    _textLayerBounds = Rect.fromCenter(
+      center: Offset.zero,
+      width: _painter.width + 6.0,
+      height: _painter.height + 6.0,
+    );
   }
 
   /// Bark text displayed inside the speech bubble.
   final String text;
 
   late final TextPainter _painter;
+  late final RRect _bubble;
+  late final Rect _textLayerBounds;
   final Paint _bgPaint = Paint();
   final Paint _borderPaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.5;
+  final Paint _layerPaint = Paint();
 
   double _elapsed = 0.0;
   static const double _duration = 2.0;
+
+  @override
+  void onRemove() {
+    _painter.dispose();
+    super.onRemove();
+  }
 
   @override
   void update(double dt) {
@@ -53,24 +75,20 @@ class FloatingBarkComponent extends PositionComponent {
       return;
     }
 
-    final double boxW = _painter.width + 14.0;
-    final double boxH = _painter.height + 10.0;
-    final RRect bubble = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset.zero, width: boxW, height: boxH),
-      const Radius.circular(8.0),
-    );
-
     _bgPaint.color = const Color(0xFFFFF8E7).withValues(alpha: 0.94 * alpha);
     _borderPaint.color = const Color(0xFF3E2723).withValues(alpha: alpha);
 
-    canvas.drawRRect(bubble, _bgPaint);
-    canvas.drawRRect(bubble, _borderPaint);
+    canvas.drawRRect(_bubble, _bgPaint);
+    canvas.drawRRect(_bubble, _borderPaint);
 
-    canvas.saveLayer(
-      null,
-      Paint()..color = Color.fromRGBO(255, 255, 255, alpha),
-    );
-    _painter.paint(canvas, Offset(-_painter.width / 2, -_painter.height / 2));
+    final Offset textOffset = Offset(-_painter.width / 2, -_painter.height / 2);
+    if (alpha >= 0.99) {
+      _painter.paint(canvas, textOffset);
+      return;
+    }
+    _layerPaint.color = Color.fromRGBO(255, 255, 255, alpha);
+    canvas.saveLayer(_textLayerBounds, _layerPaint);
+    _painter.paint(canvas, textOffset);
     canvas.restore();
   }
 }

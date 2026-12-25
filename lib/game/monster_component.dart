@@ -88,6 +88,13 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
   int _cachedSiegeRank = -1;
 
   @override
+  void onRemove() {
+    _cachedSiegeBadgePainter?.dispose();
+    _cachedSiegeBadgePainter = null;
+    super.onRemove();
+  }
+
+  @override
   void update(double dt) {
     super.update(dt);
     _animTime += dt;
@@ -134,6 +141,7 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
       );
       if (_cachedSiegeRank != monster.siegeRank ||
           _cachedSiegeBadgePainter == null) {
+        _cachedSiegeBadgePainter?.dispose();
         _cachedSiegeRank = monster.siegeRank;
         _cachedSiegeBadgePainter = TextPainter(
           text: TextSpan(

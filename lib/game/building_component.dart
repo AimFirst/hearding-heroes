@@ -817,6 +817,14 @@ class BuildingComponent extends PositionComponent
   }
 
   @override
+  void onRemove() {
+    _namePainter.dispose();
+    _tierPainter.dispose();
+    _occupantPainter.dispose();
+    super.onRemove();
+  }
+
+  @override
   void onTapUp(TapUpEvent event) {
     event.handled = true;
     onTapBuilding(buildingState.id);

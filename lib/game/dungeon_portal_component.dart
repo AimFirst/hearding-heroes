@@ -306,6 +306,13 @@ class DungeonPortalComponent extends PositionComponent
   }
 
   @override
+  void onRemove() {
+    _titlePainter.dispose();
+    _statusPainter.dispose();
+    super.onRemove();
+  }
+
+  @override
   void onTapUp(TapUpEvent event) {
     event.handled = true;
     onTapDungeon(portal.config.id);
