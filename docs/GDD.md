@@ -172,34 +172,57 @@ Rather than silently auto-spawning heroes on a timer, roster growth is player-dr
 * **Guild Hall Pool Gating:**
   * Visitors roll exclusively from Tier-1 classes whose corresponding **Guild Hall** is constructed in town (`Warrior's Hall`, `Mage's Tower`, `Scout's Lodge`, `Acolyte's Chapel`, and any future Tier-1 halls).
   * Build order directly shapes the visitor pool (e.g., building only `Warrior's Hall` and `Acolyte's Chapel` early biases arrivals toward tanks and healers). When 3 or more Tier-1 Guild Halls are built, duplicate classes are avoided within the same visitor batch whenever possible.
-* **Manual Refresh, Pin / Reserve Room & Cozy Retirement:**
-  * **Refresh Tavern:** Optional Treasury gold button to replace all unpinned visitors immediately. Cost escalates gently per manual refresh within a rotation window and resets to its base cost on the next natural rotation.
+* **Manual Refresh, Tavern Buzz Pity, Pin / Reserve Room & Cozy Retirement:**
+  * **Refresh Tavern:** Optional Treasury gold button (gold-only, zero token clutter) to replace all unpinned visitors immediately. Under the planned `v0.7` rebalance, base refresh cost scales with **Town Charter Star Rank** (`1★: 25g`, `2★: 75g`, `3★: 250g`, `4★: 800g`, `5★: 2,500g`) and escalates `1.5x` per manual refresh within a rotation window, resetting to its base cost on the next natural 45–60s rotation.
+  * **Tavern Buzz Pity Meter *(Planned `v0.7`)*:** Each consecutive manual refresh without rolling the Charter's featured rarity advances a visible **`0 / 10` Tavern Buzz** meter. On the **10th manual refresh**, 1 unpinned visitor slot is guaranteed to roll at least that Charter's featured tier (**`1★`:** Rare+, **`2★–3★`:** Epic+, **`4★–5★`:** Legendary+). Rolling the featured tier naturally or via pity resets the meter to `0`. **Mythic** unique heroes stay outside the short pity loop.
   * **Pin / Reserve Room:** Players may lock **1 visitor** at the Inn so they remain pinned across natural and manual refreshes while saving Treasury gold or promoting the Town Charter.
   * **Cozy Retirement (*"Retire to Countryside"*):** Any existing hero can be gracefully dismissed from the Hero inspection sheet with a happy farewell bark, immediately freeing their population slot and vacating their Cottage/Manor back to an unowned lot. Retirement is disabled if it would leave fewer than 1 hero in town or while the hero is actively inside a Set-Piece Dungeon raid.
 * **Hero Rarity (In-Game Renown Tiers — Zero Monetized Gacha):**
   * Visitors roll an in-game renown tier recruited solely with **Town Treasury Gold** (zero real-money currency, lootboxes, or energy timers).
-  * Rarity grants tight, balanced stat and economy bonuses tuned to complement **Pioneer Stars**—with **no unique combat passive traits**—so a roster of Commons can still clear 5-Star content while a Rare/Epic/Legendary feels exciting and becomes a prime Pioneer Caravan candidate.
+  * Rarity grants tight, balanced stat and economy bonuses tuned to complement **Pioneer Stars** so a roster of Commons can still clear 5-Star content while a Rare/Epic/Legendary/Mythic feels exciting and becomes a prime Pioneer Caravan candidate.
 
-| Rarity / Renown | Stat Bonus (HP/MP/ATK/DEF) | Cozy Flavor Bonus | Hiring Cost Multiplier | Visual Presentation |
+| Rarity / Renown | Stat Bonus (HP/MP/ATK/DEF) | Cozy Flavor & Quirk Bonus | Hiring Cost Multiplier *(Planned `v0.7`)* | Visual Presentation |
 | :---- | :---- | :---- | :---- | :---- |
 | **Common** | Baseline (`1.00x`, \+0%) | None | `1.0x` | Standard bronze frame |
 | **Rare** | `+8%` (`1.08x`) | \+5% XP gain | `1.6x` | Sapphire border \+ title |
-| **Epic** | `+16%` (`1.16x`) | \+10% XP & \+10% cottage rent | `2.8x` | Amethyst border \+ subtle sparkle |
-| **Legendary** | `+25%` (`1.25x`) | \+15% XP, \+15% cottage rent & \+1 bonus starting level (or extra pocket gold) | `4.5x` | Gold crest \+ heroic epithet |
+| **Epic** | `+16%` (`1.16x`) | \+10% XP & \+10% cottage rent | `3.0x` *(v0.6: `2.8x`)* | Amethyst border \+ subtle sparkle |
+| **Legendary** | `+25%` (`1.25x`) | \+15% XP, \+15% cottage rent, \+1 bonus starting level & **1 rolled Heroic Quirk** *(v0.7)* | `5.5x` *(v0.6: `4.5x`)* | Gold crest \+ heroic epithet |
+| **Mythic** *(Planned `v0.7`)* | `+30%` (`1.30x`) | \+20% XP, \+20% cottage rent, \+1 bonus starting level & **1 bespoke Signature Quirk** | `9.0x` | Prismatic crest, unique flourish & aura |
 
-* **Charter-Scaled Visitor Rarity Odds:** Higher Town Charter Star Ranks raise town renown, gradually attracting Epics and Legendaries:
+* **Heroic Quirks *(Planned `v0.7`)*:** Every **Legendary** recruit rolls **1 positive cozy Quirk** from a shared 8-quirk pool (*Big Tipper*, *Boss Slayer*, *Homebody*, *Fast Sleeper*, *Pack Leader*, *Lucky Scavenger*, *Sweet Tooth*, *Stalwart*). Quirks drive horizontal chase and Pioneer curation without locking players into rigid builds.
+* **Mythic Unique Heroes *(Planned `v0.7`)*:** A handcrafted cast of **8 named Tier-1 legends** (`2` Squires, `2` Apprentices, `2` Scouts, `2` Acolytes) that evolve down either Tier-2/Tier-3 branch just like standard recruits.
+  * **Strict Uniqueness:** Once recruited onto the active roster or carried in the Pioneer Caravan, a Mythic is removed from the Tavern pool so duplicates can never exist; retiring a Mythic returns them to the pool.
+  * **Identity & Protection:** Each Mythic features a custom visual flourish/aura, unique comedic bark lines, a bespoke Signature Quirk, and an **accidental-refresh confirmation prompt** whenever an unpinned Mythic is waiting on the Tavern Board.
+* **Charter-Scaled Visitor Rarity Odds *(Planned `v0.7` Target Rates)*:** Higher Town Charter Star Ranks raise town renown, gradually attracting Epics, Legendaries, and ultra-rare Mythics *(current `v0.6` live build omits Mythic and uses slightly looser `2★–5★` Legendary odds of `0.5% / 2% / 5% / 9%`)*:
 
-| Charter Rank | Common | Rare | Epic | Legendary |
-| :---- | :---- | :---- | :---- | :---- |
-| **1-Star (Frontier Camp)** | 88.0% | 11.0% | 1.0% | 0.0% |
-| **2-Star (Settled Village)** | 76.0% | 19.0% | 4.5% | 0.5% |
-| **3-Star (Bustling Town)** | 62.0% | 26.0% | 10.0% | 2.0% |
-| **4-Star (Trade Hub)** | 48.0% | 32.0% | 15.0% | 5.0% |
-| **5-Star (Royal Charter)** | 35.0% | 35.0% | 21.0% | 9.0% |
+| Charter Rank | Common | Rare | Epic | Legendary | Mythic *(v0.7)* |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| **1-Star (Frontier Camp)** | 89.0% | 10.0% | 1.0% | 0.0% | 0.0% |
+| **2-Star (Settled Village)** | 78.5% | 17.5% | 3.75% | 0.25% | 0.0% |
+| **3-Star (Bustling Town)** | 66.15% | 24.0% | 9.0% | 0.75% | 0.10% |
+| **4-Star (Trade Hub)** | 54.75% | 29.0% | 14.0% | 2.0% | 0.25% |
+| **5-Star (Royal Charter)** | 43.5% | 33.0% | 19.0% | 4.0% | 0.50% |
 
 * **UI Integration:**
   * Recruitment lives inside the **Inn & Cozy Tavern** drawer (*"Tavern Visitors"* section) and via a **"Recruit (X Open)"** action at the top of the **Hero Roster** drawer, keeping the 5-button `BottomActionDock` uncluttered.
-  * The top HUD `Heroes` counter displays a subtle colored readiness dot whenever open population slots have an affordable visitor waiting (tinted to match the highest waiting Rare / Epic / Legendary tier).
+  * The top HUD `Heroes` counter displays a subtle colored readiness dot whenever open population slots have an affordable visitor waiting (tinted to match the highest waiting Rare / Epic / Legendary / Mythic tier).
+
+## **4.9 Hero Weapon & Armor Mastery** *(Planned `v0.8`)*
+
+To deliver the thrill of upgrading hero gear quality **without** breaking the Smithy closed-loop economy on Prestige resets, gear quality is tracked per hero as permanent **Weapon Mastery** and **Armor Mastery** ranks (`Rank 0` → `Rank 5`).
+
+* **Preserves the Closed-Loop Economy:** Pioneers still arrive in a new Charter with empty equipment slots and buy Bronze → Iron → Steel → Mithril gear from the Smithy (keeping town sales tax active). Their Mastery rank persists permanently on Pioneer Caravan heroes and scales *whatever* weapon or armor they currently hold by a percentage multiplier.
+* **Starlight Polish Upgrades (Hybrid Application Model):** Defeating rare **Golden Wilds Sightings** (Section 7.1) awards both immediate combat/gold celebration and account-persistent **Starlight Polish**, which the player spends intentionally on any hero's sheet to raise their **Weapon Mastery** or **Armor Mastery** by `+1` rank.
+* **Modular Paper-Doll Visuals:** Each Mastery rank tints and enhances the hero's modular `Weapon` or `Headgear`/armor cutout layer via existing GLSL shader pipelines so veteran champions visually stand out on the diorama.
+
+| Mastery Rank | Title | Equipped Weapon ATK / Armor DEF Bonus | Starlight Polish Cost (Next Step) | Paper-Doll Visual Tint / Effect |
+| :---- | :---- | :---- | :---- | :---- |
+| **Rank 0** | Standard | `+0%` | `1` Polish (→ Rank 1) | Default cutout |
+| **Rank 1** | Fine | `+6%` | `2` Polish (→ Rank 2) | Silver sheen |
+| **Rank 2** | Tempered | `+12%` | `4` Polish (→ Rank 3) | Sapphire glint |
+| **Rank 3** | Masterwork | `+20%` | `7` Polish (→ Rank 4) | Amethyst shimmer |
+| **Rank 4** | Relic-Forged | `+30%` | `12` Polish (→ Rank 5) | Solar gold gleam |
+| **Rank 5** | Mythic-Forged | `+42%` | Max Rank | Prismatic radiant aura |
 
 # **5\. Town Management, Buildings & Closed-Loop Economy**
 
@@ -265,6 +288,7 @@ The economy operates across distinct personal, town-level, and account-wide curr
 | **Boss Shards** | Player/Town (Resets on Prestige) | Defeating Set-Piece Dungeon bosses (primary source) and rare drops from late-tier Perimeter elites. | Spent alongside Treasury Gold to manually promote the Town Charter Rank (2-Star through 5-Star) once star prerequisites are met. |
 | **Crown Seals** | Account-Wide (Persists Forever) | Awarded upon reaching 5-Star Royal Charter and defeating the Regional Apex Threat, scaled by Hero Cottages built, Town Valuation milestones, and post-boss Abyssal Dungeons cleared. | Spent in the Radial Royal Guild Skill Tree for permanent stat bonuses, extra Pioneer Caravan slots, and specialized building blueprints. |
 | **Pioneer Stars** | Per-Hero Non-Spendable Rank (Persists Forever, Hard-Capped at 5 Stars) | Earned (+1 Star per migration, up to 5 Stars max) whenever a hero is chosen for the Pioneer Caravan. | Grants \+3% base stats, \+5% XP gain, and \+5% bonus periodic cottage rent/tribute per star (capping at \+15% base stats, \+25% XP gain, and \+25% bonus cottage rent at 5 Stars). |
+| **Starlight Polish** *(Planned `v0.8`)* | Account-Wide (Persists Forever) | Defeating rare **Golden Wilds Sightings** (`Golden Slime`, `Gilded Goblin`, `Starlight Stag`) before they flee. | Spent directly on any chosen hero's sheet to upgrade permanent **Weapon Mastery** or **Armor Mastery** ranks (`Rank 0` → `Rank 5`). |
 
 # **6\. Progression Ladder: Town Charter Ranks**
 
@@ -306,7 +330,8 @@ Settlement growth is governed by five Star Charter tiers. Advancing tiers expand
 ## **7.1 Perimeter Wilds & Priority Bounties**
 
 * **Seamless Continuous Wilds:** Concentric wilderness zones encircle the central walled town on a single seamless map. Players can smoothly pan outward past the gates to watch heroes patrol and monsters spawn dynamically.  
-* **Priority Bounty Flags:** Players can spend small gold amounts from the Treasury to plant visual Bounties on specific elite spawns. Heroes assess bounty payouts relative to their travel distance and redirect their patrol paths accordingly.
+* **Priority Bounty Flags:** Players can spend small gold amounts from the Treasury to plant visual Bounties on specific elite spawns. Heroes assess bounty payouts relative to their travel distance and redirect their patrol paths accordingly.  
+* **Golden Wilds Sightings *(Planned `v0.8`)*:** Every **3–5 minutes** of active simulation, a rare shimmering creature (**Golden Slime**, **Gilded Goblin**, or **Starlight Stag**) wanders through the Perimeter Wilds with a sparkle chime and off-screen directional indicator, fleeing after **~60 seconds** unless caught. Rallying heroes with a Priority Bounty Flag to defeat it grants participating heroes bonus gold and a 60-second *Gilded Fortune* sparkle aura, while awarding account-persistent **Starlight Polish** for upgrading any hero's Weapon or Armor Mastery (Section 4.9).
 
 ## **7.2 Set-Piece Dungeon Expeditions**
 
@@ -315,7 +340,8 @@ Dungeons are self-contained, multi-room boss raids situated on the wild perimete
 * **Inspection:** Tapping a Dungeon Portal reveals boss affinities, floor mechanics, and loot blueprints.  
 * **Town Preparation:** The player monitors hero gear and consumable stockpiles, ensuring the roster is fully supplied.  
 * **Quest Call Announcement:** The player sounds the Expedition Horn, posting a Dungeon Quest Call. Players can contribute bonus gold incentives to draw their strongest heroes to the muster point.  
-* **Multi-Chamber Clear:** The raiding party enters the portal, fighting room-by-room without player micro-management, culminating in an Apex Boss encounter. Defeating Set-Piece Dungeon bosses guarantees Boss Shards used for Town Charter promotions.
+* **Multi-Chamber Clear:** The raiding party enters the portal, fighting room-by-room without player micro-management, culminating in an Apex Boss encounter. Defeating Set-Piece Dungeon bosses guarantees Boss Shards used for Town Charter promotions.  
+* **Signature Boss Relic Drops *(Planned `v0.9`)*:** First-ever defeat of each Set-Piece, Apex, or Abyssal boss guarantees its signature `★1` **Town Relic** in the permanent Royal Relic Vault; repeat clears carry a **30% drop chance** for duplicate copies that advance the Relic's **Star Polish** meter (`★1 → ★5`, Section 8.6).
 
 ## **7.3 Rotating Biome Themes & Reskin Architecture**
 
@@ -375,9 +401,12 @@ Upon reaching a 5-Star Royal Charter and defeating the Regional Apex Threat, the
 | **Infinite Micro-Upgrade Levels** | **YES** | NO |
 | **Current Town Star Charter Level** | **YES** | NO |
 | **Recruited Rookie Heroes** | **YES** | NO |
-| **Selected Pioneer Caravan Heroes** | NO | **YES** |
+| **Selected Pioneer Caravan Heroes** | NO | **YES** *(retains Rarity, Quirks, Mythic identity & Mastery ranks)* |
 | **Royal Guild Skill Tree Unlocks** | NO | **YES** |
 | **Acquired Crown Seals** | NO | **YES** |
+| **Starlight Polish** *(Planned `v0.8`)* | NO | **YES** |
+| **Royal Relic Vault & Star Ranks** *(Planned `v0.9`)* | NO | **YES** |
+| **Royal Deeds (Achievements & Lifetime Stats)** *(Planned `v1.0`)* | NO | **YES** |
 | **Guild Codex Discoveries & Bestiary Entries** | NO | **YES** |
 | **Biome Cosmetic Badges & Tributes** | NO | **YES** |
 
@@ -385,7 +414,7 @@ Upon reaching a 5-Star Royal Charter and defeating the Regional Apex Threat, the
 
 Players select 2 veteran heroes (expandable up to 5 via the Royal Guild Skill Tree) to migrate to the new frontier.
 
-* **What Pioneers Retain:** Character Name, **Hero Rarity Tier**, Cosmetic Personality Traits, Evolved Class Silhouette, All Learned Guild Hall Spells, and their lifetime monster kill record.  
+* **What Pioneers Retain:** Character Name, **Hero Rarity Tier**, **Heroic Quirks & Mythic Unique Identity** *(planned `v0.7`)*, Cosmetic Personality Traits, Evolved Class Silhouette, All Learned Guild Hall Spells, **Weapon & Armor Mastery Ranks** *(planned `v0.8`)*, and their lifetime monster kill record.  
 * **The Pioneer Star Buff:** Pioneer Stars are hard-capped at 5 Stars. Each migration awards the hero \+1 Pioneer Star, granting \+3% baseline stat scaling, \+5% XP acquisition multiplier, and \+5% bonus periodic cottage rent/tribute per star (capping at \+15% base stats, \+25% XP, and \+25% bonus rent at 5 Stars), ensuring veteran Pioneers feel rewarding without soloing endgame content.  
 * **The Fresh Start:** Pioneers arrive in basic peasant clothing with empty equipment slots and reset to Level 1\. This allows players to watch their signature champions conquer new gear tiers with their full arsenal of retained abilities.
 
@@ -427,7 +456,7 @@ A 360-degree pannable and pinch-zoomable constellation web rooted at the central
 
 ### **8.5.1 First-Pass Skill Tree Node Catalog**
 
-The following catalog defines the concrete first-pass node dataset, organized by the central root and four directional quadrants for immediate mapping into an engine dependency graph.  
+The following catalog defines the concrete node dataset (`38` live nodes in `v0.4` + `3` planned Relic Pedestal keystones in `v0.9` = **`41` planned nodes**), organized by the central root and four directional quadrants for immediate mapping into an engine dependency graph.  
 **Central Root Node**
 
 | Node ID | Display Name | Ranks | Seal Cost | Prerequisites | Mechanical Effect |
@@ -478,6 +507,7 @@ The following catalog defines the concrete first-pass node dataset, organized by
 | **C3\_TRAINING\_YARD** | Guild Training Yard Blueprint | 1/1 | 45 Seals | C2\_DRILL\_SERGEANT | Unlocks Guild Training Yard at 2-Star Charter |
 | **C3\_GRAND\_MARKET** | Grand Marketplace Blueprint | 1/1 | 85 Seals | C2\_MARKET\_SAVVY \+ C2\_DRILL\_SERGEANT (Multi-line) | Unlocks Grand Marketplace at 3-Star Charter |
 | **C4\_THRIFTY\_ARCHITECT** | Thrifty Architect | 0/3 | 35 / 55 / 80 Seals | C3\_GRAND\_MARKET | \-5% Infinite Micro-Upgrade Gold Cost Scaling per rank (-15% max) |
+| **C3\_RELIC\_PEDESTAL\_3** *(Planned `v0.9`)* | 3rd Relic Pedestal | 1/1 | 70 Seals | C2\_MARKET\_SAVVY | Increases active Town Relic Pedestal slots from 2 to 3 |
 | **C5\_ROYAL\_TAX\_OFFICE** | Royal Tax Office Blueprint | 1/1 | 160 Seals | C4\_THRIFTY\_ARCHITECT \+ C3\_TRAINING\_YARD (Multi-line) | Unlocks Royal Tax Office at 4-Star Charter |
 
 **Pioneer & Sovereign Quadrant**
@@ -488,8 +518,49 @@ The following catalog defines the concrete first-pass node dataset, organized by
 | **P2\_CARAVAN\_SLOT\_3** | 3rd Pioneer Caravan Slot | 1/1 | 50 Seals | P1\_WAYFARER\_BOOTS | Increases Pioneer Caravan capacity from 2 to 3 heroes |
 | **P2\_VETERAN\_MENTORSHIP** | Veteran Mentorship | 0/3 | 20 / 35 / 55 Seals | P1\_WAYFARER\_BOOTS | Non-Pioneer recruits gain \+5% bonus XP per Pioneer in town per rank (+15% per Pioneer max) |
 | **P3\_CARAVAN\_SLOT\_4** | 4th Pioneer Caravan Slot | 1/1 | 120 Seals | P2\_CARAVAN\_SLOT\_3 \+ P2\_VETERAN\_MENTORSHIP (Multi-line) | Increases Pioneer Caravan capacity from 3 to 4 heroes |
+| **P3\_RELIC\_PEDESTAL\_4** *(Planned `v0.9`)* | 4th Relic Pedestal | 1/1 | 110 Seals | P2\_CARAVAN\_SLOT\_3 | Increases active Town Relic Pedestal slots from 3 to 4 |
 | **P4\_HEIRLOOM\_ENCHANT** | Heirloom Enchantments | 1/1 | 180 Seals | P3\_CARAVAN\_SLOT\_4 \+ C2\_MARKET\_SAVVY (Multi-line) | Pioneers start each new run with a spectral charm granting 20% of their previous run's highest weapon attack |
 | **P5\_CARAVAN\_SLOT\_5** | 5th Pioneer Caravan Slot | 1/1 | 250 Seals | P4\_HEIRLOOM\_ENCHANT \+ C5\_ROYAL\_TAX\_OFFICE (Multi-line) | Increases Pioneer Caravan capacity to its maximum of 5 heroes |
+| **P5\_RELIC\_PEDESTAL\_5** *(Planned `v0.9`)* | 5th Relic Pedestal | 1/1 | 220 Seals | P3\_RELIC\_PEDESTAL\_4 \+ C4\_THRIFTY\_ARCHITECT (Multi-line) | Increases active Town Relic Pedestal slots to its maximum of 5 |
+
+## **8.6 Town Relics Vault & Traveling Curio Wagon** *(Planned `v0.9`)*
+
+Town Relics give the entire settlement a permanent, strategic loadout system that persists across prestiges while rewarding both Set-Piece Dungeon replays and opportunistic plaza shopping.
+
+* **Permanent Royal Relic Vault:** Once unlocked, every Relic remains permanently stored in the account-wide **Royal Relic Vault** across all future Charters.
+* **Active Pedestal Slots (`2` Base + `3` Skill Tree = `5` Max):**
+  * Kingdoms begin with **2 base active Relic Pedestal slots** available during Run 1.
+  * Slots **3, 4, and 5** unlock permanently via the Radial Royal Guild Skill Tree (`C3_RELIC_PEDESTAL_3`, `P3_RELIC_PEDESTAL_4`, and `P5_RELIC_PEDESTAL_5`).
+  * **Hot-Swappable Anytime:** Players may freely swap active Relics in and out of unlocked pedestals at any point during a run—enabling immediate satisfaction upon unlocking a drop and tactical shifts (e.g., economy/XP Relics early in a run → combat/boss Relics before Apex raids).
+* **Duplicate Star Polish Meter (`★1 → ★5`):** Duplicate copies never feel wasted; each extra copy fills that Relic's Star Polish meter to amplify its effect. Copies earned after reaching `★5` convert cleanly into bonus **Treasury Gold** or **Crown Seals**.
+
+| Relic Star Rank | Total Copies Required | Effect Multiplier | Overflow Behavior |
+| :---- | :---- | :---- | :---- |
+| **★1** | `1` copy (initial unlock) | `1.00x` | — |
+| **★2** | `2` copies total | `1.25x` | — |
+| **★3** | `4` copies total | `1.50x` | — |
+| **★4** | `7` copies total | `1.80x` | — |
+| **★5** | `12` copies total | `2.15x` | Future duplicates convert to Treasury Gold / Crown Seals |
+
+* **Dual Acquisition Sources:**
+  * **Dungeon Boss Relics:** Every Set-Piece, Apex, and Abyssal boss guarantees its signature `★1` Relic on first-ever defeat, with a **30% drop chance** on repeat clears to fuel Star Polish upgrades.
+  * **Traveling Curio Wagon:** Periodically visits the central Town Plaza (every **5–8 minutes** of active simulation, staying **90 seconds**, with an optional escalating Treasury Gold early-summon/refresh button). Offers **3 rotating Town/Economy Relics** purchasable with Treasury Gold plus **1 Pin slot** matching the Tavern Board UX.
+
+## **8.7 Royal Deeds (Achievements) & Crown Seal Milestones** *(Planned `v1.0`)*
+
+**Royal Deeds** turn every minute of cozy observation into permanent account-wide progression via lifetime stat counters and multi-tier achievement tracks. Physical town flair props are intentionally deferred from `v1.0` to keep town grid space and asset scope lean.
+
+* **Five-Tier Achievement Tracks (`Bronze → Silver → Gold → Royal → Mythic`):** Each track grants a tiny, hard-capped permanent account bonus so 30–50+ deeds remain rewarding without breaking endgame combat math.
+* **Four Core Categories:**
+
+| Category | Example Tracked Lifetime Stats | Example Capped Micro-Bonus |
+| :---- | :---- | :---- |
+| **Class Mastery** | Total kills per base archetype, Acolyte healing done, Squire damage mitigated | Up to `+3.0%` max class-specific ATK / DEF / Heal potency per track |
+| **Monster & Dungeon Hunter** | Total monster kills, Perimeter Elites defeated, Dungeon clears, Golden Wilds caught | Up to `+3.0%`–`+5.0%` max loot gold, boss damage, or Starlight Polish bonus |
+| **Town & Commerce** | Lifetime sales tax collected, potions/gear sold, cottages/manors built, pastries bought | Up to `+3.0%` max sales tax cut, cottage rent, or recovery speed |
+| **Tavern & Legends** | Heroes hired, Legendaries recruited, unique Mythics discovered, Tier-3 Capstones unlocked | Up to `+2.0%` max Tavern Luck (Rare+ odds) or `-10%` refresh cost discount |
+
+* **Deed Milestones → Crown Seals:** Completing each achievement tier grants **Deed Points**. Crossing cumulative Deed Point milestone thresholds pays out **Crown Seals** that feed directly into the Radial Royal Guild Skill Tree (including the 3rd–5th Relic Pedestal keystones).
 
 # **9\. Player Controls, Portrait UI & Information Architecture**
 
@@ -624,9 +695,9 @@ Final Nap Duration \= Base Nap Duration / Recovery Speed Multiplier (runs on 1x/
 | **Level 20 (200s Base)** | 200.0s | 160.0s | 142.9s | 129.0s |
 | **Level 30+ Cap (300s Base)** | 300.0s (5m 00s) | 240.0s (4m 00s) | 214.3s (3m 34s) | 193.5s (3m 14s) |
 
-## **11.6 Hero Rarity & Hiring Cost Scaling**
+## **11.6 Hero Rarity, Hiring Cost & Tavern Refresh Scaling**
 
-Rarity stat multipliers scale multiplicatively alongside class evolution, Pioneer Stars, and Royal Guild Skill Tree bonuses, while XP and cottage rent bonuses stack cleanly onto existing hero multipliers:
+Rarity stat multipliers scale multiplicatively alongside class evolution, Pioneer Stars, and Royal Guild Skill Tree bonuses, while XP and cottage rent bonuses stack cleanly onto existing hero multipliers. Planned **Weapon & Armor Mastery** (`v0.8`) scales the hero's currently equipped weapon ATK or armor DEF before class/rarity/star multipliers are applied:
 
 Effective Stat \= round(BaseWithLevelAndGear x ClassEvolutionMult x PioneerStarMult x RarityStatMult x SkillTreeMult)
 
@@ -634,19 +705,31 @@ Effective XP Multiplier \= PioneerXpMult x (1.0 \+ RarityXpBonus)
 
 Effective Rent Bonus \= PioneerRentBonus \+ RarityRentBonus
 
-Tavern hiring costs scale gently with current roster size (after the 2 guaranteed starters) and rarity tier so early slots remain brisk while late-game roster expansion stays a meaningful Treasury gold sink:
+Tavern hiring costs scale gently with current roster size (after the 2 guaranteed starters) and rarity tier so early slots remain brisk while late-game roster expansion stays a meaningful Treasury gold sink. The table below reflects the planned **`v0.7`** rebalance multipliers *(current `v0.6` live build uses `Epic: 2.8x`, `Legendary: 4.5x`, and omits `Mythic`)*:
 
 BaseHireCost \= 50g
 
 HireCost \= round(BaseHireCost x (1.0 \+ max(0, RosterCount \- 2) x 0.15) x RarityCostMultiplier)
 
-| Roster Size (Current) | Common (`1.0x`) | Rare (`1.6x`) | Epic (`2.8x`) | Legendary (`4.5x`) |
+| Roster Size (Current) | Common (`1.0x`) | Rare (`1.6x`) | Epic (`3.0x`) | Legendary (`5.5x`) | Mythic (`9.0x`, `v0.7`) |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| **2 Heroes (3rd Slot)** | 50g | 80g | 150g | 275g | 450g |
+| **4 Heroes (5th Slot)** | 65g | 104g | 195g | 358g | 585g |
+| **8 Heroes (9th Slot)** | 95g | 152g | 285g | 523g | 855g |
+| **12 Heroes (13th Slot)** | 125g | 200g | 375g | 688g | 1,125g |
+| **16 Heroes (17th Slot)** | 155g | 248g | 465g | 853g | 1,395g |
+
+**Charter-Scaled Manual Tavern Refresh Cost & Tavern Buzz Pity** *(Planned `v0.7`)*
+
+Manual refresh cost scales by Town Charter Star Rank and ramps `1.5x` per consecutive manual refresh within a rotation window (`round(BaseRefreshCost * 1.5^ManualRefreshCount)`), resetting on the next natural 45–60s rotation. The **Tavern Buzz** pity bar (`0 / 10`) guarantees 1 slot meets the featured tier on the 10th consecutive manual refresh without rolling it:
+
+| Charter Rank | Base Manual Refresh Cost | 3rd Refresh Cost | 5th Refresh Cost | Tavern Buzz (10th-Refresh) Guarantee |
 | :---- | :---- | :---- | :---- | :---- |
-| **2 Heroes (3rd Slot)** | 50g | 80g | 140g | 225g |
-| **4 Heroes (5th Slot)** | 65g | 104g | 182g | 293g |
-| **8 Heroes (9th Slot)** | 95g | 152g | 266g | 428g |
-| **12 Heroes (13th Slot)** | 125g | 200g | 350g | 563g |
-| **16 Heroes (17th Slot)** | 155g | 248g | 434g | 698g |
+| **1-Star (Frontier Camp)** | 25g | 56g | 127g | Rare+ |
+| **2-Star (Settled Village)** | 75g | 169g | 380g | Epic+ |
+| **3-Star (Bustling Town)** | 250g | 563g | 1,266g | Epic+ |
+| **4-Star (Trade Hub)** | 800g | 1,800g | 4,050g | Legendary+ |
+| **5-Star (Royal Charter)** | 2,500g | 5,625g | 12,656g | Legendary+ |
 
 # **12\. Persistence, Offline Resume & Cloud Sync Architecture**
 
@@ -680,11 +763,18 @@ By persisting only mutable progression state and IDs while re-hydrating immutabl
 | Domain Group | Durable Persisted State | Normalized / Re-Hydrated on Load |
 | :---- | :---- | :---- |
 | **Save Envelope** | `schemaVersion`, `saveRevision` (monotonic int), `savedAtUtc` (ISO-8601 UTC), `deviceId`, `checksum` (SHA-256 over canonical payload), `pendingCloudSync` (local flag) | Never trust `checksum` or metadata blindly; recompute & validate on every load |
-| **Account Meta (`AccountMetaState`)** | `frontierRank`, `crownSeals`, `lifetimeCrownSealsEarned`, `lifetimeDungeonsCleared`, `totalAbyssalClears`, `skillTree.ranks`, `preservedLandmarks`, `unlockedBiomeBadges` | Derived multipliers (`enemyStatMultiplier`, `enemyRewardMultiplier`, `SkillTreeBonuses`) recomputed dynamically |
-| **Town & Economy (`SimulationEngine`)** | `treasuryGold`, `bossShards`, `charterStarRank`, `activeTownGridSize`, `totalDungeonsCleared`, `apexSovereignDefeated`, `abyssalClearsThisRun`, `wellRestedRemainingSec`, `elapsedSeconds`, `unlockedItemIds`, `researchedSkillIds`, `timeScale`, entity ID sequence counters, pinned Tavern visitor snapshot (and visitor refresh state) | Static building/item/skill/camp definitions re-hydrated by ID from `GameConfig`; `layoutVersion` reset to `0` so renderers re-bake cleanly |
+| **Account Meta (`AccountMetaState`)** | `frontierRank`, `crownSeals`, `lifetimeCrownSealsEarned`, `lifetimeDungeonsCleared`, `totalAbyssalClears`, `skillTree.ranks`, `preservedLandmarks`, `unlockedBiomeBadges` *(Planned `v0.7`–`v1.0`: `recruitedMythicIds`, `starlightPolish`, `relicVault` copy counts & `activeRelicIds`, `deedCounters` & claimed `deedMilestoneIds`)* | Derived multipliers (`enemyStatMultiplier`, `enemyRewardMultiplier`, `SkillTreeBonuses`, active Relic effects, Deed micro-bonuses) recomputed dynamically |
+| **Town & Economy (`SimulationEngine`)** | `treasuryGold`, `bossShards`, `charterStarRank`, `activeTownGridSize`, `totalDungeonsCleared`, `apexSovereignDefeated`, `abyssalClearsThisRun`, `wellRestedRemainingSec`, `elapsedSeconds`, `unlockedItemIds`, `researchedSkillIds`, `timeScale`, entity ID sequence counters, pinned Tavern visitor snapshot (and visitor refresh state; `v0.7` adds `tavernBuzzCount`; `v0.9` adds Curio Wagon timer/pinned offer) | Static building/item/skill/camp definitions re-hydrated by ID from `GameConfig`; `layoutVersion` reset to `0` so renderers re-bake cleanly |
 | **Buildings (`BuildingState`)** | `id`, `plotId`, `position`, `upgradeLevel`, `housingTier`, `ownerHeroId`, `hasGrandmasterWing`, `rentTimerSec` | Static footprints, base costs, multipliers, and passive income rates re-hydrated from config; `doorGlowRemaining` reset to `0` |
-| **Heroes (`HeroEntity`)** | `id`, `name`, `role`, `classId`, `careerGoalClassId`, `rarity` (introduced in `schemaVersion: 2`; `migrateV1ToV2` defaults legacy heroes to `common`), `trait`, `level`, `xp`, `pocketGold`, `potions`, `equippedWeaponId`, `equippedArmorId`, `learnedSkillIds`, `homeBuildingId`, `pioneerStars`, `lifetimeKills`, `heirloomAtkBonus`, `highestWeaponAtkThisRun`, `currentHp`, `currentMp`, `recoveryNapRemaining`, `needsHotCocoaFee` | Non-knocked-out heroes resume cleanly at the Inn (or their Cottage/Manor) with exact HP/MP/potions/gear/XP/gold intact; knocked-out heroes retain `recoveryNapRemaining` so offline catch-up resolves naps; mid-flight Rescue Cart, aggro locks, and combat VFX timers reset |
-| **Dungeons & Wilds** | Per-portal `clearCount` and cooldown timer; player audio preferences (`musicEnabled`, `sfxEnabled`) | Active wild monsters & camp waves respawn cleanly on load; any in-progress dungeon expedition resets to `idle` and refunds `bonusIncentiveGold` so heroes can never soft-lock in `dungeonCombat`; transient UI selection & camera zoom reset to default |
+| **Heroes (`HeroEntity`)** | `id`, `name`, `role`, `classId`, `careerGoalClassId`, `rarity` (introduced in `schemaVersion: 2`; `migrateV1ToV2` defaults legacy heroes to `common`), `trait`, `level`, `xp`, `pocketGold`, `potions`, `equippedWeaponId`, `equippedArmorId`, `learnedSkillIds`, `homeBuildingId`, `pioneerStars`, `lifetimeKills`, `heirloomAtkBonus`, `highestWeaponAtkThisRun`, `currentHp`, `currentMp`, `recoveryNapRemaining`, `needsHotCocoaFee` *(Planned `v0.7`–`v0.8`: `heroicQuirkId`, `mythicId`, `weaponMasteryRank`, `armorMasteryRank`)* | Non-knocked-out heroes resume cleanly at the Inn (or their Cottage/Manor) with exact HP/MP/potions/gear/XP/gold intact; knocked-out heroes retain `recoveryNapRemaining` so offline catch-up resolves naps; mid-flight Rescue Cart, aggro locks, and combat VFX timers reset |
+| **Dungeons & Wilds** | Per-portal `clearCount` and cooldown timer; player audio preferences (`musicEnabled`, `sfxEnabled`) | Active wild monsters, Golden Wilds timers & camp waves respawn cleanly on load; any in-progress dungeon expedition resets to `idle` and refunds `bonusIncentiveGold` so heroes can never soft-lock in `dungeonCombat`; transient UI selection & camera zoom reset to default |
+
+**Forward Schema Migration Plan (`v0.7` → `v1.0`):**
+
+* `schemaVersion: 3` (`v0.7`): Adds `tavernBuzzCount`, `HeroEntity.heroicQuirkId`, `HeroEntity.mythicId`, and account-level `recruitedMythicIds` (`migrateV2ToV3` defaults missing fields to `0` / `null` / empty).
+* `schemaVersion: 4` (`v0.8`): Adds account-level `starlightPolish` and per-hero `weaponMasteryRank` / `armorMasteryRank` clamped to `0..5` (`migrateV3ToV4`).
+* `schemaVersion: 5` (`v0.9`): Adds account-level `relicVault` copy counts, `activeRelicIds` (clamped to unlocked pedestal capacity `2..5`), and Traveling Curio Wagon rotation/pin state (`migrateV4ToV5`).
+* `schemaVersion: 6` (`v1.0`): Adds account-level `deedCounters`, claimed Deed milestone IDs, and lifetime per-class/economy stat tallies (`migrateV5ToV6`).
 
 **Validation, Clamping & Forward Migrations:**
 

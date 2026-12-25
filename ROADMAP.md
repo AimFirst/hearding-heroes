@@ -117,3 +117,41 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 - [x] Pioneer Caravan carryover & Save Snapshot `schemaVersion: 2` (`migrateV1ToV2`) persistence for `HeroRarity` (defaulting legacy heroes to `common`) and pinned Tavern visitors — `lib/domain/prestige_system.dart`, `lib/domain/save_snapshot.dart`, `lib/domain/simulation_engine.dart`, & `test/domain/v06_tavern_rarity_test.dart`
 - [x] Inn & Hero Roster recruitment UI (rarity-framed applicant cards, Hire/Pin/Refresh controls, Hero sheet two-tap inline *"Retire to Countryside"*, Prestige candidate rarity frames, Top HUD Heroes readiness/rarity dot, and subtle in-world rarity shimmer/sparkles) — `lib/state/town_view_model.dart`, `lib/ui/tavern_visitors_section.dart`, `lib/ui/contextual_drawer.dart`, `lib/ui/top_hud_bar.dart`, `lib/ui/ui_theme.dart`, `lib/game/hero_paper_doll_component.dart`, `lib/game/diorama_world.dart`, `lib/game/vfx_factory.dart`, `lib/game/audio_service.dart`, & `test/ui/v06_tavern_ui_test.dart`
 - [x] Headless domain & widget tests verifying hiring economy invariants, soft-lock safety, rarity scaling bounds, Guild Hall pool gating, pin persistence, retirement cleanup, and `v1 -> v2` save migration — `test/domain/v06_tavern_rarity_test.dart` & `test/ui/v06_tavern_ui_test.dart`
+
+---
+
+## Milestone v0.7 — Tavern Rebalance, Heroic Quirks & Mythic Unique Heroes (Planned)
+- [ ] Charter-scaled manual refresh costs (`1★: 25g` → `5★: 2,500g`, `1.5x` ramp), tightened Charter rarity odds, updated Epic (`3.0x`) / Legendary (`5.5x`) / Mythic (`9.0x`) hiring multipliers, and `0 / 10` **Tavern Buzz** pity guarantee (`1★` Rare+, `2★–3★` Epic+, `4★–5★` Legendary+) — `docs/GDD.md §4.8 & §11.6`
+- [ ] **Heroic Quirks** data catalog & gameplay hooks (8 positive quirks rolled on Legendary recruits: *Big Tipper*, *Boss Slayer*, *Homebody*, *Fast Sleeper*, *Pack Leader*, *Lucky Scavenger*, *Sweet Tooth*, *Stalwart*) — `docs/GDD.md §4.8`
+- [ ] **Mythic Unique Heroes** (`HeroRarity.mythic`, `+30%` stats, `+20%` XP/rent, `+1` starting level) featuring 8 handcrafted named Tier-1 legends (2 per base class, flexible evolutions), strict uniqueness across active roster & Pioneer Caravan (retirement returns to pool), custom visual aura/barks, and Signature Quirks — `docs/GDD.md §4.8 & §8.3`
+- [ ] Save Snapshot `schemaVersion: 3` (`migrateV2ToV3`) persisting `tavernBuzzCount`, `heroicQuirkId`, `mythicId`, and account-level `recruitedMythicIds` — `docs/GDD.md §12.2`
+- [ ] Tavern UI updates (Tavern Buzz progress bar, Quirk badges, Prismatic Mythic frames, accidental-refresh confirm prompt for unpinned Mythics, and Top HUD Mythic readiness dot) — `docs/GDD.md §4.8`
+- [ ] Deterministic headless domain & widget tests verifying Charter refresh scaling, 10-refresh pity reset, Mythic uniqueness & retirement return, Quirk modifiers, accidental-refresh guard, and `v2 -> v3` migration — `test/domain/` & `test/ui/`
+
+---
+
+## Milestone v0.8 — Golden Wilds Sightings & Hero Weapon/Armor Mastery (Planned)
+- [ ] Periodic **Golden Wilds Sightings** spawner (~3–5 min active cadence, ~60s escape window) for *Golden Slime*, *Gilded Goblin*, and *Starlight Stag* with Priority Bounty Flag rally support, *Gilded Fortune* sparkle/gold reward, and **Starlight Polish** account drops — `docs/GDD.md §5.4 & §7.1`
+- [ ] Per-hero **Weapon Mastery** & **Armor Mastery** progression (`Rank 0` Standard → `Rank 5` Mythic-Forged, `+0%` to `+42%` equipped gear stat scaling, `1 / 2 / 4 / 7 / 12` Starlight Polish costs) persisting on Pioneer Caravan heroes while preserving the Smithy closed-loop economy — `docs/GDD.md §4.9 & §8.3`
+- [ ] Save Snapshot `schemaVersion: 4` (`migrateV3ToV4`) persisting account-level `starlightPolish` and per-hero `weaponMasteryRank` / `armorMasteryRank` (clamped `0..5`) — `docs/GDD.md §12.2`
+- [ ] Flame VFX & UI: shimmering Golden Wilds monster rendering + off-screen directional indicator + sparkle chime, modular paper-doll weapon/armor tint & glow shaders (`Rank 1–5`), and Hero drawer Mastery upgrade controls — `docs/GDD.md §4.9 & §7.1`
+- [ ] Headless domain & widget tests verifying sighting spawn/escape timers, Polish payout & spending bounds, gear scaling with empty-slot reset on prestige, and `v3 -> v4` migration — `test/domain/` & `test/ui/`
+
+---
+
+## Milestone v0.9 — Town Relics Vault, Boss Trophies & Traveling Curio Wagon (Planned)
+- [ ] Permanent **Royal Relic Vault** domain model, catalog config, and hot-swappable **Active Pedestal Slots** (`2` base + `3` Radial Skill Tree keystones `C3_RELIC_PEDESTAL_3`, `P3_RELIC_PEDESTAL_4`, `P5_RELIC_PEDESTAL_5` = `5` max) — `docs/GDD.md §8.5.1 & §8.6`
+- [ ] **Star Polish** duplicate upgrade meter (`★1`–`★5` at `1 / 2 / 4 / 7 / 12` total copies, `1.00x`–`2.15x` scaling) with overflow conversion to Treasury Gold / Crown Seals — `docs/GDD.md §8.6`
+- [ ] Dual Relic acquisition sources: guaranteed first-clear + `30%` repeat **Signature Boss Relic** drops from Set-Piece/Apex/Abyssal bosses, and periodic Town Plaza **Traveling Curio Wagon** (5–8 min cadence, 90s stay, 3 rotating Town/Economy Relics, 1 Pin slot, optional gold refresh/summon) — `docs/GDD.md §7.2 & §8.6`
+- [ ] Save Snapshot `schemaVersion: 5` (`migrateV4ToV5`) persisting `relicVault`, `activeRelicIds` (clamped to unlocked slots), and Curio Wagon timer/pin state — `docs/GDD.md §12.2`
+- [ ] Relic Vault drawer UI, hot-swap pedestal picker, Curio Wagon diorama prop & drawer sheet, and Radial Skill Tree expansion (`38` → `41` nodes) — `docs/GDD.md §8.5.1 & §8.6`
+- [ ] Headless domain & widget tests verifying slot unlock gating, hot-swap effect recalculation, Star Polish duplicate math & overflow, boss drop rules, Curio Wagon pin/refresh, and `v4 -> v5` migration — `test/domain/` & `test/ui/`
+
+---
+
+## Milestone v1.0 — Royal Deeds (Achievements) & Crown Seal Milestones (Planned)
+- [ ] Permanent **Royal Deeds** lifetime stat counters & 5-tier (`Bronze → Silver → Gold → Royal → Mythic`) achievement catalog across 4 categories (`Class Mastery`, `Monster & Dungeon Hunter`, `Town & Commerce`, `Tavern & Legends`) with tiny hard-capped micro-bonuses — `docs/GDD.md §8.7`
+- [ ] **Deed Points** & cumulative milestone payout system awarding **Crown Seals** into `AccountMetaState` (no physical town flair props in v1.0) — `docs/GDD.md §8.7`
+- [ ] Save Snapshot `schemaVersion: 6` (`migrateV5ToV6`) persisting `deedCounters`, claimed Deed milestone IDs, and lifetime per-class/economy stat tallies — `docs/GDD.md §12.2`
+- [ ] Royal Deeds UI sheet (category tabs, progress bars, capped bonus summary, Deed Milestone Crown Seal bar, and claim toast notifications) — `docs/GDD.md §8.7`
+- [ ] Headless domain & widget tests verifying counter increments, tier cap ceilings, idempotent Crown Seal milestone claims, prestige persistence, and `v5 -> v6` migration — `test/domain/` & `test/ui/`
