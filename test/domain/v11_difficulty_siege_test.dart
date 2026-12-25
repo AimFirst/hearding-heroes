@@ -316,8 +316,9 @@ void main() {
       expect(boss, isNotNull);
       expect(boss!.isSiegeBoss, isTrue);
 
-      // Ring free Town Alarm Bell -> pulls healthy heroes out of Inn to defend.
-      expect(engine.soundSiegeAlarm(), isTrue);
+      // Automatic rally triggers when the siege spawns (even without calling
+      // soundSiegeAlarm manually): healthy indoor heroes exit & target the boss.
+      final HeroEntity squire = engine.heroes.first;
       expect(
         engine.heroes.every(
           (HeroEntity h) =>
@@ -328,11 +329,19 @@ void main() {
         isTrue,
       );
 
+      // Heroes carrying full gold bags do NOT abandon an active siege to shop.
+      squire.goldEarnedThisTrip = 999;
+      engine.tick(0.1);
+      expect(squire.state, equals(HeroState.patrolHunt));
+      expect(squire.targetMonsterId, equals(boss.id));
+
+      // Calling soundSiegeAlarm explicitly remains idempotent and safe.
+      expect(engine.soundSiegeAlarm(), isTrue);
+
       // Defeat Siege Rank 1 boss through SimulationEngine.tick -> escalates to Rank 2,
       // emits siegeDefeated, and awards 1 Shard + 100g.
       final int shardsBefore = engine.bossShards;
       final int goldBefore = engine.treasuryGold;
-      final HeroEntity squire = engine.heroes.first;
       boss.position = squire.position + Vector2(20.0, 0.0);
       boss.currentHp = 1.0;
       squire.attackCooldown = 0.0;
@@ -518,6 +527,130 @@ void main() {
       expect(migrated, isNotNull);
       expect(migrated!.schemaVersion, equals(7));
       expect(migrated.town.siege, isNull);
+    });
+  });
+
+  group('Wilds Camp Density, Per-Slot Replenishment & Target Spreading', () {
+    test('v04_config.json and defaultV04 expose 18 camps scaling across 1★..4★', () {
+      final String rawJson =
+          File('assets/data/v04_config.json').readAsStringSync();
+      final GameConfig jsonCfg = GameConfig.fromJsonString(rawJson);
+      final GameConfig defCfg = GameConfig.defaultV04();
+
+      expect(jsonCfg.monsterCamps.length, equals(18));
+      expect(defCfg.monsterCamps.length, equals(18));
+      expect(
+        jsonCfg.monsterCamps.where((MonsterCampConfig c) => c.requiredCharterStar <= 1).length,
+        equals(5),
+      );
+      expect(
+        jsonCfg.monsterCamps.where((MonsterCampConfig c) => c.requiredCharterStar <= 2).length,
+        equals(10),
+      );
+      expect(
+        jsonCfg.monsterCamps.where((MonsterCampConfig c) => c.requiredCharterStar <= 3).length,
+        equals(14),
+      );
+      expect(
+        jsonCfg.monsterCamps.where((MonsterCampConfig c) => c.requiredCharterStar <= 4).length,
+        equals(18),
+      );
+    });
+
+    test('Lv.12 heroes prefer level-appropriate Ring 2 camps and 12 heroes spread across sites', () {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      // Promote cleanly 1★ -> 2★ -> 3★ so Ring 2 & 3★ camps unlock and spawn.
+      engine.treasuryGold = 50000;
+      engine.bossShards = 20;
+      while (engine.heroes.length < 6) {
+        engine.heroes.add(
+          HeroEntity.createSquire(id: 'promo_hero_${engine.heroes.length}', level: 10),
+        );
+      }
+      for (final HeroEntity h in engine.heroes) {
+        h.level = 10;
+      }
+      expect(engine.promoteCharter(), isTrue); // 2★
+      for (int i = 0; i < 2; i++) {
+        final (int, int)? slot = engine.findFirstOpenTile(1, 1);
+        expect(slot, isNotNull);
+        final BuildingState? lot =
+            engine.constructBuilding('hero_residential_lot', slot!.$1, slot.$2);
+        expect(lot, isNotNull);
+        lot!.housingTier = HousingTier.cottage;
+        lot.ownerHeroId = 'mock_owner_$i';
+      }
+      expect(engine.promoteCharter(), isTrue); // 3★
+
+      final int totalAlive = engine.monsters.where((MonsterEntity m) => m.isAlive).length;
+      expect(totalAlive, equals(39));
+
+      // Place a Lv.12 hero right next to a Lv.1 Forest Slime; they should pick
+      // a Ring-2 Lv.8-14 mob rather than wasting time one-shotting the slime.
+      final MonsterEntity slime = engine.monsters
+          .firstWhere((MonsterEntity m) => m.archetypeId == 'forest_slime');
+      final HeroEntity veteran = engine.heroes.first
+        ..level = 12
+        ..state = HeroState.patrolHunt
+        ..insideBuildingId = null
+        ..position = slime.position + Vector2(30.0, 0.0)
+        ..targetMonsterId = null
+        ..targetCampId = null;
+
+      engine.heroes.clear();
+      for (int i = 0; i < 12; i++) {
+        engine.heroes.add(
+          HeroEntity.createSquire(id: 'spread_hero_$i', level: 12)
+            ..state = HeroState.patrolHunt
+            ..insideBuildingId = null
+            ..position = Vector2(1600.0, 1600.0),
+        );
+      }
+      engine.heroes[0] = veteran;
+
+      engine.tick(0.05);
+
+      final MonsterEntity? vetTarget = engine.monsters
+          .where((MonsterEntity m) => m.id == veteran.targetMonsterId)
+          .firstOrNull;
+      expect(vetTarget, isNotNull);
+      expect(vetTarget!.level, greaterThanOrEqualTo(8));
+
+      final Set<String?> distinctCamps = engine.heroes
+          .map((HeroEntity h) => h.targetCampId)
+          .where((String? id) => id != null)
+          .toSet();
+      expect(distinctCamps.length, greaterThanOrEqualTo(4));
+    });
+
+    test('Partially cleared camps continuously replenish missing slots without waiting for full wipe', () {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      final MonsterCamp slimeCamp =
+          engine.camps.firstWhere((MonsterCamp c) => c.id == 'camp_slimes_1');
+      expect(slimeCamp.spawnCount, equals(3));
+
+      // Leave 1 slime alive out of 3.
+      final List<MonsterEntity> campSlimes = engine.monsters
+          .where((MonsterEntity m) => m.campId == slimeCamp.id)
+          .toList();
+      expect(campSlimes.length, equals(3));
+      campSlimes[1].currentHp = 0.0;
+      campSlimes[2].currentHp = 0.0;
+
+      // Freeze heroes inside so camp counts isolate replenishment.
+      for (final HeroEntity h in engine.heroes) {
+        h.insideBuildingId = 'inn_cozy_tavern';
+        h.state = HeroState.restAtInn;
+        h.recoveryNapRemaining = 999.0;
+      }
+
+      for (int i = 0; i < 80; i++) {
+        engine.tick(0.1);
+      }
+      final int aliveAfter = engine.monsters
+          .where((MonsterEntity m) => m.campId == slimeCamp.id && m.isAlive)
+          .length;
+      expect(aliveAfter, greaterThanOrEqualTo(2));
     });
   });
 }

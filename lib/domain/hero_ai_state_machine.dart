@@ -109,6 +109,34 @@ class HeroAiStateMachine {
       hero.cozyBedsBonus = inn.totalBonus;
     }
 
+    // Automatically rally eligible heroes to defend against an active Frontier Siege.
+    final MonsterEntity? siegeTarget = _findActiveSiegeTarget(hero, monsters);
+    if (siegeTarget != null &&
+        !hero.isCarriedByCart &&
+        !hero.isInDungeon &&
+        hero.recoveryNapRemaining <= 0.0) {
+      final bool shouldRally = switch (hero.state) {
+        HeroState.shopTown || HeroState.trainGuild => hero.hpRatio >= 0.40,
+        HeroState.returnTown => hero.hpRatio >= 0.55,
+        HeroState.restAtInn => hero.hpRatio >= 0.70,
+        _ => false,
+      };
+      if (shouldRally) {
+        if (hero.isInsideBuilding) {
+          final BuildingState? curBuilding = buildings[hero.insideBuildingId!];
+          if (curBuilding != null) {
+            _exitBuilding(hero, curBuilding);
+          } else {
+            hero.insideBuildingId = null;
+          }
+        }
+        hero.buildingVisitRemaining = 0.0;
+        hero.state = HeroState.patrolHunt;
+        hero.targetMonsterId = siegeTarget.id;
+        hero.statusText = 'Defending town!';
+      }
+    }
+
     switch (hero.state) {
       case HeroState.restAtInn:
         _tickRestAtLodging(
@@ -680,6 +708,8 @@ class HeroAiStateMachine {
         nearestDist = d;
       }
     }
+    final bool siegeActive =
+        living.any((MonsterEntity m) => m.isSiegeBoss || m.isSiegeUnit);
     final bool canShopNow = hero.goldEarnedThisTrip >= 15 &&
         economy.hasAnyAffordableTownPurchase(
           hero: hero,
@@ -691,19 +721,33 @@ class HeroAiStateMachine {
           charterStarRank: charterStarRank,
           hasBakery: buildings.containsKey('cozy_bakery'),
         );
-    if (hero.goldEarnedThisTrip >= config.simulation.bagReturnThresholdGold ||
-        (canShopNow && nearestDist > 120.0)) {
+    if (!siegeActive &&
+        (hero.goldEarnedThisTrip >= config.simulation.bagReturnThresholdGold ||
+            (canShopNow && nearestDist > 120.0))) {
       hero.targetMonsterId = null;
       hero.state = HeroState.returnTown;
       hero.statusText = 'Returning with loot';
       return;
     }
 
-    final MonsterEntity? target = _selectHuntTarget(hero, living);
+    final MonsterEntity? target = _selectHuntTarget(hero, living, allHeroes);
     if (target == null) {
-      // Wait just outside South Gate or at nearest unlocked camp while respawning.
-      final MonsterCamp? activeCamp =
-          camps.where((MonsterCamp c) => c.isUnlocked).firstOrNull;
+      // Spread idle heroes across level-appropriate unlocked camps while respawning.
+      MonsterCamp? activeCamp;
+      double bestScore = double.infinity;
+      for (final MonsterCamp c in camps) {
+        if (!c.isUnlocked) {
+          continue;
+        }
+        final int campLevel = config.monsters[c.monsterId]?.level ?? 1;
+        final double levelGap = (campLevel - hero.level).abs().toDouble();
+        final double hashSpread = ((hero.id.hashCode ^ c.id.hashCode) & 0x7) * 0.45;
+        final double score = levelGap + hashSpread;
+        if (score < bestScore) {
+          bestScore = score;
+          activeCamp = c;
+        }
+      }
       final Vector2 south = config.world.southGateForGrid(gridSize);
       final Vector2 rallyPoint = activeCamp != null
           ? activeCamp.position
@@ -892,15 +936,65 @@ class HeroAiStateMachine {
     _moveWithTownGates(hero, dest, gridSize, dt);
   }
 
+  MonsterEntity? _findActiveSiegeTarget(
+    HeroEntity hero,
+    List<MonsterEntity> monsters,
+  ) {
+    MonsterEntity? boss;
+    MonsterEntity? nearestEscort;
+    double bestDist = double.infinity;
+    for (final MonsterEntity m in monsters) {
+      if (!m.isAlive) {
+        continue;
+      }
+      if (m.isSiegeBoss) {
+        boss = m;
+        break;
+      }
+      if (m.isSiegeUnit) {
+        final double d = hero.position.distanceTo(m.position);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestEscort = m;
+        }
+      }
+    }
+    return boss ?? nearestEscort;
+  }
+
   MonsterEntity? _selectHuntTarget(
     HeroEntity hero,
     List<MonsterEntity> living,
+    List<HeroEntity> allHeroes,
   ) {
     if (living.isEmpty) {
       return null;
     }
 
-    // 1. Priority Bounty Flag always takes precedence.
+    // 1. Frontier Siege invaders always take top defense priority (preferring
+    //    any bounty-flagged siege unit first).
+    MonsterEntity? bestSiege;
+    bool bestSiegeBounty = false;
+    double bestSiegeDist = double.infinity;
+    for (final MonsterEntity m in living) {
+      if (!m.isSiegeBoss && !m.isSiegeUnit) {
+        continue;
+      }
+      final double d = hero.position.distanceTo(m.position);
+      final bool isBounty = m.hasBountyFlag;
+      if (bestSiege == null ||
+          (isBounty && !bestSiegeBounty) ||
+          (isBounty == bestSiegeBounty && d < bestSiegeDist)) {
+        bestSiege = m;
+        bestSiegeBounty = isBounty;
+        bestSiegeDist = d;
+      }
+    }
+    if (bestSiege != null) {
+      return bestSiege;
+    }
+
+    // 2. Priority Bounty Flag on wilds targets.
     MonsterEntity? bestBounty;
     double bestBountyDist = double.infinity;
     for (final MonsterEntity m in living) {
@@ -917,49 +1011,67 @@ class HeroAiStateMachine {
       return bestBounty;
     }
 
-    // 2. Frontier Siege invaders always rally defenders regardless of level gap.
-    MonsterEntity? bestSiege;
-    double bestSiegeDist = double.infinity;
-    for (final MonsterEntity m in living) {
-      if (!m.isSiegeBoss && !m.isSiegeUnit) {
-        continue;
-      }
-      final double d = hero.position.distanceTo(m.position);
-      if (d < bestSiegeDist) {
-        bestSiegeDist = d;
-        bestSiege = m;
-      }
-    }
-    if (bestSiege != null) {
-      return bestSiege;
-    }
-
-    // 3. Keep locked target if still alive.
+    // 3. Keep locked target if still alive and either already close or not
+    //    heavily dogpiled by distant heroes.
     if (hero.targetMonsterId != null) {
       for (final MonsterEntity m in living) {
         if (m.id == hero.targetMonsterId) {
-          return m;
+          final double lockDist = hero.position.distanceTo(m.position);
+          if (lockDist <= 180.0) {
+            return m;
+          }
+          int otherLockers = 0;
+          for (final HeroEntity other in allHeroes) {
+            if (other.id != hero.id &&
+                !other.isKnockedOut &&
+                other.state == HeroState.patrolHunt &&
+                other.targetMonsterId == m.id) {
+              otherLockers += 1;
+            }
+          }
+          if (otherLockers < 2) {
+            return m;
+          }
+          break;
         }
       }
     }
 
-    // 3. Nearest level-appropriate monster (within +2 levels, fallback any).
-    MonsterEntity? bestSuitable;
-    double bestSuitableDist = double.infinity;
-    MonsterEntity? bestAny;
-    double bestAnyDist = double.infinity;
+    // 4. Scored wilds selection: prefer level-appropriate mobs and spread
+    //    large rosters across multiple camps instead of dogpiling one target.
+    MonsterEntity? bestTarget;
+    double bestScore = double.infinity;
     for (final MonsterEntity m in living) {
-      final double d = hero.position.distanceTo(m.position);
-      if (d < bestAnyDist) {
-        bestAnyDist = d;
-        bestAny = m;
+      final double dist = hero.position.distanceTo(m.position);
+      final int underLevel = (hero.level - 3) - m.level;
+      final int overLevel = m.level - (hero.level + 3);
+      final double levelPenalty = (underLevel > 0 ? underLevel * 380.0 : 0.0) +
+          (overLevel > 0 ? overLevel * 520.0 : 0.0);
+
+      int sameMonsterCount = 0;
+      int sameCampCount = 0;
+      for (final HeroEntity other in allHeroes) {
+        if (other.id == hero.id ||
+            other.isKnockedOut ||
+            other.state != HeroState.patrolHunt) {
+          continue;
+        }
+        if (other.targetMonsterId == m.id) {
+          sameMonsterCount += 1;
+        }
+        if (other.targetCampId == m.campId) {
+          sameCampCount += 1;
+        }
       }
-      if (m.level <= hero.level + 2 && d < bestSuitableDist) {
-        bestSuitableDist = d;
-        bestSuitable = m;
+      final double crowdPenalty = sameMonsterCount * 420.0 +
+          sameCampCount * (m.isElite ? 90.0 : 220.0);
+      final double score = dist + levelPenalty + crowdPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestTarget = m;
       }
     }
-    return bestSuitable ?? bestAny;
+    return bestTarget;
   }
 
   void _moveWithTownGates(

@@ -84,7 +84,7 @@ class FrontierSiegeSystem {
   /// Fractional passive-income reduction applied while Town Rattled (`-15%`).
   static const double townRattledPenalty = 0.15;
 
-  /// Rotating 5-boss Frontier Siege roster reusing existing monster sprites.
+  /// Rotating 5-boss Frontier Siege roster using storybook monster sprites.
   static const List<SiegeBossArchetype> archetypes = <SiegeBossArchetype>[
     SiegeBossArchetype(
       archetypeId: 'timber_wolf',

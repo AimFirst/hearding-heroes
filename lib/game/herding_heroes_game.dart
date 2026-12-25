@@ -98,8 +98,30 @@ class HerdingHeroesGame extends FlameGame
       _lastFocusSeq = viewModel.cameraFocusSeq;
       final dom.Vector2? target = viewModel.cameraFocusTarget;
       if (target != null) {
-        camera.viewfinder.position =
-            _clampCameraPos(Vector2(target.x, target.y), engine.config.world);
+        final double offsetY =
+            viewModel.followedHeroId != null ? _heroSheetCameraOffsetY() : 0.0;
+        camera.viewfinder.position = _clampCameraPos(
+          Vector2(target.x, target.y + offsetY),
+          engine.config.world,
+        );
+      }
+    } else {
+      final String? followId = viewModel.followedHeroId;
+      if (followId != null) {
+        final Vector2? worldPos = _resolveFollowedHeroWorldPos(followId);
+        if (worldPos != null) {
+          final Vector2 desired = _clampCameraPos(
+            Vector2(worldPos.x, worldPos.y + _heroSheetCameraOffsetY()),
+            engine.config.world,
+          );
+          final double alpha = 1.0 - math.exp(-10.0 * dt.clamp(0.0, 0.1));
+          camera.viewfinder.position = Vector2(
+            camera.viewfinder.position.x +
+                (desired.x - camera.viewfinder.position.x) * alpha,
+            camera.viewfinder.position.y +
+                (desired.y - camera.viewfinder.position.y) * alpha,
+          );
+        }
       }
     }
     if (viewModel.isBgmMuted != _lastBgmMuted) {
@@ -157,11 +179,50 @@ class HerdingHeroesGame extends FlameGame
   @override
   void onDragUpdate(DragUpdateEvent event) {
     super.onDragUpdate(event);
+    if (event.localDelta.length2 > 0.01) {
+      viewModel.stopFollowingHero();
+    }
     final dom.WorldConfig w = engine.config.world;
     final double currentZoom = camera.viewfinder.zoom;
     final Vector2 nextPos =
         camera.viewfinder.position - (event.localDelta / currentZoom);
     camera.viewfinder.position = _clampCameraPos(nextPos, w);
+  }
+
+  Vector2? _resolveFollowedHeroWorldPos(String heroId) {
+    dom.HeroEntity? hero;
+    for (final dom.HeroEntity h in engine.heroes) {
+      if (h.id == heroId) {
+        hero = h;
+        break;
+      }
+    }
+    if (hero == null) {
+      viewModel.stopFollowingHero();
+      return null;
+    }
+    // Inside Set-Piece Dungeons, hero.position is chamber-local ([0..360] x [0..240]);
+    // follow the portal's world coordinates instead of jumping to the origin.
+    if (hero.state == dom.HeroState.dungeonCombat &&
+        hero.activeDungeonId != null) {
+      for (final dom.DungeonPortalState portal in engine.dungeonPortals) {
+        if (portal.config.id == hero.activeDungeonId) {
+          return Vector2(portal.position.x, portal.position.y);
+        }
+      }
+    }
+    return Vector2(hero.position.x, hero.position.y);
+  }
+
+  double _heroSheetCameraOffsetY() {
+    if (!hasLayout) {
+      return 0.0;
+    }
+    final double zoom = camera.viewfinder.zoom;
+    if (!zoom.isFinite || zoom <= 0.0) {
+      return 0.0;
+    }
+    return (camera.viewport.size.y * 0.16) / zoom;
   }
 
   @override

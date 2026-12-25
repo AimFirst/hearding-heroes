@@ -817,6 +817,18 @@
       "healAmount": 110
     },
     {
+      "id": "potion_superior_draught",
+      "name": "Superior Vitality Draught",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 10,
+      "minCharterStar": 3,
+      "unlockCost": 380,
+      "price": 90,
+      "healAmount": 190
+    },
+    {
       "id": "potion_heroic_elixir",
       "name": "Heroic Elixir",
       "type": "consumable",
@@ -827,6 +839,18 @@
       "unlockCost": 600,
       "price": 140,
       "healAmount": 280
+    },
+    {
+      "id": "potion_sovereign_panacea",
+      "name": "Sovereign Panacea",
+      "type": "consumable",
+      "buildingId": "apothecary",
+      "classReq": null,
+      "minLevel": 20,
+      "minCharterStar": 5,
+      "unlockCost": 1500,
+      "price": 320,
+      "healAmount": 480
     },
     {
       "id": "pastry_croissant",
@@ -853,6 +877,45 @@
       "price": 60,
       "hasteBonus": 0.25,
       "buffDurationSec": 60.0
+    },
+    {
+      "id": "pastry_spiced_brioche",
+      "name": "Spiced Brioche Loaf",
+      "type": "pastry",
+      "buildingId": "cozy_bakery",
+      "classReq": null,
+      "minLevel": 11,
+      "minCharterStar": 3,
+      "unlockCost": 580,
+      "price": 110,
+      "hasteBonus": 0.32,
+      "buffDurationSec": 72.0
+    },
+    {
+      "id": "pastry_golden_strudel",
+      "name": "Golden Apple Strudel",
+      "type": "pastry",
+      "buildingId": "cozy_bakery",
+      "classReq": null,
+      "minLevel": 15,
+      "minCharterStar": 4,
+      "unlockCost": 1100,
+      "price": 210,
+      "hasteBonus": 0.4,
+      "buffDurationSec": 85.0
+    },
+    {
+      "id": "pastry_royal_galette",
+      "name": "Royal Crown Galette",
+      "type": "pastry",
+      "buildingId": "cozy_bakery",
+      "classReq": null,
+      "minLevel": 20,
+      "minCharterStar": 5,
+      "unlockCost": 2200,
+      "price": 420,
+      "hasteBonus": 0.5,
+      "buffDurationSec": 100.0
     },
     {
       "id": "wpn_bronze_sword",
@@ -2044,8 +2107,8 @@
         "x": 1060.0,
         "y": 1740.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 8.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 6.0,
       "ring": 1,
       "requiredCharterStar": 1
     },
@@ -2056,8 +2119,20 @@
         "x": 2140.0,
         "y": 1690.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 12.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 8.0,
+      "ring": 1,
+      "requiredCharterStar": 1
+    },
+    {
+      "id": "camp_goblins_wnw",
+      "monsterId": "thorn_goblin",
+      "position": {
+        "x": 1020.0,
+        "y": 1320.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 8.0,
       "ring": 1,
       "requiredCharterStar": 1
     },
@@ -2068,8 +2143,8 @@
         "x": 1230.0,
         "y": 990.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 18.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 11.0,
       "ring": 1,
       "requiredCharterStar": 1
     },
@@ -2080,8 +2155,8 @@
         "x": 2100.0,
         "y": 2240.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 18.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 11.0,
       "ring": 1,
       "requiredCharterStar": 1
     },
@@ -2089,11 +2164,23 @@
       "id": "camp_golems_e",
       "monsterId": "moss_golem",
       "position": {
-        "x": 2520.0,
-        "y": 1460.0
+        "x": 2620.0,
+        "y": 1180.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 22.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 13.0,
+      "ring": 2,
+      "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_golems_w",
+      "monsterId": "moss_golem",
+      "position": {
+        "x": 360.0,
+        "y": 1520.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 13.0,
       "ring": 2,
       "requiredCharterStar": 2
     },
@@ -2104,8 +2191,20 @@
         "x": 980.0,
         "y": 2360.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 22.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 13.0,
+      "ring": 2,
+      "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_shaman_se",
+      "monsterId": "mire_lurker_shaman",
+      "position": {
+        "x": 2440.0,
+        "y": 2500.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 13.0,
       "ring": 2,
       "requiredCharterStar": 2
     },
@@ -2113,23 +2212,83 @@
       "id": "camp_hydra_s",
       "monsterId": "deep_swamp_hydra",
       "position": {
-        "x": 1720.0,
-        "y": 2660.0
+        "x": 1960.0,
+        "y": 2740.0
       },
-      "spawnCount": 1,
-      "respawnDelaySec": 32.0,
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0,
       "ring": 2,
       "requiredCharterStar": 2
+    },
+    {
+      "id": "camp_golems_nw",
+      "monsterId": "moss_golem",
+      "position": {
+        "x": 520.0,
+        "y": 1020.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 12.0,
+      "ring": 2,
+      "requiredCharterStar": 3
+    },
+    {
+      "id": "camp_shaman_ne",
+      "monsterId": "mire_lurker_shaman",
+      "position": {
+        "x": 2220.0,
+        "y": 560.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 12.0,
+      "ring": 2,
+      "requiredCharterStar": 3
+    },
+    {
+      "id": "camp_hydra_sw",
+      "monsterId": "deep_swamp_hydra",
+      "position": {
+        "x": 1240.0,
+        "y": 2760.0
+      },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0,
+      "ring": 2,
+      "requiredCharterStar": 3
+    },
+    {
+      "id": "camp_hydra_e",
+      "monsterId": "deep_swamp_hydra",
+      "position": {
+        "x": 2840.0,
+        "y": 1740.0
+      },
+      "spawnCount": 2,
+      "respawnDelaySec": 18.0,
+      "ring": 2,
+      "requiredCharterStar": 3
     },
     {
       "id": "camp_dreadknight_n",
       "monsterId": "briar_dreadknight",
       "position": {
-        "x": 1680.0,
-        "y": 560.0
+        "x": 1140.0,
+        "y": 540.0
       },
-      "spawnCount": 2,
-      "respawnDelaySec": 30.0,
+      "spawnCount": 3,
+      "respawnDelaySec": 16.0,
+      "ring": 3,
+      "requiredCharterStar": 4
+    },
+    {
+      "id": "camp_dreadknight_w",
+      "monsterId": "briar_dreadknight",
+      "position": {
+        "x": 460.0,
+        "y": 1980.0
+      },
+      "spawnCount": 3,
+      "respawnDelaySec": 16.0,
       "ring": 3,
       "requiredCharterStar": 4
     },
@@ -2140,8 +2299,20 @@
         "x": 2680.0,
         "y": 560.0
       },
-      "spawnCount": 1,
-      "respawnDelaySec": 45.0,
+      "spawnCount": 2,
+      "respawnDelaySec": 22.0,
+      "ring": 3,
+      "requiredCharterStar": 4
+    },
+    {
+      "id": "camp_wyrm_se",
+      "monsterId": "glacial_wyrm",
+      "position": {
+        "x": 2820.0,
+        "y": 2660.0
+      },
+      "spawnCount": 2,
+      "respawnDelaySec": 22.0,
       "ring": 3,
       "requiredCharterStar": 4
     }

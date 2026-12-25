@@ -1193,14 +1193,22 @@ class SimulationEngine {
         continue;
       }
       if (h.isInsideBuilding) {
+        final BuildingState? curBuilding = buildings[h.insideBuildingId!];
         h.insideBuildingId = null;
         h.buildingVisitRemaining = 0.0;
-        final Vector2 gatePos =
-            config.world.gatePositionForGrid(frontierSiege.targetGate, activeTownGridSize);
-        h.position = Vector2(
-          (h.position.x + gatePos.x) * 0.5,
-          (h.position.y + gatePos.y) * 0.5,
-        );
+        if (curBuilding != null) {
+          final String? plotId = curBuilding.plotId;
+          final TownPlot? plot =
+              plotId != null ? TownLayoutCatalog.byId(plotId) : null;
+          h.position = plot != null
+              ? plot.doorwayPosition(
+                  config.world.townCenter.x,
+                  config.world.townCenter.y,
+                )
+              : curBuilding.position.clone();
+          h.doorTransitionRemaining = 0.28;
+          curBuilding.doorGlowRemaining = 0.45;
+        }
       }
       h.state = HeroState.patrolHunt;
       h.targetMonsterId = boss.id;
@@ -1595,6 +1603,7 @@ class SimulationEngine {
       heroes: heroes,
       events: _pendingEvents,
     );
+    final bool wasSiegeActive = frontierSiege.phase == SiegePhase.active;
     frontierSiege.tick(
       dt: dt,
       enemyStatMultiplier: accountMeta.enemyStatMultiplier,
@@ -1607,6 +1616,9 @@ class SimulationEngine {
       setTreasury: (int val) => treasuryGold = math.max(0, val),
       events: _pendingEvents,
     );
+    if (!wasSiegeActive && frontierSiege.phase == SiegePhase.active) {
+      soundSiegeAlarm();
+    }
 
     // 4. Advance the invulnerable Inn Rescue Cart.
     final BuildingState? inn = buildings['inn_cozy_tavern'];
@@ -1647,6 +1659,7 @@ class SimulationEngine {
       charterStarRank: charterStarRank,
       plazaPos: config.world.townCenter,
       events: _pendingEvents,
+      ownedCopiesOf: accountMeta.relicVault.copiesOf,
     );
 
     // 6. Prevent outdoor heroes and monsters from stacking on top of each other.
@@ -2924,6 +2937,7 @@ class SimulationEngine {
       charterStarRank: charterStarRank,
       plazaPos: config.world.townCenter,
       events: _pendingEvents,
+      ownedCopiesOf: accountMeta.relicVault.copiesOf,
     );
     return true;
   }
@@ -3275,14 +3289,21 @@ class SimulationEngine {
       final int aliveCount = monsters
           .where((MonsterEntity m) => m.campId == camp.id && m.isAlive)
           .length;
-      if (aliveCount > 0) {
+      if (aliveCount >= camp.spawnCount) {
         camp.respawnTimer = camp.respawnDelaySec;
         continue;
       }
       camp.respawnTimer -= dt;
       if (camp.respawnTimer <= 0.0) {
-        _spawnCampWave(camp);
-        camp.respawnTimer = camp.respawnDelaySec;
+        if (aliveCount == 0) {
+          _spawnCampWave(camp);
+          camp.respawnTimer = camp.respawnDelaySec;
+        } else {
+          _spawnCampMonster(camp, aliveCount);
+          camp.respawnTimer = aliveCount + 1 >= camp.spawnCount
+              ? camp.respawnDelaySec
+              : (camp.respawnDelaySec * 0.55).clamp(3.0, 20.0);
+        }
       }
     }
   }
@@ -3751,6 +3772,12 @@ class SimulationEngine {
   }
 
   void _spawnCampWave(MonsterCamp camp) {
+    for (int i = 0; i < camp.spawnCount; i++) {
+      _spawnCampMonster(camp, i);
+    }
+  }
+
+  void _spawnCampMonster(MonsterCamp camp, int slotIndex) {
     final MonsterArchetypeConfig? arch = config.monsters[camp.monsterId];
     if (arch == null) {
       return;
@@ -3758,43 +3785,43 @@ class SimulationEngine {
     final double statMult = accountMeta.enemyStatMultiplier;
     final double rewardMult = accountMeta.enemyRewardMultiplier;
     final String displayName = currentBiome.skinNameFor(arch.id, arch.name);
-    for (int i = 0; i < camp.spawnCount; i++) {
-      final double angle =
-          (i * math.pi) + (_random.nextDouble() - 0.5) * 0.6;
-      final double radius = 26.0 + i * 10.0;
-      final Vector2 spawnPos = Vector2(
-        (camp.position.x + math.cos(angle) * radius)
-            .clamp(32.0, config.world.width - 32.0),
-        (camp.position.y + math.sin(angle) * radius)
-            .clamp(32.0, config.world.height - 32.0),
-      );
-      monsters.add(
-        MonsterEntity(
-          id: '${camp.id}_${_nextMonsterSeq++}',
-          archetypeId: arch.id,
-          campId: camp.id,
-          name: displayName,
-          level: arch.level,
-          maxHp: math.max(1, (arch.maxHp * statMult).round()),
-          atk: math.max(1, (arch.atk * statMult).round()),
-          def: arch.def,
-          moveSpeed: arch.moveSpeedPxPerSec,
-          attackInterval: arch.attackIntervalSec,
-          xpReward: math.max(1, (arch.xpReward * rewardMult).round()),
-          goldDrop: math.max(1, (arch.goldDrop * rewardMult).round()),
-          position: spawnPos,
-          homePosition: camp.position,
-          ring: arch.ring,
-          visualScale: arch.visualScale,
-          isElite: arch.isElite,
-          signatureSkillId: arch.signatureSkillId,
-          signatureCooldownSec: arch.signatureCooldownSec,
-          attackRangePx: arch.attackRangePx,
-          bossShardDropChance: arch.bossShardDropChance,
-          bossShardDropCount: arch.bossShardDropCount,
-        ),
-      );
-    }
+    final int count = math.max(1, camp.spawnCount);
+    final double angle =
+        ((slotIndex % count) * (math.pi * 2.0 / count)) +
+            (_random.nextDouble() - 0.5) * 0.6;
+    final double radius = 26.0 + (slotIndex % 3) * 10.0;
+    final Vector2 spawnPos = Vector2(
+      (camp.position.x + math.cos(angle) * radius)
+          .clamp(32.0, config.world.width - 32.0),
+      (camp.position.y + math.sin(angle) * radius)
+          .clamp(32.0, config.world.height - 32.0),
+    );
+    monsters.add(
+      MonsterEntity(
+        id: '${camp.id}_${_nextMonsterSeq++}',
+        archetypeId: arch.id,
+        campId: camp.id,
+        name: displayName,
+        level: arch.level,
+        maxHp: math.max(1, (arch.maxHp * statMult).round()),
+        atk: math.max(1, (arch.atk * statMult).round()),
+        def: arch.def,
+        moveSpeed: arch.moveSpeedPxPerSec,
+        attackInterval: arch.attackIntervalSec,
+        xpReward: math.max(1, (arch.xpReward * rewardMult).round()),
+        goldDrop: math.max(1, (arch.goldDrop * rewardMult).round()),
+        position: spawnPos,
+        homePosition: camp.position,
+        ring: arch.ring,
+        visualScale: arch.visualScale,
+        isElite: arch.isElite,
+        signatureSkillId: arch.signatureSkillId,
+        signatureCooldownSec: arch.signatureCooldownSec,
+        attackRangePx: arch.attackRangePx,
+        bossShardDropChance: arch.bossShardDropChance,
+        bossShardDropCount: arch.bossShardDropCount,
+      ),
+    );
   }
 
   void _resolveEntitySeparation(double dt) {

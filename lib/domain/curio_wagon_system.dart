@@ -48,11 +48,28 @@ class CurioWagonSystem {
   /// Maximum offers the player may pin across rotations/departures.
   static const int maxPinnedOffers = 1;
 
+  /// Escalating price multiplier per copy of a relic already owned (`★1` easy,
+  /// higher stars significantly more expensive).
+  static const double copyPriceMultiplier = 1.75;
+
+  /// Hard cap on individual Curio Wagon relic offer prices.
+  static const int maxRelicOfferPrice = 500000;
+
   /// Escalating cost multiplier for manual early summons/refreshes.
   static const double refreshCostMultiplier = 1.5;
 
   /// Hard cap on manual summon/refresh cost.
   static const int maxSummonCost = 500000;
+
+  /// Computes the Treasury gold price for [relic] scaled exponentially by
+  /// [ownedCopies] so discovering `★1` is affordable while leveling higher stars
+  /// grows steeply.
+  static int priceForRelic(TownRelicDefinition relic, int ownedCopies) {
+    final int copies = ownedCopies.clamp(0, TownRelicCatalog.maxCopies);
+    final num raw = relic.curioBasePrice * math.pow(copyPriceMultiplier, copies);
+    final int rounded = (raw / 5.0).round() * 5;
+    return rounded.clamp(50, maxRelicOfferPrice);
+  }
 
   /// Charter-scaled base Treasury gold cost to summon or refresh the wagon.
   static const Map<int, int> charterBaseSummonCosts = <int, int>{
@@ -93,6 +110,7 @@ class CurioWagonSystem {
     required int charterStarRank,
     required Vector2 plazaPos,
     required List<SimulationEvent> events,
+    int Function(String relicId)? ownedCopiesOf,
   }) {
     if (dt <= 0.0) {
       return false;
@@ -105,7 +123,7 @@ class CurioWagonSystem {
       isVisiting = true;
       timerSec = stayDurationSec;
       manualSummonCount = 0;
-      _rollOffers(charterStarRank);
+      _rollOffers(charterStarRank, ownedCopiesOf: ownedCopiesOf);
       events.add(
         SimulationEvent(
           type: SimulationEventType.curioWagonArrived,
@@ -133,13 +151,14 @@ class CurioWagonSystem {
     required int charterStarRank,
     required Vector2 plazaPos,
     required List<SimulationEvent> events,
+    int Function(String relicId)? ownedCopiesOf,
   }) {
     manualSummonCount += 1;
     final bool wasAway = !isVisiting;
     isVisiting = true;
     timerSec = stayDurationSec;
     offers.removeWhere((CurioOffer o) => !o.isPinned || o.isPurchased);
-    _rollOffers(charterStarRank);
+    _rollOffers(charterStarRank, ownedCopiesOf: ownedCopiesOf);
     events.add(
       SimulationEvent(
         type: SimulationEventType.curioWagonArrived,
@@ -255,12 +274,13 @@ class CurioWagonSystem {
     offers.removeWhere((CurioOffer o) => !o.isPinned || o.isPurchased);
   }
 
-  void _rollOffers(int charterStarRank) {
+  void _rollOffers(
+    int charterStarRank, {
+    int Function(String relicId)? ownedCopiesOf,
+  }) {
     final Set<String> usedRelicIds = <String>{
       for (final CurioOffer o in offers) o.relicId,
     };
-    final int star = charterStarRank.clamp(1, 5);
-    final double priceScale = 1.0 + (star - 1) * 0.45;
 
     while (offers.length < offerSlots) {
       final List<TownRelicDefinition> available = TownRelicCatalog.curioPool
@@ -270,7 +290,8 @@ class CurioWagonSystem {
           available.isNotEmpty ? available : TownRelicCatalog.curioPool;
       final TownRelicDefinition picked = pool[_random.nextInt(pool.length)];
       usedRelicIds.add(picked.id);
-      final int price = math.max(50, (picked.curioBasePrice * priceScale).round());
+      final int ownedCopies = ownedCopiesOf?.call(picked.id) ?? 0;
+      final int price = priceForRelic(picked, ownedCopies);
       final int seq = nextOfferSeq++;
       offers.add(
         CurioOffer(

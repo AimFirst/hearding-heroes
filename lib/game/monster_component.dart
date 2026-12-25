@@ -279,8 +279,18 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
         sprite.width.toDouble(),
         sprite.height.toDouble(),
       );
-      final double drawSize =
-          monster.archetypeId == 'timber_wolf' ? 42.0 : 36.0;
+      final double drawSize = switch (monster.archetypeId) {
+        'deep_swamp_hydra' || 'glacial_wyrm' => 46.0,
+        'timber_wolf' ||
+        'moss_golem' ||
+        'mire_lurker_shaman' ||
+        'briar_dreadknight' ||
+        'forest_boar_alpha' ||
+        'gilded_goblin' =>
+          42.0,
+        'golden_slime' => 38.0,
+        _ => 36.0,
+      };
       final Rect dst = Rect.fromCenter(
         center: Offset.zero,
         width: drawSize,
@@ -402,94 +412,171 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
           _outlinePaint,
         );
       case 'starlight_stag':
-        _fillPaint.color = const Color(0xFFFFF59D);
+        // Graceful golden-cream celestial stag with glowing crystal antlers.
+        _fillPaint.color = const Color(0xFFFFF3C4);
         canvas.drawOval(
-          Rect.fromCenter(center: center + const Offset(0, 4), width: 26, height: 18),
+          Rect.fromCenter(center: center + const Offset(2, 5), width: 26, height: 15),
           _fillPaint,
         );
         canvas.drawOval(
-          Rect.fromCenter(center: center + const Offset(0, 4), width: 26, height: 18),
+          Rect.fromCenter(center: center + const Offset(2, 5), width: 26, height: 15),
           _outlinePaint,
         );
-        canvas.drawCircle(center + const Offset(-7, -8), 7.5, _fillPaint);
-        canvas.drawCircle(center + const Offset(-7, -8), 7.5, _outlinePaint);
-        _goldenAuraPaint.color = const Color(0xFFFFCA28);
-        canvas.drawLine(
-          center + const Offset(-10, -14),
-          center + const Offset(-16, -24),
-          _goldenAuraPaint,
-        );
-        canvas.drawLine(
-          center + const Offset(-4, -14),
-          center + const Offset(2, -24),
-          _goldenAuraPaint,
-        );
+        canvas.drawLine(center + const Offset(-7, 10), center + const Offset(-8, 16), _outlinePaint);
+        canvas.drawLine(center + const Offset(7, 10), center + const Offset(8, 16), _outlinePaint);
+        canvas.drawCircle(center + const Offset(-8, -6), 7.5, _fillPaint);
+        canvas.drawCircle(center + const Offset(-8, -6), 7.5, _outlinePaint);
+        _goldenAuraPaint.color = const Color(0xFFFFE082);
+        canvas.drawLine(center + const Offset(-10, -12), center + const Offset(-16, -24), _goldenAuraPaint);
+        canvas.drawLine(center + const Offset(-13, -18), center + const Offset(-19, -17), _goldenAuraPaint);
+        canvas.drawLine(center + const Offset(-5, -12), center + const Offset(1, -24), _goldenAuraPaint);
+        canvas.drawLine(center + const Offset(-2, -18), center + const Offset(4, -17), _goldenAuraPaint);
+        _fillPaint.color = const Color(0xFF4FC3F7);
+        canvas.drawCircle(center + const Offset(-10, -7), 1.8, _fillPaint);
+        _fillPaint.color = const Color(0xFFFFF8E1);
+        canvas.drawCircle(center + const Offset(-16, -24), 2.1, _fillPaint);
+        canvas.drawCircle(center + const Offset(1, -24), 2.1, _fillPaint);
       case 'moss_golem':
-        _fillPaint.color = const Color(0xFF78909C);
+        // Chunky mossy stone torso with glowing emerald eyes and shoulder mushrooms.
+        _fillPaint.color = const Color(0xFF8D857B);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 30.0, height: 28.0),
+            Rect.fromCenter(center: center + const Offset(0, 2), width: 30.0, height: 26.0),
             const Radius.circular(8.0),
           ),
           _fillPaint,
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 30.0, height: 28.0),
+            Rect.fromCenter(center: center + const Offset(0, 2), width: 30.0, height: 26.0),
             const Radius.circular(8.0),
           ),
           _outlinePaint,
         );
         _fillPaint.color = const Color(0xFF66BB6A);
         canvas.drawOval(
-          Rect.fromCenter(center: center + const Offset(0, -10.0), width: 22, height: 8),
+          Rect.fromCenter(center: center + const Offset(0, -9.0), width: 24, height: 10),
           _fillPaint,
         );
+        _fillPaint.color = const Color(0xFF69F0AE);
+        canvas.drawCircle(center + const Offset(-5, -1.5), 2.5, _fillPaint);
+        canvas.drawCircle(center + const Offset(5, -1.5), 2.5, _fillPaint);
+        _fillPaint.color = const Color(0xFFE53935);
+        canvas.drawCircle(center + const Offset(-7, -13), 3.0, _fillPaint);
+        canvas.drawCircle(center + const Offset(8, -12), 2.5, _fillPaint);
       case 'mire_lurker_shaman':
-        _fillPaint.color = const Color(0xFF26A69A);
-        canvas.drawCircle(center, 14.0, _fillPaint);
-        canvas.drawCircle(center, 14.0, _outlinePaint);
-        _fillPaint.color = const Color(0xFFFFD54F);
-        canvas.drawCircle(center + const Offset(-10, -10), 4.0, _fillPaint);
-      case 'deep_swamp_hydra':
-        _fillPaint.color = const Color(0xFF1B5E20);
+        // Tattered bog cloak, horned driftwood mask & glowing totem orb.
+        _fillPaint.color = const Color(0xFF2E6F5E);
+        final Path cloak = Path()
+          ..moveTo(center.dx - 13, center.dy + 14)
+          ..lineTo(center.dx - 9, center.dy - 6)
+          ..lineTo(center.dx + 9, center.dy - 6)
+          ..lineTo(center.dx + 13, center.dy + 14)
+          ..close();
+        canvas.drawPath(cloak, _fillPaint);
+        canvas.drawPath(cloak, _outlinePaint);
+        _fillPaint.color = const Color(0xFF8D6E63);
         canvas.drawOval(
-          Rect.fromCenter(center: center + const Offset(0, 6), width: 30, height: 18),
+          Rect.fromCenter(center: center + const Offset(0, -5), width: 18, height: 20),
           _fillPaint,
         );
-        for (final double hx in <double>[-10.0, 0.0, 10.0]) {
-          canvas.drawCircle(center + Offset(hx, -8.0), 6.5, _fillPaint);
-          canvas.drawCircle(center + Offset(hx, -8.0), 6.5, _outlinePaint);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, -5), width: 18, height: 20),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFFFFCA28);
+        canvas.drawCircle(center + const Offset(-3.5, -5), 2.2, _fillPaint);
+        canvas.drawCircle(center + const Offset(3.5, -5), 2.2, _fillPaint);
+        canvas.drawLine(
+          center + const Offset(-14, 12),
+          center + const Offset(-14, -10),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFF64FFDA);
+        canvas.drawCircle(center + const Offset(-14, -11), 3.8, _fillPaint);
+      case 'deep_swamp_hydra':
+        // Coiled three-headed emerald-teal swamp serpent.
+        _fillPaint.color = const Color(0xFF26897E);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 7), width: 32, height: 16),
+          _fillPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 7), width: 32, height: 16),
+          _outlinePaint,
+        );
+        for (final Offset hp in const <Offset>[
+          Offset(-11, -6),
+          Offset(0, -11),
+          Offset(11, -6),
+        ]) {
+          canvas.drawLine(center + const Offset(0, 5), center + hp, _outlinePaint);
+          canvas.drawCircle(center + hp, 6.0, _fillPaint);
+          canvas.drawCircle(center + hp, 6.0, _outlinePaint);
         }
+        _fillPaint.color = const Color(0xFFFFB74D);
+        canvas.drawCircle(center + const Offset(-11, -6.5), 1.6, _fillPaint);
+        canvas.drawCircle(center + const Offset(0, -11.5), 1.8, _fillPaint);
+        canvas.drawCircle(center + const Offset(11, -6.5), 1.6, _fillPaint);
       case 'briar_dreadknight':
-        _fillPaint.color = const Color(0xFF4A148C);
+        // Horned dark-iron helm, royal-violet visor & thorn greatsword.
+        _fillPaint.color = const Color(0xFF4B3D52);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 24, height: 28),
+            Rect.fromCenter(center: center + const Offset(0, 2), width: 24, height: 26),
             const Radius.circular(6.0),
           ),
           _fillPaint,
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: 24, height: 28),
+            Rect.fromCenter(center: center + const Offset(0, 2), width: 24, height: 26),
             const Radius.circular(6.0),
           ),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFFEA80FC);
+        canvas.drawRect(
+          Rect.fromCenter(center: center + const Offset(0, -4), width: 12, height: 3.2),
+          _fillPaint,
+        );
+        _fillPaint.color = const Color(0xFFB0BEC5);
+        canvas.drawRect(
+          Rect.fromCenter(center: center + const Offset(-15, -2), width: 4.5, height: 22),
+          _fillPaint,
+        );
+        canvas.drawRect(
+          Rect.fromCenter(center: center + const Offset(-15, -2), width: 4.5, height: 22),
           _outlinePaint,
         );
       case 'glacial_wyrm':
-        _fillPaint.color = const Color(0xFF29B6F6);
+        // Crystalline frosty sky-blue dragon silhouette with dorsal spines & cyan eyes.
+        _fillPaint.color = const Color(0xFF81D4FA);
         canvas.drawOval(
-          Rect.fromCenter(center: center, width: 34, height: 24),
+          Rect.fromCenter(center: center + const Offset(0, 3), width: 32, height: 20),
           _fillPaint,
         );
         canvas.drawOval(
-          Rect.fromCenter(center: center, width: 34, height: 24),
+          Rect.fromCenter(center: center + const Offset(0, 3), width: 32, height: 20),
           _outlinePaint,
         );
+        final Path hornL = Path()
+          ..moveTo(center.dx - 11, center.dy - 6)
+          ..lineTo(center.dx - 15, center.dy - 17)
+          ..lineTo(center.dx - 5, center.dy - 8)
+          ..close();
+        final Path hornR = Path()
+          ..moveTo(center.dx + 5, center.dy - 8)
+          ..lineTo(center.dx + 14, center.dy - 16)
+          ..lineTo(center.dx + 11, center.dy - 6)
+          ..close();
         _fillPaint.color = const Color(0xFFE1F5FE);
-        canvas.drawCircle(center + const Offset(-10, -10), 4.5, _fillPaint);
-        canvas.drawCircle(center + const Offset(10, -10), 4.5, _fillPaint);
+        canvas.drawPath(hornL, _fillPaint);
+        canvas.drawPath(hornL, _outlinePaint);
+        canvas.drawPath(hornR, _fillPaint);
+        canvas.drawPath(hornR, _outlinePaint);
+        canvas.drawCircle(center + const Offset(-6, -2), 2.4, _fillPaint);
+        canvas.drawCircle(center + const Offset(4, -2), 2.4, _fillPaint);
       default:
         final Color baseColor = monster.isSlowed
             ? const Color(0xFF4FC3F7)

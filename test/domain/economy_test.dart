@@ -313,6 +313,43 @@ void main() {
     expect(engine.unlockItem('pastry_croissant'), isTrue);
     expect(engine.unlockItem('pastry_sweetroll'), isFalse); // Still needs 3*
 
+    // Unlock all 5 Apothecary & 5 Bakery tiers sequentially up to 5* Charter.
+    engine.charterStarRank = 3;
+    engine.treasuryGold = 50000;
+    expect(engine.unlockItem('potion_superior_draught'), isTrue);
+    expect(engine.unlockItem('pastry_sweetroll'), isTrue);
+    expect(engine.unlockItem('pastry_spiced_brioche'), isTrue);
+    expect(engine.unlockItem('pastry_golden_strudel'), isFalse); // Needs 4*
+
+    engine.charterStarRank = 4;
+    expect(engine.unlockItem('potion_heroic_elixir'), isTrue);
+    expect(engine.unlockItem('potion_sovereign_panacea'), isFalse); // Needs 5*
+    expect(engine.unlockItem('pastry_golden_strudel'), isTrue);
+    expect(engine.unlockItem('pastry_royal_galette'), isFalse); // Needs 5*
+
+    engine.charterStarRank = 5;
+    expect(engine.unlockItem('potion_sovereign_panacea'), isTrue);
+    expect(engine.unlockItem('pastry_royal_galette'), isTrue);
+
+    // Top-tier pastry applies +50% haste to hero.
+    final ItemDefinition galette = engine.config.items
+        .firstWhere((ItemDefinition i) => i.id == 'pastry_royal_galette');
+    squire.pocketGold = 500;
+    squire.pastryBuffRemaining = 0.0;
+    expect(
+      engine.economy.buyPastry(
+        hero: squire,
+        pastry: galette,
+        unlockedItemIds: engine.unlockedItemIds,
+        bakery: engine.buildings['cozy_bakery'],
+        smithy: engine.buildings['weapon_smithy'],
+        getTreasury: () => engine.treasuryGold,
+        setTreasury: (int val) => engine.treasuryGold = val,
+      ),
+      isTrue,
+    );
+    expect(squire.pastryHasteBonus, greaterThanOrEqualTo(0.50));
+
     // 7. Found a New Charter resets unlockedItemIds.
     engine.charterStarRank = 5;
     engine.apexSovereignDefeated = true;

@@ -1911,6 +1911,163 @@ class DioramaWorld extends World {
           Rect.fromCenter(center: c + const Offset(18, 9), width: 9, height: 4),
           Paint()..color = const Color(0xFF5A9A4E),
         );
+      } else if (camp.monsterId == 'moss_golem') {
+        final ui.Image? lairImg =
+            assets.sprite('environment/camp_moss_golem_ruins.png');
+        if (lairImg != null) {
+          const double drawW = 74.0;
+          final double drawH = drawW * (lairImg.height / lairImg.width);
+          canvas.drawImageRect(
+            lairImg,
+            Rect.fromLTWH(0, 0, lairImg.width.toDouble(), lairImg.height.toDouble()),
+            Rect.fromCenter(center: c + const Offset(-6.0, -14.0), width: drawW, height: drawH),
+            spritePaint,
+          );
+        } else {
+          final Paint stone = Paint()
+            ..color = Color.fromRGBO(124, 132, 130, alphaScale);
+          final Paint rune = Paint()
+            ..color = const Color(0xFF69F0AE).withValues(alpha: alphaScale);
+          for (final Offset sp in const <Offset>[
+            Offset(-20, -10),
+            Offset(0, -18),
+            Offset(20, -8),
+          ]) {
+            final RRect monolith = RRect.fromRectAndRadius(
+              Rect.fromCenter(center: c + sp, width: 11.0, height: 24.0),
+              const Radius.circular(3.5),
+            );
+            canvas.drawRRect(monolith, stone);
+            canvas.drawRRect(monolith, ink);
+            canvas.drawCircle(c + sp + const Offset(0, -3.0), 2.4, rune);
+          }
+        }
+        _paintMushroom(canvas, c + const Offset(28, 12), ink);
+      } else if (camp.monsterId == 'mire_lurker_shaman') {
+        final ui.Image? lairImg =
+            assets.sprite('environment/camp_shaman_hut.png');
+        if (lairImg != null) {
+          const double drawH = 66.0;
+          final double drawW = drawH * (lairImg.width / lairImg.height);
+          canvas.drawImageRect(
+            lairImg,
+            Rect.fromLTWH(0, 0, lairImg.width.toDouble(), lairImg.height.toDouble()),
+            Rect.fromCenter(center: c + const Offset(-8.0, -16.0), width: drawW, height: drawH),
+            spritePaint,
+          );
+        } else {
+          // Stilted bog hut fallback + bubbling teal cauldron.
+          final Path roof = Path()
+            ..moveTo(c.dx - 28, c.dy - 10)
+            ..lineTo(c.dx - 8, c.dy - 30)
+            ..lineTo(c.dx + 12, c.dy - 10)
+            ..close();
+          canvas.drawPath(
+            roof,
+            Paint()..color = Color.fromRGBO(121, 102, 68, alphaScale),
+          );
+          canvas.drawPath(roof, ink);
+        }
+        // Subtle bog lantern glow halo.
+        canvas.drawCircle(
+          c + const Offset(16, 6),
+          14.0,
+          Paint()..color = const Color(0x3364FFDA).withValues(alpha: 0.22 * alphaScale),
+        );
+      } else if (camp.monsterId == 'deep_swamp_hydra') {
+        final ui.Image? lairImg =
+            assets.sprite('environment/camp_hydra_nest.png');
+        if (lairImg != null) {
+          const double drawW = 86.0;
+          final double drawH = drawW * (lairImg.height / lairImg.width);
+          canvas.drawImageRect(
+            lairImg,
+            Rect.fromLTWH(0, 0, lairImg.width.toDouble(), lairImg.height.toDouble()),
+            Rect.fromCenter(center: c + const Offset(0.0, -8.0), width: drawW, height: drawH),
+            spritePaint,
+          );
+        } else {
+          canvas.drawOval(
+            Rect.fromCenter(center: c + const Offset(0, -4), width: 64, height: 34),
+            Paint()..color = Color.fromRGBO(38, 137, 126, alphaScale),
+          );
+          canvas.drawOval(
+            Rect.fromCenter(center: c + const Offset(0, -4), width: 64, height: 34),
+            ink,
+          );
+          for (final Offset ep in const <Offset>[
+            Offset(-6, -16),
+            Offset(4, -18),
+          ]) {
+            canvas.drawOval(
+              Rect.fromCenter(center: c + ep, width: 9, height: 12),
+              Paint()..color = const Color(0xFFE6EE9C),
+            );
+            canvas.drawOval(
+              Rect.fromCenter(center: c + ep, width: 9, height: 12),
+              ink,
+            );
+          }
+        }
+      } else if (camp.monsterId == 'briar_dreadknight') {
+        final ui.Image? lairImg =
+            assets.sprite('environment/camp_dreadknight_citadel.png');
+        if (lairImg != null) {
+          const double drawH = 68.0;
+          final double drawW = drawH * (lairImg.width / lairImg.height);
+          canvas.drawImageRect(
+            lairImg,
+            Rect.fromLTWH(0, 0, lairImg.width.toDouble(), lairImg.height.toDouble()),
+            Rect.fromCenter(center: c + const Offset(-4.0, -16.0), width: drawW, height: drawH),
+            spritePaint,
+          );
+        } else {
+          final RRect arch = RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c + const Offset(0, -12), width: 40, height: 32),
+            const Radius.circular(6.0),
+          );
+          canvas.drawRRect(
+            arch,
+            Paint()..color = Color.fromRGBO(90, 82, 98, alphaScale),
+          );
+          canvas.drawRRect(arch, ink);
+        }
+        canvas.drawCircle(
+          c + const Offset(20, 4),
+          14.0,
+          Paint()..color = const Color(0x33CE93D8).withValues(alpha: 0.24 * alphaScale),
+        );
+      } else if (camp.monsterId == 'glacial_wyrm') {
+        final ui.Image? lairImg =
+            assets.sprite('environment/camp_wyrm_roost.png');
+        if (lairImg != null) {
+          const double drawW = 84.0;
+          final double drawH = drawW * (lairImg.height / lairImg.width);
+          canvas.drawImageRect(
+            lairImg,
+            Rect.fromLTWH(0, 0, lairImg.width.toDouble(), lairImg.height.toDouble()),
+            Rect.fromCenter(center: c + const Offset(0.0, -14.0), width: drawW, height: drawH),
+            spritePaint,
+          );
+        } else {
+          final Path spire = Path()
+            ..moveTo(c.dx - 24, c.dy + 2)
+            ..lineTo(c.dx - 8, c.dy - 28)
+            ..lineTo(c.dx + 4, c.dy - 14)
+            ..lineTo(c.dx + 16, c.dy - 26)
+            ..lineTo(c.dx + 26, c.dy + 2)
+            ..close();
+          canvas.drawPath(
+            spire,
+            Paint()..color = Color.fromRGBO(129, 212, 250, alphaScale),
+          );
+          canvas.drawPath(spire, ink);
+        }
+        canvas.drawCircle(
+          c + const Offset(0, -6),
+          22.0,
+          Paint()..color = const Color(0x2880D8FF).withValues(alpha: 0.22 * alphaScale),
+        );
       } else {
         // Higher-tier / locked camps: weathered standing stones & rune cairns.
         final Paint stone = Paint()

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'config.dart';
 import 'models.dart';
+import 'town_layout.dart';
 
 /// Archetype variants for timed Golden Wilds Sightings (GDD §7.1).
 enum GoldenSightingKind {
@@ -225,17 +226,63 @@ class GoldenWildsSystem {
     }
 
     final double halfExtent = world.halfExtentForGrid(activeTownGridSize);
-    final double ringDist = math.min(
-      halfExtent + 145.0,
-      math.min(world.width, world.height) * 0.44,
+    final double maxBound = math.min(world.width, world.height) * 0.45;
+    final double minDist = math.min(halfExtent + 360.0, maxBound);
+    final double maxDist = math.max(minDist, math.min(halfExtent + 620.0, maxBound));
+
+    // Spawn in diagonal wilds quadrants well clear of all 4 cardinal town gates.
+    const List<(double, double)> diagonalBands = <(double, double)>[
+      (0.48, 1.09), // SE wilds
+      (2.05, 2.66), // SW wilds
+      (3.62, 4.23), // NW wilds
+      (5.19, 5.80), // NE wilds
+    ];
+    const double minGateClearance = 360.0;
+
+    bool isFarFromAllGates(Vector2 candidate) {
+      for (final CardinalGate gate in CardinalGate.values) {
+        final Vector2 gatePos = world.gatePositionForGrid(gate, activeTownGridSize);
+        if (candidate.distanceTo(gatePos) < minGateClearance) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    Vector2 spawnPos = Vector2(
+      (world.townCenter.x + maxBound * 0.7).clamp(120.0, world.width - 120.0),
+      (world.townCenter.y + maxBound * 0.7).clamp(120.0, world.height - 120.0),
     );
-    final double angle = _random.nextDouble() * math.pi * 2.0;
-    final Vector2 spawnPos = Vector2(
-      (world.townCenter.x + math.cos(angle) * ringDist)
-          .clamp(96.0, world.width - 96.0),
-      (world.townCenter.y + math.sin(angle) * ringDist)
-          .clamp(96.0, world.height - 96.0),
-    );
+    double bestMinGateDist = -1.0;
+    for (int attempt = 0; attempt < 16; attempt++) {
+      final (double lo, double hi) =
+          diagonalBands[_random.nextInt(diagonalBands.length)];
+      final double angle = lo + _random.nextDouble() * (hi - lo);
+      final double ringDist =
+          minDist + _random.nextDouble() * (maxDist - minDist);
+      final Vector2 candidate = Vector2(
+        (world.townCenter.x + math.cos(angle) * ringDist)
+            .clamp(120.0, world.width - 120.0),
+        (world.townCenter.y + math.sin(angle) * ringDist)
+            .clamp(120.0, world.height - 120.0),
+      );
+      if (isFarFromAllGates(candidate)) {
+        spawnPos = candidate;
+        break;
+      }
+      double nearestGate = double.infinity;
+      for (final CardinalGate gate in CardinalGate.values) {
+        final double d =
+            candidate.distanceTo(world.gatePositionForGrid(gate, activeTownGridSize));
+        if (d < nearestGate) {
+          nearestGate = d;
+        }
+      }
+      if (nearestGate > bestMinGateDist) {
+        bestMinGateDist = nearestGate;
+        spawnPos = candidate;
+      }
+    }
 
     final int level = math.max(1, (star - 1) * 4 + (def.kind == GoldenSightingKind.starlightStag ? 3 : 1));
     final double starStatScale = 1.0 + (star - 1) * 0.75;

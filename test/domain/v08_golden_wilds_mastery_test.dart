@@ -305,5 +305,74 @@ void main() {
         isTrue,
       );
     });
+
+    test('Golden Wilds bosses and Ring 2/3 wilds camps always stay far from town gates',
+        () {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      const List<(int, int)> charterGrids = <(int, int)>[
+        (1, 8),
+        (2, 12),
+        (3, 16),
+        (4, 20),
+        (5, 24),
+      ];
+      for (final (int star, int grid) in charterGrids) {
+        for (int sample = 0; sample < 10; sample++) {
+          final MonsterEntity boss = engine.goldenWilds.spawnSighting(
+            charterStarRank: star,
+            enemyStatMultiplier: 1.0,
+            enemyRewardMultiplier: 1.0,
+            world: engine.config.world,
+            activeTownGridSize: grid,
+            monsters: engine.monsters,
+            events: <SimulationEvent>[],
+          );
+          expect(
+            engine.config.world.isInsideTownForGrid(boss.position, grid),
+            isFalse,
+          );
+          for (final CardinalGate gate in CardinalGate.values) {
+            final Vector2 gatePos =
+                engine.config.world.gatePositionForGrid(gate, grid);
+            expect(
+              boss.position.distanceTo(gatePos),
+              greaterThanOrEqualTo(360.0),
+              reason: 'Star $star sample $sample too close to $gate',
+            );
+          }
+        }
+      }
+
+      // Verify all 13 Ring 2/3 wilds camps stay well clear (>450px) of all 5★ gates.
+      const Set<String> ring23Camps = <String>{
+        'camp_golems_e',
+        'camp_golems_w',
+        'camp_shaman_sw',
+        'camp_shaman_se',
+        'camp_hydra_s',
+        'camp_golems_nw',
+        'camp_shaman_ne',
+        'camp_hydra_sw',
+        'camp_hydra_e',
+        'camp_dreadknight_n',
+        'camp_dreadknight_w',
+        'camp_wyrm_ne',
+        'camp_wyrm_se',
+      };
+      for (final MonsterCampConfig camp in engine.config.monsterCamps) {
+        if (!ring23Camps.contains(camp.id)) {
+          continue;
+        }
+        for (final CardinalGate gate in CardinalGate.values) {
+          final Vector2 gatePos =
+              engine.config.world.gatePositionForGrid(gate, 24);
+          expect(
+            camp.position.distanceTo(gatePos),
+            greaterThan(450.0),
+            reason: '${camp.id} too close to 5★ $gate',
+          );
+        }
+      }
+    });
   });
 }

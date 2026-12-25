@@ -10,6 +10,8 @@ enum HudEmblem {
   build,
   dungeons,
   charter,
+  relics,
+  deeds,
   skills,
   prestige,
   settings,
@@ -223,15 +225,27 @@ class EntityAvatar extends StatelessWidget {
     double size = 44,
     Key? key,
   }) {
-    final bool hasSprite = archetypeId == 'forest_slime' ||
-        archetypeId == 'thorn_goblin' ||
-        archetypeId == 'timber_wolf';
+    const Set<String> spriteArchetypes = <String>{
+      'forest_slime',
+      'thorn_goblin',
+      'timber_wolf',
+      'moss_golem',
+      'mire_lurker_shaman',
+      'deep_swamp_hydra',
+      'briar_dreadknight',
+      'glacial_wyrm',
+      'forest_boar_alpha',
+      'golden_slime',
+      'gilded_goblin',
+    };
+    final bool hasSprite = spriteArchetypes.contains(archetypeId);
     return EntityAvatar._(
       key: key,
       size: size,
       accentColor: isElite ? const Color(0xFFFFD54F) : const Color(0xFFEF9A9A),
       assetPath: hasSprite ? 'assets/sprites/monsters/$archetypeId.png' : null,
       fallbackEmblem: HudEmblem.monsterFallback,
+      monsterArchetypeId: hasSprite ? null : archetypeId,
     );
   }
 
@@ -242,7 +256,8 @@ class EntityAvatar extends StatelessWidget {
     this.borderWidth = 1.5,
     super.key,
   })  : assetPath = 'assets/sprites/environment/dungeon_portal.png',
-        fallbackEmblem = HudEmblem.dungeons;
+        fallbackEmblem = HudEmblem.dungeons,
+        monsterArchetypeId = null;
 
   /// Creates an emblem avatar for non-entity sheets (Charter, Build, Dungeons, etc.).
   const EntityAvatar.emblem({
@@ -252,7 +267,8 @@ class EntityAvatar extends StatelessWidget {
     this.borderWidth = 1.5,
     super.key,
   })  : assetPath = null,
-        fallbackEmblem = kind;
+        fallbackEmblem = kind,
+        monsterArchetypeId = null;
 
   const EntityAvatar._({
     required this.size,
@@ -260,6 +276,7 @@ class EntityAvatar extends StatelessWidget {
     required this.assetPath,
     required this.fallbackEmblem,
     this.borderWidth = 1.5,
+    this.monsterArchetypeId,
     super.key,
   });
 
@@ -268,18 +285,30 @@ class EntityAvatar extends StatelessWidget {
   final double borderWidth;
   final String? assetPath;
   final HudEmblem fallbackEmblem;
+  final String? monsterArchetypeId;
 
   @override
   Widget build(BuildContext context) {
-    Widget fallback() => Padding(
-          padding: EdgeInsets.all(size * 0.2),
+    Widget fallback() {
+      final String? arch = monsterArchetypeId;
+      if (arch != null && MonsterPortraitPainter.supports(arch)) {
+        return Padding(
+          padding: EdgeInsets.all(size * 0.1),
           child: CustomPaint(
-            painter: HudIconPainter(
-              emblem: fallbackEmblem,
-              color: accentColor,
-            ),
+            painter: MonsterPortraitPainter(archetypeId: arch),
           ),
         );
+      }
+      return Padding(
+        padding: EdgeInsets.all(size * 0.2),
+        child: CustomPaint(
+          painter: HudIconPainter(
+            emblem: fallbackEmblem,
+            color: accentColor,
+          ),
+        ),
+      );
+    }
 
     return Container(
       width: size,
@@ -891,6 +920,51 @@ class HudIconPainter extends CustomPainter {
         }
         star.close();
         canvas.drawPath(star, fill);
+      case HudEmblem.relics:
+        // Faceted relic gem resting on a small pedestal.
+        final Path gem = Path()
+          ..moveTo(c.dx, c.dy - 9.5 * s)
+          ..lineTo(c.dx + 6.8 * s, c.dy - 1.5 * s)
+          ..lineTo(c.dx, c.dy + 4.5 * s)
+          ..lineTo(c.dx - 6.8 * s, c.dy - 1.5 * s)
+          ..close();
+        canvas.drawPath(gem, fill);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: c + Offset(0, 7.2 * s),
+              width: 14.0 * s,
+              height: 3.6 * s,
+            ),
+            Radius.circular(1.2 * s),
+          ),
+          fill,
+        );
+      case HudEmblem.deeds:
+        // Ribboned royal medal / achievement badge.
+        final Path ribbonL = Path()
+          ..moveTo(c.dx - 4.0 * s, c.dy + 2.0 * s)
+          ..lineTo(c.dx - 6.8 * s, c.dy + 10.0 * s)
+          ..lineTo(c.dx - 2.0 * s, c.dy + 7.8 * s)
+          ..lineTo(c.dx - 0.5 * s, c.dy + 2.0 * s)
+          ..close();
+        final Path ribbonR = Path()
+          ..moveTo(c.dx + 4.0 * s, c.dy + 2.0 * s)
+          ..lineTo(c.dx + 6.8 * s, c.dy + 10.0 * s)
+          ..lineTo(c.dx + 2.0 * s, c.dy + 7.8 * s)
+          ..lineTo(c.dx + 0.5 * s, c.dy + 2.0 * s)
+          ..close();
+        canvas.drawPath(ribbonL, fill);
+        canvas.drawPath(ribbonR, fill);
+        canvas.drawCircle(c + Offset(0, -2.5 * s), 6.8 * s, fill);
+        canvas.drawCircle(
+          c + Offset(0, -2.5 * s),
+          4.0 * s,
+          stroke
+            ..color = const Color(0xFF1F160D)
+            ..strokeWidth = 1.4 * s,
+        );
+        stroke.color = color;
       case HudEmblem.skills:
         // Constellation connected nodes
         final Offset p1 = c + Offset(-7 * s, 5 * s);
@@ -2107,4 +2181,229 @@ class SkillVectorPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant SkillVectorPainter oldDelegate) =>
       oldDelegate.skillId != skillId;
+}
+
+/// Bespoke inked storybook vector portraits for boss archetypes that do not yet
+/// have generated PNG cutouts (`starlight_stag`, `mire_witch_matron`,
+/// `wyrmfang_lieutenant`, `abyssal_gatekeeper`, `regional_apex_sovereign`,
+/// `abyssal_sanctum_warden`).
+class MonsterPortraitPainter extends CustomPainter {
+  /// Creates a monster portrait painter for [archetypeId].
+  const MonsterPortraitPainter({required this.archetypeId});
+
+  /// Canonical monster or boss archetype identifier.
+  final String archetypeId;
+
+  static const Set<String> _supported = <String>{
+    'starlight_stag',
+    'mire_witch_matron',
+    'wyrmfang_lieutenant',
+    'abyssal_gatekeeper',
+    'regional_apex_sovereign',
+    'abyssal_sanctum_warden',
+  };
+
+  /// Returns `true` if a dedicated vector portrait exists for [archetypeId].
+  static bool supports(String archetypeId) => _supported.contains(archetypeId);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width / 2, size.height / 2);
+    final double s = math.min(size.width, size.height) / 40.0;
+    final Paint fill = Paint()..style = PaintingStyle.fill;
+    final Paint ink = Paint()
+      ..color = const Color(0xFF241810)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    switch (archetypeId) {
+      case 'starlight_stag':
+        // Glowing branching golden crystal antlers & serene cream-gold stag head.
+        final Paint antler = Paint()
+          ..color = const Color(0xFFFFE082)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6 * s
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(c + Offset(-6 * s, -4 * s), c + Offset(-13 * s, -15 * s), antler);
+        canvas.drawLine(c + Offset(-10 * s, -10 * s), c + Offset(-15 * s, -9 * s), antler);
+        canvas.drawLine(c + Offset(-11 * s, -12 * s), c + Offset(-7 * s, -16 * s), antler);
+        canvas.drawLine(c + Offset(6 * s, -4 * s), c + Offset(13 * s, -15 * s), antler);
+        canvas.drawLine(c + Offset(10 * s, -10 * s), c + Offset(15 * s, -9 * s), antler);
+        canvas.drawLine(c + Offset(11 * s, -12 * s), c + Offset(7 * s, -16 * s), antler);
+        final Path head = Path()
+          ..moveTo(c.dx, c.dy + 13 * s)
+          ..lineTo(c.dx - 8 * s, c.dy + 1 * s)
+          ..lineTo(c.dx - 7 * s, c.dy - 7 * s)
+          ..lineTo(c.dx + 7 * s, c.dy - 7 * s)
+          ..lineTo(c.dx + 8 * s, c.dy + 1 * s)
+          ..close();
+        fill.color = const Color(0xFFFFF3C4);
+        canvas.drawPath(head, fill);
+        canvas.drawPath(head, ink);
+        fill.color = const Color(0xFF4FC3F7);
+        canvas.drawCircle(c + Offset(0, -10 * s), 2.8 * s, fill);
+        fill.color = const Color(0xFF26C6DA);
+        canvas.drawCircle(c + Offset(-3.8 * s, 0), 1.9 * s, fill);
+        canvas.drawCircle(c + Offset(3.8 * s, 0), 1.9 * s, fill);
+        fill.color = const Color(0xFF4A3422);
+        canvas.drawCircle(c + Offset(0, 9.5 * s), 2.0 * s, fill);
+
+      case 'mire_witch_matron':
+        // Crooked vine-wrapped plum witch hat & mischievous chartreuse eyes.
+        fill.color = const Color(0xFF2E6F52);
+        canvas.drawCircle(c + Offset(0, 7 * s), 9.5 * s, fill);
+        canvas.drawCircle(c + Offset(0, 7 * s), 9.5 * s, ink);
+        fill.color = const Color(0xFF9CCC65);
+        canvas.drawCircle(c + Offset(-3.5 * s, 6.5 * s), 2.1 * s, fill);
+        canvas.drawCircle(c + Offset(3.5 * s, 6.5 * s), 2.1 * s, fill);
+        final Path brim = Path()
+          ..addOval(Rect.fromCenter(center: c, width: 32 * s, height: 9 * s));
+        fill.color = const Color(0xFF4A148C);
+        canvas.drawPath(brim, fill);
+        canvas.drawPath(brim, ink);
+        final Path cone = Path()
+          ..moveTo(c.dx - 11 * s, c.dy + 0)
+          ..lineTo(c.dx - 1 * s, c.dy - 17 * s)
+          ..lineTo(c.dx + 10 * s, c.dy - 12 * s)
+          ..lineTo(c.dx + 4 * s, c.dy - 9 * s)
+          ..lineTo(c.dx + 11 * s, c.dy + 0)
+          ..close();
+        fill.color = const Color(0xFF6A1B9A);
+        canvas.drawPath(cone, fill);
+        canvas.drawPath(cone, ink);
+        fill.color = const Color(0xFF69F0AE);
+        canvas.drawCircle(c + Offset(-4 * s, -2 * s), 2.4 * s, fill);
+        fill.color = const Color(0xFFE53935);
+        canvas.drawCircle(c + Offset(5 * s, -3 * s), 2.1 * s, fill);
+
+      case 'wyrmfang_lieutenant':
+        // Horned ember-red drake knight helm with glowing molten eyes.
+        final Path hornL = Path()
+          ..moveTo(c.dx - 9 * s, c.dy - 3 * s)
+          ..lineTo(c.dx - 16 * s, c.dy - 15 * s)
+          ..lineTo(c.dx - 4 * s, c.dy - 10 * s)
+          ..close();
+        final Path hornR = Path()
+          ..moveTo(c.dx + 9 * s, c.dy - 3 * s)
+          ..lineTo(c.dx + 16 * s, c.dy - 15 * s)
+          ..lineTo(c.dx + 4 * s, c.dy - 10 * s)
+          ..close();
+        fill.color = const Color(0xFF8D6E63);
+        canvas.drawPath(hornL, fill);
+        canvas.drawPath(hornL, ink);
+        canvas.drawPath(hornR, fill);
+        canvas.drawPath(hornR, ink);
+        final RRect helm = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: c + Offset(0, 2 * s), width: 22 * s, height: 24 * s),
+          Radius.circular(7 * s),
+        );
+        fill.color = const Color(0xFFC62828);
+        canvas.drawRRect(helm, fill);
+        canvas.drawRRect(helm, ink);
+        fill.color = const Color(0xFF2B1B18);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c + Offset(0, 1 * s), width: 15 * s, height: 6 * s),
+            Radius.circular(2 * s),
+          ),
+          fill,
+        );
+        fill.color = const Color(0xFFFFCA28);
+        canvas.drawCircle(c + Offset(-4 * s, 1 * s), 2.1 * s, fill);
+        canvas.drawCircle(c + Offset(4 * s, 1 * s), 2.1 * s, fill);
+
+      case 'abyssal_gatekeeper':
+        // Midnight hooded sentinel with magenta visor glow & floating rune halo.
+        final Paint halo = Paint()
+          ..color = const Color(0x99BA68C8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6 * s;
+        canvas.drawCircle(c, 15.5 * s, halo);
+        final Path hood = Path()
+          ..moveTo(c.dx, c.dy - 15 * s)
+          ..lineTo(c.dx + 13 * s, c.dy + 13 * s)
+          ..lineTo(c.dx - 13 * s, c.dy + 13 * s)
+          ..close();
+        fill.color = const Color(0xFF261C4E);
+        canvas.drawPath(hood, fill);
+        canvas.drawPath(hood, ink);
+        fill.color = const Color(0xFF100B22);
+        canvas.drawOval(
+          Rect.fromCenter(center: c + Offset(0, 2 * s), width: 13 * s, height: 15 * s),
+          fill,
+        );
+        fill.color = const Color(0xFFE040FB);
+        canvas.drawCircle(c + Offset(-3.2 * s, 1 * s), 2.0 * s, fill);
+        canvas.drawCircle(c + Offset(3.2 * s, 1 * s), 2.0 * s, fill);
+
+      case 'regional_apex_sovereign':
+        // Blazing royal golden crown & ivory-gold sovereign greathelm.
+        final Path crown = Path()
+          ..moveTo(c.dx - 12 * s, c.dy - 4 * s)
+          ..lineTo(c.dx - 14 * s, c.dy - 15 * s)
+          ..lineTo(c.dx - 6 * s, c.dy - 9 * s)
+          ..lineTo(c.dx, c.dy - 17 * s)
+          ..lineTo(c.dx + 6 * s, c.dy - 9 * s)
+          ..lineTo(c.dx + 14 * s, c.dy - 15 * s)
+          ..lineTo(c.dx + 12 * s, c.dy - 4 * s)
+          ..close();
+        fill.color = const Color(0xFFFFCA28);
+        canvas.drawPath(crown, fill);
+        canvas.drawPath(crown, ink);
+        final RRect helm = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: c + Offset(0, 5 * s), width: 22 * s, height: 20 * s),
+          Radius.circular(5 * s),
+        );
+        fill.color = const Color(0xFFFFF8E1);
+        canvas.drawRRect(helm, fill);
+        canvas.drawRRect(helm, ink);
+        fill.color = const Color(0xFFB71C1C);
+        canvas.drawRect(
+          Rect.fromCenter(center: c + Offset(0, 4 * s), width: 14 * s, height: 4.5 * s),
+          fill,
+        );
+        fill.color = const Color(0xFFFFEE58);
+        canvas.drawCircle(c + Offset(-3.8 * s, 4 * s), 1.8 * s, fill);
+        canvas.drawCircle(c + Offset(3.8 * s, 4 * s), 1.8 * s, fill);
+
+      case 'abyssal_sanctum_warden':
+        // Cosmic amethyst arch-warden with tilted rune ring & twin starlight eyes.
+        final Paint ring = Paint()
+          ..color = const Color(0xFFEA80FC)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0 * s;
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(-0.35);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 32 * s, height: 11 * s),
+          ring,
+        );
+        canvas.restore();
+        final Path body = Path()
+          ..moveTo(c.dx, c.dy - 14 * s)
+          ..lineTo(c.dx + 12 * s, c.dy + 1 * s)
+          ..lineTo(c.dx + 7 * s, c.dy + 14 * s)
+          ..lineTo(c.dx - 7 * s, c.dy + 14 * s)
+          ..lineTo(c.dx - 12 * s, c.dy + 1 * s)
+          ..close();
+        fill.color = const Color(0xFF4A148C);
+        canvas.drawPath(body, fill);
+        canvas.drawPath(body, ink);
+        fill.color = const Color(0xFFFF80AB);
+        canvas.drawRect(
+          Rect.fromCenter(center: c + Offset(0, -1 * s), width: 12 * s, height: 3.4 * s),
+          fill,
+        );
+        fill.color = const Color(0xFFFFFFFF);
+        canvas.drawCircle(c + Offset(-3.5 * s, -1 * s), 1.5 * s, fill);
+        canvas.drawCircle(c + Offset(3.5 * s, -1 * s), 1.5 * s, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant MonsterPortraitPainter oldDelegate) =>
+      oldDelegate.archetypeId != archetypeId;
 }

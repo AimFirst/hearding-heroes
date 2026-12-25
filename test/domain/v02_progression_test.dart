@@ -66,13 +66,17 @@ void main() {
     expect(engine.currentCharter.populationCap, equals(8));
     expect(engine.treasuryGold, equals(500));
     expect(engine.bossShards, equals(0));
-    // Ring 2 unlocked, Ring 3 still locked.
+    // 2★ Ring 2 camps unlocked; 3★ Frontier Ring 2 & Ring 3 camps still locked.
     expect(
-      engine.camps.where((MonsterCamp c) => c.ring == 2).every((MonsterCamp c) => c.isUnlocked),
+      engine.camps
+          .where((MonsterCamp c) => c.ring == 2 && c.requiredCharterStar <= 2)
+          .every((MonsterCamp c) => c.isUnlocked),
       isTrue,
     );
     expect(
-      engine.camps.where((MonsterCamp c) => c.ring == 3).every((MonsterCamp c) => !c.isUnlocked),
+      engine.camps
+          .where((MonsterCamp c) => c.requiredCharterStar > 2)
+          .every((MonsterCamp c) => !c.isUnlocked),
       isTrue,
     );
 

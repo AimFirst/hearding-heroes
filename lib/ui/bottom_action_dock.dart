@@ -5,9 +5,9 @@ import '../state/town_view_model.dart';
 import 'ui_theme.dart';
 import 'ui_widgets.dart';
 
-/// Thumb-friendly bottom navigation dock exposing the 5 primary town menus
-/// (`Build`, `Dungeons`, `Charter`, `Skills`, `Prestige`) with large mobile
-/// hit targets and glowing readiness indicator dots.
+/// Thumb-friendly bottom navigation dock exposing the 7 primary town menus
+/// (`Build`, `Dungeons`, `Charter`, `Relics`, `Deeds`, `Skills`, `Prestige`)
+/// with large mobile hit targets and glowing readiness indicator dots.
 ///
 /// Automatically hides whenever a contextual drawer, placement bar, or docked
 /// dungeon side-scroller occupies the bottom of the viewport.
@@ -31,8 +31,8 @@ class BottomActionDock extends StatelessWidget {
         return SafeArea(
           top: false,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            padding: const EdgeInsets.all(5),
+            margin: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 begin: Alignment.topCenter,
@@ -64,7 +64,7 @@ class BottomActionDock extends StatelessWidget {
                     onTap: vm.openBuildCatalog,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Expanded(
                   child: _DockButton(
                     emblem: HudEmblem.dungeons,
@@ -75,7 +75,7 @@ class BottomActionDock extends StatelessWidget {
                     onTap: vm.openDungeonList,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Expanded(
                   child: _DockButton(
                     emblem: HudEmblem.charter,
@@ -88,7 +88,37 @@ class BottomActionDock extends StatelessWidget {
                     onTap: vm.openCharterSheet,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
+                Expanded(
+                  child: _DockButton(
+                    key: const Key('hud_relics_button'),
+                    emblem: HudEmblem.relics,
+                    label: 'Relics',
+                    badgeText:
+                        '${vm.activeRelicCount}/${vm.relicPedestalCapacity}',
+                    accentColor: const Color(0xFF4DD0E1),
+                    showDot: vm.isCurioWagonVisiting ||
+                        (vm.activeRelicCount < vm.relicPedestalCapacity &&
+                            vm.relicVaultSnapshot.ownedCount >
+                                vm.activeRelicCount),
+                    dotColor: const Color(0xFF80DEEA),
+                    onTap: vm.openRelicVault,
+                  ),
+                ),
+                const SizedBox(width: 3),
+                Expanded(
+                  child: _DockButton(
+                    key: const Key('hud_deeds_button'),
+                    emblem: HudEmblem.deeds,
+                    label: 'Deeds',
+                    accentColor: const Color(0xFFFFCA28),
+                    showDot: vm.hasClaimableDeedMilestone,
+                    dotColor: const Color(0xFFFFEA00),
+                    highlight: vm.hasClaimableDeedMilestone,
+                    onTap: vm.openRoyalDeeds,
+                  ),
+                ),
+                const SizedBox(width: 3),
                 Expanded(
                   child: _DockButton(
                     emblem: HudEmblem.skills,
@@ -99,7 +129,7 @@ class BottomActionDock extends StatelessWidget {
                     onTap: vm.openSkillTree,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Expanded(
                   child: _DockButton(
                     emblem: HudEmblem.prestige,
@@ -130,6 +160,7 @@ class _DockButton extends StatelessWidget {
     this.showDot = false,
     this.dotColor = AppColors.goldHighlight,
     this.highlight = false,
+    super.key,
   });
 
   final HudEmblem emblem;
@@ -180,8 +211,8 @@ class _DockButton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     SizedBox(
-                      width: 21,
-                      height: 21,
+                      width: 19,
+                      height: 19,
                       child: CustomPaint(
                         painter: HudIconPainter(
                           emblem: emblem,
@@ -199,7 +230,7 @@ class _DockButton extends StatelessWidget {
                           color: highlight
                               ? AppColors.goldHighlight
                               : AppColors.textPrimary,
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                         ),
                       ),

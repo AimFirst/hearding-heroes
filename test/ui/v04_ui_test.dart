@@ -159,13 +159,18 @@ void main() {
     expect(find.text('999♛'), findsOneWidget);
     expect(find.text('2/4 • 0 Rest'), findsOneWidget);
     expect(find.text('FR 2 • Autumn Highlands'), findsOneWidget);
-    expect(find.byKey(const Key('hud_build_badge')), findsOneWidget);
+    expect(find.byKey(const Key('hud_build_badge')), findsNothing);
+    expect(find.text('Build'), findsOneWidget);
+    expect(find.text('Dungeons'), findsOneWidget);
+    expect(find.text('Charter'), findsOneWidget);
+    expect(find.text('Relics'), findsOneWidget);
+    expect(find.text('Deeds'), findsOneWidget);
     expect(find.text('Skills'), findsOneWidget);
     expect(find.text('Prestige'), findsOneWidget);
   });
 
   testWidgets(
-      'TopHudBar displays build badge in status ribbon and footer in Settings',
+      'TopHudBar hides build badge and displays version footer inside Settings',
       (WidgetTester tester) async {
     final SimulationEngine engine = SimulationEngine.createDefaultV04();
     final TownViewModel vm = TownViewModel(engine);
@@ -199,8 +204,8 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const Key('hud_build_badge')), findsOneWidget);
-    expect(find.text('v0.5.0+142'), findsOneWidget);
+    expect(find.byKey(const Key('hud_build_badge')), findsNothing);
+    expect(find.text('v0.5.0+142'), findsNothing);
 
     await tester.tap(find.byKey(const Key('hud_settings_button')));
     await tester.pumpAndSettle();

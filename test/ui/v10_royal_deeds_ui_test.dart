@@ -46,7 +46,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('hud_deeds_button')), findsOneWidget);
-    expect(find.text('★ Deeds 5/80'), findsOneWidget);
+    expect(find.text('Deeds'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('hud_deeds_button')));
     await tester.pumpAndSettle();
@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.byKey(const Key('deed_claim_deed_ms_5')));
     await tester.pump();
     expect(engine.crownSeals, equals(10));
-    expect(find.text('Deeds 5/80'), findsOneWidget);
+    expect(vm.hasClaimableDeedMilestone, isFalse);
     expect(find.byKey(const Key('deed_claim_deed_ms_12')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

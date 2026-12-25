@@ -50,6 +50,10 @@ class ContextualDrawer extends StatelessWidget {
           SelectionType.hero when vm.selectedHero != null => _HeroSheet(
               hero: vm.selectedHero!,
               starlightPolish: vm.starlightPolish,
+              isFollowingCamera: vm.isFollowingSelectedHero,
+              onToggleFollowCamera: () => vm.isFollowingSelectedHero
+                  ? vm.stopFollowingHero()
+                  : vm.resumeFollowingSelectedHero(),
               onSetCareerGoal: (HeroClassId target) =>
                   vm.setHeroCareerGoal(vm.selectedHero!.id, target),
               onUpgradeMastery: (MasterySlot slot) =>
@@ -72,7 +76,6 @@ class ContextualDrawer extends StatelessWidget {
             _MonsterSheet(
               monster: vm.selectedMonster!,
               onPlaceBounty: vm.placeBountyOnSelectedMonster,
-              onRallySiege: vm.soundSiegeAlarm,
               onClose: vm.clearSelection,
             ),
           SelectionType.charter => _DrawerCard(
@@ -730,6 +733,7 @@ class _HeroRosterSheet extends StatelessWidget {
                     MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
+                        key: ValueKey<String>('roster_hero_${hero.id}'),
                         onTap: () => onSelectHero(hero.id),
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 6),
@@ -816,6 +820,8 @@ class _HeroRosterSheet extends StatelessWidget {
                                     ),
                                     Text(
                                       'Lv.${hero.level} ${hero.classDisplayName} • ${hero.pocketGold}g',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: AppColors.goldHighlight,
                                         fontSize: 10,
@@ -913,6 +919,8 @@ class _HeroSheet extends StatefulWidget {
   const _HeroSheet({
     required this.hero,
     required this.starlightPolish,
+    required this.isFollowingCamera,
+    required this.onToggleFollowCamera,
     required this.onSetCareerGoal,
     required this.onUpgradeMastery,
     required this.onRetireHero,
@@ -921,6 +929,8 @@ class _HeroSheet extends StatefulWidget {
 
   final HeroSnapshot hero;
   final int starlightPolish;
+  final bool isFollowingCamera;
+  final VoidCallback onToggleFollowCamera;
   final void Function(HeroClassId targetClassId) onSetCareerGoal;
   final bool Function(MasterySlot slot) onUpgradeMastery;
   final VoidCallback onRetireHero;
@@ -1099,15 +1109,59 @@ class _HeroSheetState extends State<_HeroSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Text(
-                      'Status: ${hero.statusText}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.goldHighlight,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            'Status: ${hero.statusText}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.goldHighlight,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const Key('hero_follow_camera_button'),
+                            onTap: widget.onToggleFollowCamera,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: widget.isFollowingCamera
+                                    ? const Color(0xFF4F3B12)
+                                    : AppColors.wellBg,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: widget.isFollowingCamera
+                                      ? AppColors.goldHighlight
+                                      : AppColors.wellBorder,
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Text(
+                                widget.isFollowingCamera
+                                    ? 'Following'
+                                    : 'Follow',
+                                style: TextStyle(
+                                  color: widget.isFollowingCamera
+                                      ? AppColors.goldHighlight
+                                      : AppColors.textSecondary,
+                                  fontSize: 9.2,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (hero.state == HeroState.knockedOut ||
                         hero.statusEffects.any(
@@ -2052,12 +2106,10 @@ class _MonsterSheet extends StatefulWidget {
     required this.monster,
     required this.onPlaceBounty,
     required this.onClose,
-    this.onRallySiege,
   });
 
   final MonsterSnapshot monster;
   final VoidCallback onPlaceBounty;
-  final VoidCallback? onRallySiege;
   final VoidCallback onClose;
 
   @override
@@ -2212,18 +2264,16 @@ class _MonsterSheetState extends State<_MonsterSheet> {
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            if (widget.onRallySiege != null) ...<Widget>[
-                              const SizedBox(height: 5),
-                              GameActionButton(
-                                key: const Key('siege_rally_button'),
-                                label: 'Rally Town Defenders (Free)',
-                                compact: true,
-                                enabled: true,
-                                activeColor: const Color(0xFFD32F2F),
-                                activeTextColor: const Color(0xFFFFFFFF),
-                                onTap: widget.onRallySiege!,
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Town defenders are rallying automatically!',
+                              key: Key('siege_auto_rally_status'),
+                              style: TextStyle(
+                                color: Color(0xFFFFE082),
+                                fontSize: 9.2,
+                                fontWeight: FontWeight.w800,
                               ),
-                            ],
+                            ),
                           ],
                         ),
                       ),
@@ -3350,10 +3400,9 @@ class _DungeonListSheet extends StatelessWidget {
                       ),
                       child: Row(
                         children: <Widget>[
-                          EntityAvatar.dungeonPortal(
-                            accentColor: d.isUnlocked
-                                ? Color(d.accentColorHex)
-                                : AppColors.textMuted,
+                          EntityAvatar.monster(
+                            archetypeId: d.bossId,
+                            isElite: true,
                             size: 40,
                           ),
                           const SizedBox(width: 9),
@@ -3448,8 +3497,9 @@ class _DungeonSheetState extends State<_DungeonSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         DrawerHeaderBar(
-          avatar: EntityAvatar.dungeonPortal(
-            accentColor: Color(d.accentColorHex),
+          avatar: EntityAvatar.monster(
+            archetypeId: d.bossId,
+            isElite: true,
             size: 44,
           ),
           title: d.name,

@@ -226,12 +226,60 @@ void main() {
     expect(vm.selectionType, equals(SelectionType.heroRoster));
     expect(vm.rosterHeroes.length, equals(engine.heroes.length));
 
-    // Selecting hero with focusCamera advances cameraFocusSeq and sets target.
+    // Selecting hero defaults camera follow to them until manually moved.
     final int seqBefore = vm.cameraFocusSeq;
     final HeroEntity targetHero = engine.heroes.first;
     vm.selectHero(targetHero.id, focusCamera: true);
     expect(vm.selectionType, equals(SelectionType.hero));
+    expect(vm.followedHeroId, equals(targetHero.id));
+    expect(vm.isFollowingSelectedHero, isTrue);
     expect(vm.cameraFocusSeq, equals(seqBefore + 1));
     expect(vm.cameraFocusTarget, equals(targetHero.position));
+
+    vm.stopFollowingHero();
+    expect(vm.isFollowingSelectedHero, isFalse);
+    expect(vm.followedHeroId, isNull);
+    vm.resumeFollowingSelectedHero();
+    expect(vm.followedHeroId, equals(targetHero.id));
+    vm.requestCameraRecenter();
+    expect(vm.isFollowingSelectedHero, isFalse);
+
+    // Roster order remains stable across building visits, resting, KO, and level-ups.
+    final List<String> baselineOrder =
+        vm.rosterHeroes.map((HeroSnapshot h) => h.id).toList(growable: false);
+    final HeroEntity first = engine.heroes.first;
+    final HeroEntity last = engine.heroes.last;
+    first.state = HeroState.restAtInn;
+    first.insideBuildingId = 'inn_cozy_tavern';
+    last.level = 20;
+    expect(
+      vm.rosterHeroes.map((HeroSnapshot h) => h.id).toList(growable: false),
+      equals(baselineOrder),
+    );
+    first.state = HeroState.knockedOut;
+    expect(
+      vm.rosterHeroes.map((HeroSnapshot h) => h.id).toList(growable: false),
+      equals(baselineOrder),
+    );
+
+    // Apothecary and Cozy Bakery each expose 5 sequential unlockable tiers.
+    vm.selectBuilding('apothecary');
+    final ShopUpgradeTrackSnapshot potionTrack =
+        vm.selectedBuilding!.itemTracks.single;
+    expect(potionTrack.tiers.length, equals(5));
+
+    engine.charterStarRank = 2;
+    engine.activeTownGridSize = 12;
+    engine.treasuryGold = 5000;
+    final (int, int)? bakeryTile = engine.findFirstOpenTile(2, 2);
+    expect(bakeryTile, isNotNull);
+    expect(
+      engine.constructBuilding('cozy_bakery', bakeryTile!.$1, bakeryTile.$2),
+      isNotNull,
+    );
+    vm.selectBuilding('cozy_bakery');
+    final ShopUpgradeTrackSnapshot pastryTrack =
+        vm.selectedBuilding!.itemTracks.single;
+    expect(pastryTrack.tiers.length, equals(5));
   });
 }

@@ -214,4 +214,35 @@ void main() {
     expect(sawVfx, isTrue);
     expect(sawInterRoomScroll, isTrue);
   });
+
+  test('Default dungeon muster time gives marching heroes ample time to arrive',
+      () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final DungeonPortalState boarPortal = engine.dungeonPortals
+        .firstWhere((DungeonPortalState p) => p.config.id == 'boar_alpha_den');
+    expect(boarPortal.config.musterDurationSec, equals(30.0));
+
+    // Place hero ~1800px away across town and confirm they arrive before timeout.
+    for (final HeroEntity h in engine.heroes) {
+      h.level = 6;
+      h.insideBuildingId = null;
+      h.buildingVisitRemaining = 0.0;
+      h.position = Vector2(
+        engine.config.world.townCenter.x,
+        engine.config.world.townCenter.y - 900.0,
+      );
+    }
+    expect(engine.soundExpeditionHorn('boar_alpha_den'), isTrue);
+    expect(boarPortal.timerSec, equals(30.0));
+
+    bool entered = false;
+    for (int i = 0; i < 300; i++) {
+      engine.tick(0.1);
+      if (boarPortal.status == DungeonStatus.inProgress) {
+        entered = true;
+        break;
+      }
+    }
+    expect(entered, isTrue);
+  });
 }

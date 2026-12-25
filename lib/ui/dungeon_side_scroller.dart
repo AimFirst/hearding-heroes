@@ -1395,7 +1395,22 @@ class _DungeonSideScrollerPainter extends CustomPainter {
         sprite.width.toDouble(),
         sprite.height.toDouble(),
       );
-      final double drawSize = e.archetypeId == 'timber_wolf' ? 32.0 : 28.0;
+      final double drawSize = switch (e.archetypeId) {
+        'forest_boar_alpha' ||
+        'mire_witch_matron' ||
+        'wyrmfang_lieutenant' ||
+        'abyssal_gatekeeper' ||
+        'regional_apex_sovereign' ||
+        'abyssal_sanctum_warden' =>
+          38.0,
+        'deep_swamp_hydra' || 'glacial_wyrm' => 36.0,
+        'timber_wolf' ||
+        'moss_golem' ||
+        'mire_lurker_shaman' ||
+        'briar_dreadknight' =>
+          32.0,
+        _ => 28.0,
+      };
       canvas.drawImageRect(
         sprite,
         src,

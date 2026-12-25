@@ -18,6 +18,9 @@ class GameAssetRegistry {
   /// Damage hit-flash shader (`assets/shaders/hit_flash.frag`).
   ui.FragmentProgram? hitFlashProgram;
 
+  /// Public read-only list of all preloaded sprite keys relative to `assets/sprites/`.
+  static const List<String> spriteKeys = _spriteKeys;
+
   static const List<String> _spriteKeys = <String>[
     'buildings/inn_cozy_tavern.png',
     'buildings/weapon_smithy.png',
@@ -40,6 +43,11 @@ class GameAssetRegistry {
     'environment/camp_goblin_tent.png',
     'environment/camp_wolf_den.png',
     'environment/camp_slime_pool.png',
+    'environment/camp_moss_golem_ruins.png',
+    'environment/camp_shaman_hut.png',
+    'environment/camp_hydra_nest.png',
+    'environment/camp_dreadknight_citadel.png',
+    'environment/camp_wyrm_roost.png',
     'heroes/squire_body.png',
     'heroes/squire_headgear.png',
     'heroes/apprentice_body.png',
@@ -51,6 +59,14 @@ class GameAssetRegistry {
     'monsters/forest_slime.png',
     'monsters/thorn_goblin.png',
     'monsters/timber_wolf.png',
+    'monsters/moss_golem.png',
+    'monsters/mire_lurker_shaman.png',
+    'monsters/deep_swamp_hydra.png',
+    'monsters/briar_dreadknight.png',
+    'monsters/glacial_wyrm.png',
+    'monsters/forest_boar_alpha.png',
+    'monsters/golden_slime.png',
+    'monsters/gilded_goblin.png',
   ];
 
   /// Loads all available sprites and GLSL shaders without failing if optional

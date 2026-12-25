@@ -46,7 +46,8 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('hud_relics_button')), findsOneWidget);
-    expect(find.text('Relics 0/2'), findsOneWidget);
+    expect(find.text('Relics'), findsOneWidget);
+    expect(find.text('0/2'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('hud_relics_button')));
     await tester.pumpAndSettle();
@@ -56,7 +57,10 @@ void main() {
     await tester.pump();
 
     expect(engine.accountMeta.relicVault.isEquipped('relic_boar_tusk'), isTrue);
-    expect(find.text('Relics 1/2'), findsOneWidget);
+    expect(find.byKey(const Key('relic_toggle_relic_boar_tusk')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('drawer_close_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

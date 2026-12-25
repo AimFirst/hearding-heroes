@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
@@ -178,4 +179,102 @@ void main() {
       expect(pillar.isMounted, isFalse);
     },
   );
+
+  testWidgets(
+    'Selected hero defaults to camera follow, cancels on pan, and follows portal in dungeons',
+    (WidgetTester tester) async {
+      final dom.SimulationEngine engine =
+          dom.SimulationEngine.createDefaultV04();
+      final TownViewModel vm = TownViewModel(engine);
+      final HerdingHeroesGame game = HerdingHeroesGame(
+        engine: engine,
+        viewModel: vm,
+        audioService: _HangingAudioService(),
+        assetRegistry: NoopGameAssetRegistry(),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<TownViewModel>.value(
+          value: vm,
+          child: WidgetsApp(
+            color: const Color(0xFF11141B),
+            home: PortraitGameScreen(game: game),
+            pageRouteBuilder: <T>(
+              RouteSettings settings,
+              WidgetBuilder builder,
+            ) {
+              return PageRouteBuilder<T>(
+                settings: settings,
+                pageBuilder: (
+                  BuildContext context,
+                  Animation<double> animation,
+                  Animation<double> secondaryAnimation,
+                ) {
+                  return builder(context);
+                },
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final dom.HeroEntity hero = engine.heroes.first;
+      engine.setTimeScale(0.0);
+      hero.position = dom.Vector2(1700.0, 1500.0);
+      vm.selectHero(hero.id);
+      expect(vm.isFollowingSelectedHero, isTrue);
+
+      for (int i = 0; i < 20; i++) {
+        game.update(0.05);
+      }
+      final double trackedX1 = game.camera.viewfinder.position.x;
+      expect(trackedX1, closeTo(1700.0, 5.0));
+
+      // Moving the hero pulls the camera along automatically.
+      hero.position = dom.Vector2(1950.0, 1500.0);
+      for (int i = 0; i < 20; i++) {
+        game.update(0.05);
+      }
+      expect(game.camera.viewfinder.position.x, closeTo(1950.0, 5.0));
+
+      // Zooming keeps follow active.
+      game.zoomByFactor(1.2);
+      expect(vm.isFollowingSelectedHero, isTrue);
+
+      // Inside dungeonCombat, camera tracks the dungeon portal world coordinates
+      // rather than chamber-local coordinates.
+      final dom.DungeonPortalState portal = engine.dungeonPortals.first;
+      hero.state = dom.HeroState.dungeonCombat;
+      hero.activeDungeonId = portal.config.id;
+      hero.position = dom.Vector2(60.0, 120.0);
+      for (int i = 0; i < 25; i++) {
+        game.update(0.05);
+      }
+      expect(game.camera.viewfinder.position.x, closeTo(portal.position.x, 5.0));
+
+      // Manual drag immediately cancels hero follow.
+      final Offset dragStart = Offset(
+        tester.getCenter(find.byType(PortraitGameScreen)).dx,
+        tester.getTopLeft(find.byType(PortraitGameScreen)).dy + 220.0,
+      );
+      await tester.dragFrom(dragStart, const Offset(80, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(vm.isFollowingSelectedHero, isFalse);
+    },
+  );
+
+  test('Every registered monster sprite key exists on disk', () {
+    final Iterable<String> monsterKeys = GameAssetRegistry.spriteKeys
+        .where((String k) => k.startsWith('monsters/'));
+    expect(monsterKeys.length, greaterThanOrEqualTo(11));
+    for (final String key in monsterKeys) {
+      expect(
+        File('assets/sprites/$key').existsSync(),
+        isTrue,
+        reason: 'Missing monster sprite asset: assets/sprites/$key',
+      );
+    }
+  });
 }

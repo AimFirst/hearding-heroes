@@ -73,14 +73,15 @@ void main() {
     expect(find.byKey(const Key('hud_siege_status_pill')), findsOneWidget);
     expect(find.byKey(const Key('hud_town_rattled_tag')), findsOneWidget);
 
-    // Tap Siege pill -> selects Siege Boss & shows Rally Town Defenders button.
+    // Tap Siege pill -> selects Siege Boss & shows auto-rally status (no manual button).
     await tester.tap(find.byKey(const Key('hud_siege_status_pill')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('monster_siege_boss_badge')), findsOneWidget);
-    expect(find.byKey(const Key('siege_rally_button')), findsOneWidget);
+    expect(find.byKey(const Key('siege_auto_rally_status')), findsOneWidget);
+    expect(find.byKey(const Key('siege_rally_button')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('siege_rally_button')));
-    await tester.pump();
+    // Heroes automatically rally on simulation tick without pressing any button.
+    engine.tick(0.1);
     expect(
       engine.heroes.every((HeroEntity h) => h.targetMonsterId == boss.id),
       isTrue,

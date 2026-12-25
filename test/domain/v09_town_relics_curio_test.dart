@@ -201,5 +201,38 @@ void main() {
       expect(migrated.accountMeta.activeRelicIds, isEmpty);
       expect(migrated.town.curioWagon, isNull);
     });
+
+    test('Curio Wagon relic prices stay base at 0 copies and scale steeply with owned copies',
+        () {
+      const TownRelicDefinition anvil = TownRelicCatalog.gildedAnvil;
+      final int p0 = CurioWagonSystem.priceForRelic(anvil, 0);
+      final int p1 = CurioWagonSystem.priceForRelic(anvil, 1);
+      final int p3 = CurioWagonSystem.priceForRelic(anvil, 3);
+      final int p6 = CurioWagonSystem.priceForRelic(anvil, 6);
+      final int p11 = CurioWagonSystem.priceForRelic(anvil, 11);
+
+      expect(p0, equals(anvil.curioBasePrice));
+      expect(p1, greaterThan(p0));
+      expect(p3, greaterThan(p1 * 2));
+      expect(p6, greaterThan(p3 * 3));
+      expect(p11, lessThanOrEqualTo(CurioWagonSystem.maxRelicOfferPrice));
+
+      // Verify SimulationEngine feeds owned vault copy counts when rolling offers.
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      engine.treasuryGold = 500000;
+      for (final TownRelicDefinition def in TownRelicCatalog.curioPool) {
+        engine.accountMeta.relicVault.addRelicCopy(def.id);
+        engine.accountMeta.relicVault.addRelicCopy(def.id);
+      }
+      expect(engine.summonOrRefreshCurioWagon(), isTrue);
+      for (final CurioOffer offer in engine.curioWagon.offers) {
+        final TownRelicDefinition def = TownRelicCatalog.byId(offer.relicId)!;
+        expect(
+          offer.price,
+          equals(CurioWagonSystem.priceForRelic(def, 2)),
+        );
+        expect(offer.price, greaterThan(def.curioBasePrice));
+      }
+    });
   });
 }

@@ -146,33 +146,6 @@ class TopHudBar extends StatelessWidget {
                             .withValues(alpha: 0.55),
                         textColor: AppColors.textPrimary,
                       ),
-                      _StatusTag(
-                        key: const Key('hud_build_badge'),
-                        text: info.shortBadge,
-                        borderColor: AppColors.wellBorder,
-                        textColor: AppColors.textSecondary,
-                      ),
-                      _HudActionPill(
-                        key: const Key('hud_relics_button'),
-                        text:
-                            'Relics ${vm.activeRelicCount}/${vm.relicPedestalCapacity}',
-                        borderColor: AppColors.brassBorder,
-                        textColor: AppColors.textPrimary,
-                        onTap: vm.openRelicVault,
-                      ),
-                      _HudActionPill(
-                        key: const Key('hud_deeds_button'),
-                        text: vm.hasClaimableDeedMilestone
-                            ? '★ Deeds ${vm.totalDeedPoints}/${RoyalDeedCatalog.maxDeedPoints}'
-                            : 'Deeds ${vm.totalDeedPoints}/${RoyalDeedCatalog.maxDeedPoints}',
-                        borderColor: vm.hasClaimableDeedMilestone
-                            ? AppColors.goldHighlight
-                            : AppColors.brassBorder,
-                        textColor: vm.hasClaimableDeedMilestone
-                            ? AppColors.goldHighlight
-                            : AppColors.textPrimary,
-                        onTap: vm.openRoyalDeeds,
-                      ),
                       if (vm.isCurioWagonVisiting)
                         _CurioWagonPill(
                           secondsRemaining:
@@ -775,7 +748,7 @@ class _SettingsPopover extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 const Text(
-                  'Build',
+                  'Version',
                   style: TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 10,
@@ -947,47 +920,6 @@ class _WellRestedBadge extends StatelessWidget {
           color: Color(0xFFB9F6CA),
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-class _HudActionPill extends StatelessWidget {
-  const _HudActionPill({
-    required this.text,
-    required this.borderColor,
-    required this.textColor,
-    required this.onTap,
-    super.key,
-  });
-
-  final String text;
-  final Color borderColor;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: const Color(0xCC241C16),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: borderColor, width: 1.0),
-          ),
-          child: Text(
-            text,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
         ),
       ),
     );

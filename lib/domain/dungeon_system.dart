@@ -115,7 +115,7 @@ class DungeonConfig {
     required this.position,
     required this.rooms,
     this.maxPartySize = 4,
-    this.musterDurationSec = 18.0,
+    this.musterDurationSec = 30.0,
     this.cooldownDurationSec = 12.0,
     this.accentColorHex = 0xFFFFB74D,
     this.tier = DungeonTier.standard,

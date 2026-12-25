@@ -455,6 +455,7 @@ class DungeonPortalSnapshot {
     required this.canSoundHorn,
     required this.worldPosition,
     required this.accentColorHex,
+    this.bossId = 'forest_boar_alpha',
     this.tier = DungeonTier.standard,
     this.crownSealReward = 0,
     this.requiresApexDefeated = false,
@@ -470,6 +471,7 @@ class DungeonPortalSnapshot {
 
   final String id;
   final String name;
+  final String bossId;
   final String bossName;
   final String bossMechanicSummary;
   final int recommendedLevel;
@@ -1285,6 +1287,7 @@ class TownViewModel extends ChangeNotifier {
   int _cameraResetSeq = 0;
   int _cameraFocusSeq = 0;
   Vector2? _cameraFocusTarget;
+  String? _followedHeroId;
   bool _isBgmMuted;
   bool _isSfxMuted;
   int _milestoneVersion = 0;
@@ -1659,24 +1662,10 @@ class TownViewModel extends ChangeNotifier {
   bool get hasAffordableBuild =>
       buildableBlueprints.any((BuildableBlueprintSnapshot bp) => bp.canBuild);
 
-  /// Read-only list of all town heroes sorted active-first, then highest level.
+  /// Read-only list of all town heroes in stable roster order so rows never
+  /// jump around when heroes enter buildings, rest, recover, or level up.
   List<HeroSnapshot> get rosterHeroes {
-    final List<HeroEntity> sorted = List<HeroEntity>.from(_engine.heroes)
-      ..sort((HeroEntity a, HeroEntity b) {
-        final bool aActive =
-            a.state != HeroState.restAtInn && a.state != HeroState.knockedOut;
-        final bool bActive =
-            b.state != HeroState.restAtInn && b.state != HeroState.knockedOut;
-        if (aActive != bActive) {
-          return aActive ? -1 : 1;
-        }
-        final int lvCmp = b.level.compareTo(a.level);
-        if (lvCmp != 0) {
-          return lvCmp;
-        }
-        return a.name.compareTo(b.name);
-      });
-    return sorted.map(_snapshotForHero).toList(growable: false);
+    return _engine.heroes.map(_snapshotForHero).toList(growable: false);
   }
 
   /// Toggles the HUD settings popover.
@@ -2555,7 +2544,37 @@ class TownViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Selects a hero by [heroId], optionally focusing the world camera on them.
+  /// Hero ID currently tracked by the world camera while inspected, or `null`.
+  String? get followedHeroId =>
+      (_selectionType == SelectionType.hero &&
+              _followedHeroId != null &&
+              _followedHeroId == _selectedId)
+          ? _followedHeroId
+          : null;
+
+  /// Whether the world camera is actively following the selected hero.
+  bool get isFollowingSelectedHero => followedHeroId != null;
+
+  /// Stops automatic camera following (e.g. after manual map panning).
+  void stopFollowingHero() {
+    if (_followedHeroId == null) {
+      return;
+    }
+    _followedHeroId = null;
+    notifyListeners();
+  }
+
+  /// Resumes automatic camera following for the currently selected hero.
+  void resumeFollowingSelectedHero() {
+    if (_selectionType != SelectionType.hero || _selectedId == null) {
+      return;
+    }
+    _followedHeroId = _selectedId;
+    notifyListeners();
+  }
+
+  /// Selects a hero by [heroId], defaulting camera follow to them until the
+  /// camera is manually moved. Optionally snaps immediately when [focusCamera] is true.
   void selectHero(String heroId, {bool focusCamera = false}) {
     _isSettingsOpen = false;
     _isRearrangeMode = false;
@@ -2563,6 +2582,7 @@ class TownViewModel extends ChangeNotifier {
     _pendingBuildBlueprintId = null;
     _selectionType = SelectionType.hero;
     _selectedId = heroId;
+    _followedHeroId = heroId;
     if (focusCamera) {
       for (final HeroEntity h in _engine.heroes) {
         if (h.id == heroId) {
@@ -2759,6 +2779,7 @@ class TownViewModel extends ChangeNotifier {
       _dismissedDungeonRunKey = null;
       _selectionType = SelectionType.none;
       _selectedId = null;
+      _followedHeroId = null;
       _isRearrangeMode = false;
       _movingBuildingId = null;
       _pendingBuildBlueprintId = null;
@@ -3130,6 +3151,7 @@ class TownViewModel extends ChangeNotifier {
 
   /// Triggers the Flame camera to recenter on the South Town Gate.
   void requestCameraRecenter() {
+    _followedHeroId = null;
     _cameraResetSeq += 1;
     notifyListeners();
   }
@@ -3610,6 +3632,7 @@ class TownViewModel extends ChangeNotifier {
     return DungeonPortalSnapshot(
       id: portal.config.id,
       name: portal.config.name,
+      bossId: portal.config.bossId,
       bossName: portal.config.bossName,
       bossMechanicSummary: portal.config.bossMechanicSummary,
       recommendedLevel: portal.config.recommendedLevel,
