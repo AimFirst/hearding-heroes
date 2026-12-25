@@ -185,6 +185,12 @@ class DungeonPortalState {
   /// Breather countdown between cleared rooms for Cleric revives.
   double interRoomPauseSec = 0.0;
 
+  /// Combat time elapsed in the active chamber (drives Boss Fury soft-enrage).
+  double roomCombatElapsedSec = 0.0;
+
+  /// Current Boss Fury soft-enrage stacks (`0..6`) in the final chamber.
+  int bossFuryStacks = 0;
+
   /// Continuous animation clock (seconds) while an expedition is in progress.
   double elapsedAnimSec = 0.0;
 
@@ -571,6 +577,8 @@ class DungeonSystem {
     portal.status = DungeonStatus.inProgress;
     portal.currentRoomNumber = roomIndex;
     portal.interRoomPauseSec = 0.0;
+    portal.roomCombatElapsedSec = 0.0;
+    portal.bossFuryStacks = 0;
     portal.roomEnemies.clear();
 
     for (int i = 0; i < party.length; i++) {
@@ -628,6 +636,7 @@ class DungeonSystem {
           signatureCooldownSec: arch.signatureCooldownSec,
           bossShardDropChance: 0.0,
           bossShardDropCount: 0,
+          attackRangePx: arch.attackRangePx,
         )..attackDirection = Vector2(-1.0, 0.0);
         portal.roomEnemies.add(monster);
       }
@@ -672,10 +681,38 @@ class DungeonSystem {
     }
 
     portal.elapsedAnimSec += dt;
+    portal.roomCombatElapsedSec += dt;
     for (final DungeonVisualEffect effect in portal.activeEffects) {
       effect.elapsedSec += dt;
     }
     portal.activeEffects.removeWhere((DungeonVisualEffect e) => e.isExpired);
+
+    // Boss Fury soft-enrage timer in the final chamber (25s start, +1 every 15s, cap 6).
+    if (portal.interRoomPauseSec <= 0.0 &&
+        portal.currentRoomNumber == portal.config.rooms.length &&
+        portal.roomCombatElapsedSec >= 25.0) {
+      final int targetStacks =
+          math.min(6, 1 + ((portal.roomCombatElapsedSec - 25.0) ~/ 15.0));
+      if (targetStacks > portal.bossFuryStacks) {
+        portal.bossFuryStacks = targetStacks;
+        portal.addVisualEffect(
+          DungeonVisualEffect(
+            kind: DungeonVfxKind.statusBanner,
+            startPos: Vector2(
+              DungeonPortalState.chamberWidth * 0.5,
+              DungeonPortalState.chamberHeight * 0.22,
+            ),
+            endPos: Vector2(
+              DungeonPortalState.chamberWidth * 0.5,
+              DungeonPortalState.chamberHeight * 0.22,
+            ),
+            text: 'BOSS FURY x$targetStacks!',
+            durationSec: 1.5,
+            colorHex: 0xFFFF5252,
+          ),
+        );
+      }
+    }
 
     // Handle brief breather pause before entering next room.
     if (portal.interRoomPauseSec > 0.0) {
@@ -858,11 +895,13 @@ class DungeonSystem {
           homePosition: pos,
           ring: arch.ring,
           visualScale: arch.visualScale,
+          attackRangePx: arch.attackRangePx,
         )..attackDirection = Vector2(-1.0, 0.0);
       },
       dt: dt,
       events: chamberEvents,
       emitInDungeon: true,
+      bossFuryStacks: portal.bossFuryStacks,
     );
 
     _recordChamberVisualEvents(portal, chamberEvents, events);
@@ -1063,6 +1102,8 @@ class DungeonSystem {
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
     portal.interRoomPauseSec = 0.0;
+    portal.roomCombatElapsedSec = 0.0;
+    portal.bossFuryStacks = 0;
     portal.elapsedAnimSec = 0.0;
     portal.scrollDistance = 0.0;
     portal.activeEffects.clear();
@@ -1107,6 +1148,8 @@ class DungeonSystem {
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
     portal.interRoomPauseSec = 0.0;
+    portal.roomCombatElapsedSec = 0.0;
+    portal.bossFuryStacks = 0;
     portal.elapsedAnimSec = 0.0;
     portal.scrollDistance = 0.0;
     portal.activeEffects.clear();
@@ -1121,6 +1164,8 @@ class DungeonSystem {
     portal.roomEnemies.clear();
     portal.currentRoomNumber = 0;
     portal.interRoomPauseSec = 0.0;
+    portal.roomCombatElapsedSec = 0.0;
+    portal.bossFuryStacks = 0;
     portal.elapsedAnimSec = 0.0;
     portal.scrollDistance = 0.0;
     portal.activeEffects.clear();

@@ -2,15 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:herding_heroes/domain/domain.dart';
 
 void main() {
-  group('v0.4 Radial Royal Guild Skill Tree', () {
-    test('catalog contains 41 valid nodes across root and 4 quadrants', () {
-      expect(SkillTreeCatalog.allNodes.length, greaterThanOrEqualTo(36));
-      expect(SkillTreeCatalog.allNodes.length, equals(41));
+  group('v1.1 4-Quadrant Radial Royal Guild Skill Tree', () {
+    test('catalog contains 47 valid nodes balanced with 2 Tier-2 halls per quadrant', () {
+      expect(SkillTreeCatalog.allNodes.length, equals(47));
 
       final Set<String> allIds =
           SkillTreeCatalog.allNodes.map((SkillNodeDefinition n) => n.id).toSet();
       expect(allIds.length, equals(SkillTreeCatalog.allNodes.length));
 
+      final Map<SkillTreeQuadrant, int> hallsPerQuadrant =
+          <SkillTreeQuadrant, int>{};
       for (final SkillNodeDefinition node in SkillTreeCatalog.allNodes) {
         expect(node.rankCosts.length, equals(node.maxRank));
         for (final String reqId in node.requiredAllNodeIds) {
@@ -19,7 +20,27 @@ void main() {
         for (final String reqId in node.requiredAnyNodeIds) {
           expect(allIds.contains(reqId), isTrue, reason: 'Missing $reqId');
         }
+        final String? bId = node.unlocksBuildingId;
+        if (bId != null &&
+            const <String>{
+              'paladin_barracks',
+              'berserker_pit',
+              'archery_range',
+              'shadow_guild',
+              'arcane_observatory',
+              'runic_forge',
+              'grand_cathedral',
+              'monastery',
+            }.contains(bId)) {
+          hallsPerQuadrant[node.quadrant] =
+              (hallsPerQuadrant[node.quadrant] ?? 0) + 1;
+        }
       }
+
+      expect(hallsPerQuadrant[SkillTreeQuadrant.martial], equals(2));
+      expect(hallsPerQuadrant[SkillTreeQuadrant.arcaneFaith], equals(2));
+      expect(hallsPerQuadrant[SkillTreeQuadrant.civicCommerce], equals(2));
+      expect(hallsPerQuadrant[SkillTreeQuadrant.pioneerSovereign], equals(2));
 
       final RoyalSkillTreeState tree = RoyalSkillTreeState();
       expect(tree.rankOf('ROOT_STANDARD'), equals(1));
@@ -30,7 +51,7 @@ void main() {
       expect(tree.arePrerequisitesMet('P1_WAYFARER_BOOTS'), isTrue);
     });
 
-    test('single-line, multi-line AND, and OR convergence prerequisites work',
+    test('directional stepping stones and AND/OR convergence prerequisites work',
         () {
       final RoyalSkillTreeState tree = RoyalSkillTreeState();
       int seals = 2000;
@@ -43,20 +64,18 @@ void main() {
         }
       }
 
-      // Multi-line AND: M3_PALADIN_HALL requires BOTH M2_IRON_STANCE & A2_DEVOUT_VOWS.
+      // West Martial: M1_WEAPON_DRILLS -> M2_IRON_STANCE -> M3_PALADIN_HALL.
       buyMax('M1_WEAPON_DRILLS');
-      buyMax('M2_IRON_STANCE');
       expect(tree.arePrerequisitesMet('M3_PALADIN_HALL'), isFalse);
+      buyMax('M2_IRON_STANCE');
+      expect(tree.arePrerequisitesMet('M3_PALADIN_HALL'), isTrue);
 
-      // OR prerequisite: M4_MARTIAL_MASTERY unlocks once M2_IRON_STANCE OR M2_SWIFT_STRIDE is maxed.
+      // OR prerequisite: M4_MARTIAL_MASTERY unlocks once M2_IRON_STANCE OR M2_SAVAGE_CLEAVE is maxed.
       expect(tree.arePrerequisitesMet('M4_MARTIAL_MASTERY'), isTrue);
 
-      buyMax('A1_ARCANE_STUDIES');
-      buyMax('A2_DEVOUT_VOWS');
-      expect(tree.arePrerequisitesMet('M3_PALADIN_HALL'), isTrue);
       buyMax('M3_PALADIN_HALL');
-
-      // Multi-line AND: M5_TEMPLAR_WING requires M3_PALADIN_HALL + M4_MARTIAL_MASTERY.
+      expect(tree.arePrerequisitesMet('M5_TEMPLAR_WING'), isFalse);
+      buyMax('M4_BULWARK_DOCTRINE');
       expect(tree.arePrerequisitesMet('M5_TEMPLAR_WING'), isFalse);
       buyMax('M4_MARTIAL_MASTERY');
       expect(tree.arePrerequisitesMet('M5_TEMPLAR_WING'), isTrue);
@@ -92,27 +111,29 @@ void main() {
       final int baseAtk = squire.effectiveAtk;
       final double baseInterval = squire.effectiveAttackInterval;
 
-      // Unlock Martial branch: M1_WEAPON_DRILLS (+12% ATK), M2_IRON_STANCE (+15% HP/DEF),
-      // M2_SWIFT_STRIDE (+15% Speed).
+      // Unlock West Martial branch: M1_WEAPON_DRILLS -> M2_IRON_STANCE -> M3_PALADIN_HALL.
       for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('M1_WEAPON_DRILLS'), isTrue);
       }
       for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('M2_IRON_STANCE'), isTrue);
-        expect(engine.unlockSkillNode('M2_SWIFT_STRIDE'), isTrue);
+        expect(engine.unlockSkillNode('M2_SAVAGE_CLEAVE'), isTrue);
       }
       expect(squire.maxHp, greaterThan(baseHp));
       expect(squire.effectiveAtk, greaterThan(baseAtk));
-      expect(squire.effectiveAttackInterval, lessThan(baseInterval));
+      expect(squire.skillTreeCritChanceBonus, closeTo(0.09, 1e-6));
 
-      // Unlock Civic & Commerce branch up to C5_ROYAL_TAX_OFFICE.
-      for (int i = 0; i < 5; i++) {
+      // Unlock East Commerce & Cunning branch: C1_SEED_CAPITAL (3 ranks), M2_SWIFT_STRIDE,
+      // C2_MARKET_SAVVY, C2_DRILL_SERGEANT -> C3/C4/C5.
+      for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('C1_SEED_CAPITAL'), isTrue);
       }
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 3; i++) {
+        expect(engine.unlockSkillNode('M2_SWIFT_STRIDE'), isTrue);
         expect(engine.unlockSkillNode('C2_MARKET_SAVVY'), isTrue);
         expect(engine.unlockSkillNode('C2_DRILL_SERGEANT'), isTrue);
       }
+      expect(squire.effectiveAttackInterval, lessThan(baseInterval));
       expect(engine.unlockSkillNode('C3_TRAINING_YARD'), isTrue);
       expect(engine.unlockSkillNode('C3_GRAND_MARKET'), isTrue);
       for (int i = 0; i < 3; i++) {
@@ -123,12 +144,12 @@ void main() {
       // Verify C4_THRIFTY_ARCHITECT (-15%) discounts micro-upgrade costs.
       final BuildingState inn = engine.buildings['inn_cozy_tavern']!;
       final int rawCost = inn.nextUpgradeCost;
-      final int discountedCost =
-          inn.nextUpgradeCostWithDiscount(engine.skillBonuses.microUpgradeCostDiscount);
+      final int discountedCost = inn.nextUpgradeCostWithDiscount(
+        engine.skillBonuses.microUpgradeCostDiscount,
+      );
       expect(discountedCost, lessThan(rawCost));
 
-      // Verify C3_TRAINING_YARD gates Guild Training Yard construction until unlocked,
-      // and Bootcamp Orientation (3★ + Training Yard) spawns Level 5 recruits.
+      // Verify C3_TRAINING_YARD gates Guild Training Yard construction until unlocked.
       engine.charterStarRank = 3;
       engine.activeTownGridSize = 16;
       engine.treasuryGold = 5000;
@@ -138,27 +159,27 @@ void main() {
           engine.constructBuilding('guild_training_yard', slot!.$1, slot.$2);
       expect(yard, isNotNull);
 
-      // Paladin Barracks requires M3_PALADIN_HALL (which needs M2_IRON_STANCE + A2_DEVOUT_VOWS).
+      // Paladin Barracks requires M3_PALADIN_HALL.
       final (int, int)? specSlot = engine.findFirstOpenTile(3, 3);
       expect(
         engine.constructBuilding('paladin_barracks', specSlot!.$1, specSlot.$2),
         isNull,
       );
-
-      // Unlock A1_ARCANE_STUDIES + A2_DEVOUT_VOWS -> M3_PALADIN_HALL -> construct succeeds.
-      for (int i = 0; i < 3; i++) {
-        expect(engine.unlockSkillNode('A1_ARCANE_STUDIES'), isTrue);
-      }
-      for (int i = 0; i < 3; i++) {
-        expect(engine.unlockSkillNode('A2_DEVOUT_VOWS'), isTrue);
-      }
       expect(engine.unlockSkillNode('M3_PALADIN_HALL'), isTrue);
       expect(
         engine.constructBuilding('paladin_barracks', specSlot.$1, specSlot.$2),
         isNotNull,
       );
 
-      // Verify A2_DEVOUT_VOWS speeds up Rescue Cart recovery naps.
+      // Unlock South Sanctuary & Legacy branch: P1_WAYFARER_BOOTS -> A2_DEVOUT_VOWS,
+      // P2_CARAVAN_SLOT_3, P2_VETERAN_MENTORSHIP -> P3/P4/P5.
+      expect(engine.pioneerCaravanCapacity, equals(2));
+      for (int i = 0; i < 3; i++) {
+        expect(engine.unlockSkillNode('P1_WAYFARER_BOOTS'), isTrue);
+      }
+      for (int i = 0; i < 3; i++) {
+        expect(engine.unlockSkillNode('A2_DEVOUT_VOWS'), isTrue);
+      }
       final double napWithVows = engine.rescueCartSystem.computeNapDurationSeconds(
         heroLevel: 10,
         innBuilding: inn,
@@ -171,11 +192,6 @@ void main() {
       );
       expect(napWithVows, lessThan(napWithoutVows));
 
-      // Verify Pioneer Caravan capacity scales 2 -> 3 -> 4 -> 5 via P2/P3/P5.
-      expect(engine.pioneerCaravanCapacity, equals(2));
-      for (int i = 0; i < 3; i++) {
-        expect(engine.unlockSkillNode('P1_WAYFARER_BOOTS'), isTrue);
-      }
       expect(engine.unlockSkillNode('P2_CARAVAN_SLOT_3'), isTrue);
       expect(engine.pioneerCaravanCapacity, equals(3));
 

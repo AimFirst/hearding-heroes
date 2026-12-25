@@ -1166,6 +1166,44 @@ class GoldenSightingBannerSnapshot {
   final String directionLabel;
 }
 
+/// Read-only snapshot of an active or impending Frontier Siege boss event.
+class SiegeSnapshot {
+  /// Creates a Frontier Siege UI snapshot.
+  const SiegeSnapshot({
+    required this.phase,
+    required this.siegeRank,
+    required this.siegesDefeatedThisRun,
+    required this.bossId,
+    required this.bossName,
+    required this.bossHpFraction,
+    required this.bossCurrentHp,
+    required this.bossMaxHp,
+    required this.targetGateLabel,
+    required this.timerSec,
+    required this.breachFraction,
+    required this.isTownRattled,
+    required this.townRattledRemainingSec,
+    required this.shardReward,
+    required this.treasuryReward,
+  });
+
+  final SiegePhase phase;
+  final int siegeRank;
+  final int siegesDefeatedThisRun;
+  final String? bossId;
+  final String bossName;
+  final double bossHpFraction;
+  final int bossCurrentHp;
+  final int bossMaxHp;
+  final String targetGateLabel;
+  final int timerSec;
+  final double breachFraction;
+  final bool isTownRattled;
+  final int townRattledRemainingSec;
+  final int shardReward;
+  final int treasuryReward;
+}
+
 /// Read-only snapshot of an active Perimeter Wilds monster.
 class MonsterSnapshot {
   /// Creates a monster snapshot.
@@ -1192,6 +1230,10 @@ class MonsterSnapshot {
     this.isGoldenSighting = false,
     this.escapeTimerRemaining = 0.0,
     this.starlightPolishReward = 0,
+    this.isSiegeBoss = false,
+    this.siegeRank = 0,
+    this.siegeShardReward = 0,
+    this.siegeTreasuryReward = 0,
   });
 
   final String id;
@@ -1216,6 +1258,10 @@ class MonsterSnapshot {
   final bool isGoldenSighting;
   final double escapeTimerRemaining;
   final int starlightPolishReward;
+  final bool isSiegeBoss;
+  final int siegeRank;
+  final int siegeShardReward;
+  final int siegeTreasuryReward;
 }
 
 /// Narrow, throttled reactive view-model bridging [SimulationEngine] to Flutter UI.
@@ -1287,6 +1333,63 @@ class TownViewModel extends ChangeNotifier {
       hasBountyFlag: m.hasBountyFlag,
       directionLabel: dir,
     );
+  }
+
+  /// Read-only snapshot of the Frontier Siege state.
+  SiegeSnapshot get siegeSnapshot {
+    final FrontierSiegeSystem siege = _engine.frontierSiege;
+    final MonsterEntity? boss = _engine.activeSiegeBoss;
+    final SiegeBossArchetype arch = siege.archetypeForRank(siege.siegeRank);
+    final int currentHp = boss?.currentHp.round() ?? 0;
+    final int maxHp = boss?.maxHp ?? 0;
+    return SiegeSnapshot(
+      phase: siege.phase,
+      siegeRank: siege.siegeRank,
+      siegesDefeatedThisRun: siege.siegesDefeatedThisRun,
+      bossId: boss?.id,
+      bossName: boss?.name ?? '${arch.title} (R${siege.siegeRank})',
+      bossHpFraction: maxHp > 0 ? (currentHp / maxHp).clamp(0.0, 1.0) : 0.0,
+      bossCurrentHp: currentHp,
+      bossMaxHp: maxHp,
+      targetGateLabel: FrontierSiegeSystem.gateLabel(siege.targetGate),
+      timerSec: siege.timerSec.ceil().clamp(0, 999),
+      breachFraction: siege.breachFraction,
+      isTownRattled: siege.isTownRattled,
+      townRattledRemainingSec: siege.townRattledRemainingSec.ceil().clamp(0, 999),
+      shardReward: FrontierSiegeSystem.shardRewardForRank(siege.siegeRank),
+      treasuryReward: FrontierSiegeSystem.treasuryRewardForRank(siege.siegeRank),
+    );
+  }
+
+  /// Pans camera to the targeted gate or active Siege boss and selects it.
+  void focusSiegeBoss() {
+    final MonsterEntity? boss = _engine.activeSiegeBoss;
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    if (boss != null) {
+      _selectionType = SelectionType.monster;
+      _selectedId = boss.id;
+      _cameraFocusTarget = boss.position.clone();
+    } else {
+      _cameraFocusTarget = FrontierSiegeSystem.gateOuterPosition(
+        _engine.frontierSiege.targetGate,
+        _engine.config.world,
+        _engine.activeTownGridSize,
+      );
+    }
+    _cameraFocusSeq += 1;
+    notifyListeners();
+  }
+
+  /// Rings the free Town Alarm Bell to rally healthy heroes to defend the gate.
+  bool soundSiegeAlarm() {
+    final bool ok = _engine.soundSiegeAlarm();
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
   }
 
   /// Focuses the camera on and selects the active Golden Wilds sighting.
@@ -2399,6 +2502,14 @@ class TownViewModel extends ChangeNotifier {
       isGoldenSighting: monster.isGoldenSighting,
       escapeTimerRemaining: monster.escapeTimerRemaining,
       starlightPolishReward: monster.starlightPolishReward,
+      isSiegeBoss: monster.isSiegeBoss,
+      siegeRank: monster.siegeRank,
+      siegeShardReward: monster.isSiegeBoss
+          ? FrontierSiegeSystem.shardRewardForRank(monster.siegeRank)
+          : 0,
+      siegeTreasuryReward: monster.isSiegeBoss
+          ? FrontierSiegeSystem.treasuryRewardForRank(monster.siegeRank)
+          : 0,
     );
   }
 
@@ -3654,6 +3765,53 @@ class TownViewModel extends ChangeNotifier {
       final int pct = (s.damageReduction * 100).round();
       return 'Shields an ally with golden light reducing incoming damage by '
           '$pct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.tauntSlam.id) {
+      final int pct = (s.atkMultiplier * 100).round();
+      return 'Slams the ground for $pct% ATK AoE damage and forces monsters '
+          'within ${s.aoeRadiusPx.toStringAsFixed(0)}px to target the Squire '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.ironBulwark.id) {
+      final int shieldPct = (s.shieldRatio * 100).round();
+      final int drPct = (s.damageReduction * 100).round();
+      return 'Raises a reinforced barrier shielding $shieldPct% Max HP and '
+          'reducing incoming damage by $drPct% for ${s.durationSec.toStringAsFixed(0)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.arcaneWard.id) {
+      final int shieldPct = (s.shieldRatio * 100).round();
+      final int dmgPct = (s.atkMultiplier * 100).round();
+      return 'Surrounds the caster in a $shieldPct% Max HP barrier while blasting '
+          'nearby foes for $dmgPct% ATK (${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.infernoLance.id) {
+      final int pct = (s.atkMultiplier * 100).round();
+      return 'Fires a focused magma spear dealing $pct% ATK single-target burst '
+          '(${s.cooldownSec.toStringAsFixed(1)}s CD).';
+    }
+    if (s.id == SkillCatalog.snareTrap.id) {
+      final int dmgPct = (s.atkMultiplier * 100).round();
+      final int slowPct = (s.slowMultiplier * 100).round();
+      return 'Deploys briar snares dealing $dmgPct% ATK AoE and slowing fast '
+          'enemies by $slowPct% for ${s.durationSec.toStringAsFixed(1)}s '
+          '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.focusBarrage.id) {
+      final int dmgPct = (s.atkMultiplier * 100).round();
+      final int ampPct = (s.damageAmp * 100).round();
+      return 'Unleashes a volley dealing $dmgPct% ATK and marking targets for '
+          '+$ampPct% incoming damage (${s.cooldownSec.toStringAsFixed(0)}s CD).';
+    }
+    if (s.id == SkillCatalog.groupMend.id) {
+      return 'Calls a warm chorus healing all nearby allies for '
+          '${s.healAmount} HP (${s.cooldownSec.toStringAsFixed(1)}s CD).';
+    }
+    if (s.id == SkillCatalog.purifyingLight.id) {
+      final int drPct = (s.damageReduction * 100).round();
+      return 'Cleanses slows/stuns, heals an ally for ${s.healAmount} HP, and '
+          'grants $drPct% damage reduction for ${s.durationSec.toStringAsFixed(0)}s '
           '(${s.cooldownSec.toStringAsFixed(0)}s CD).';
     }
     if (s.targetsAlly && s.healAmount > 0) {

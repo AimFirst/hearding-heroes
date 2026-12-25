@@ -82,9 +82,9 @@ void main() {
       // Unlock all 3 Relic Pedestal keystones -> 5 max slots.
       engine.accountMeta.crownSeals = 5000;
       for (final String nodeId in <String>[
-        'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL',
-        'C2_MARKET_SAVVY', 'C2_MARKET_SAVVY', 'C2_MARKET_SAVVY', 'C2_MARKET_SAVVY',
-        'C2_DRILL_SERGEANT', 'C2_DRILL_SERGEANT', 'C2_DRILL_SERGEANT', 'C2_DRILL_SERGEANT',
+        'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL', 'C1_SEED_CAPITAL',
+        'C2_MARKET_SAVVY', 'C2_MARKET_SAVVY', 'C2_MARKET_SAVVY',
+        'C2_DRILL_SERGEANT', 'C2_DRILL_SERGEANT', 'C2_DRILL_SERGEANT',
         'C3_GRAND_MARKET',
         'C4_THRIFTY_ARCHITECT', 'C4_THRIFTY_ARCHITECT', 'C4_THRIFTY_ARCHITECT',
         'C3_RELIC_PEDESTAL_3',
@@ -163,7 +163,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 25, 14, 0, 0),
         deviceId: 'dev-v5',
       );
-      expect(v5.schemaVersion, equals(6));
+      expect(v5.schemaVersion, equals(7));
 
       final SaveSnapshot? parsed =
           SaveSnapshot.tryFromJsonString(v5.toJsonString(), verifyChecksum: true);
@@ -196,7 +196,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v4Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(6));
+      expect(migrated!.schemaVersion, equals(7));
       expect(migrated.accountMeta.relicVaultCopies, isEmpty);
       expect(migrated.accountMeta.activeRelicIds, isEmpty);
       expect(migrated.town.curioWagon, isNull);

@@ -72,6 +72,7 @@ class ContextualDrawer extends StatelessWidget {
             _MonsterSheet(
               monster: vm.selectedMonster!,
               onPlaceBounty: vm.placeBountyOnSelectedMonster,
+              onRallySiege: vm.soundSiegeAlarm,
               onClose: vm.clearSelection,
             ),
           SelectionType.charter => _DrawerCard(
@@ -1108,6 +1109,35 @@ class _HeroSheetState extends State<_HeroSheet> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if (hero.state == HeroState.knockedOut ||
+                        hero.statusEffects.any(
+                          (StatusEffectSnapshot e) => e.id == 'recovery_nap',
+                        )) ...<Widget>[
+                      const SizedBox(height: 5),
+                      Container(
+                        key: const Key('hero_recovery_tip'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF332018),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: const Color(0xAAFFAB91),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: const Text(
+                          "Tip: Upgrade Smithy armor, stock Apothecary vials, or build Acolyte's Chapel to reduce knockouts.",
+                          style: TextStyle(
+                            color: Color(0xFFFFCCBC),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Row(
                       children: <Widget>[
@@ -2022,10 +2052,12 @@ class _MonsterSheet extends StatefulWidget {
     required this.monster,
     required this.onPlaceBounty,
     required this.onClose,
+    this.onRallySiege,
   });
 
   final MonsterSnapshot monster;
   final VoidCallback onPlaceBounty;
+  final VoidCallback? onRallySiege;
   final VoidCallback onClose;
 
   @override
@@ -2151,6 +2183,51 @@ class _MonsterSheetState extends State<_MonsterSheet> {
                       fraction: hpFrac,
                       color: AppColors.crimson,
                     ),
+                    if (monster.isSiegeBoss) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Container(
+                        key: const Key('monster_siege_boss_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF431515),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: const Color(0xFFFF5252),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              '⚔ Siege Rank ${monster.siegeRank} Boss • '
+                              'Victory: +${monster.siegeShardReward}◆ Boss Shards & +${monster.siegeTreasuryReward}g Treasury',
+                              style: const TextStyle(
+                                color: Color(0xFFFFCDD2),
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (widget.onRallySiege != null) ...<Widget>[
+                              const SizedBox(height: 5),
+                              GameActionButton(
+                                key: const Key('siege_rally_button'),
+                                label: 'Rally Town Defenders (Free)',
+                                compact: true,
+                                enabled: true,
+                                activeColor: const Color(0xFFD32F2F),
+                                activeTextColor: const Color(0xFFFFFFFF),
+                                onTap: widget.onRallySiege!,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     if (monster.isGoldenSighting) ...<Widget>[
                       const SizedBox(height: 6),
                       Container(

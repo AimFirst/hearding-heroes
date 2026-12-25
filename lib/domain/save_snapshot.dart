@@ -809,6 +809,54 @@ class CurioWagonSaveSnapshot {
   }
 }
 
+/// Persisted Frontier Siege progression state (`schemaVersion: 7`).
+class FrontierSiegeSaveSnapshot {
+  /// Creates a Frontier Siege save snapshot.
+  const FrontierSiegeSaveSnapshot({
+    required this.siegeRank,
+    required this.siegesDefeatedThisRun,
+    required this.nextSiegeTimerSec,
+    required this.townRattledRemainingSec,
+  });
+
+  final int siegeRank;
+  final int siegesDefeatedThisRun;
+  final double nextSiegeTimerSec;
+  final double townRattledRemainingSec;
+
+  /// Serializes siege state to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'siegeRank': siegeRank,
+        'siegesDefeatedThisRun': siegesDefeatedThisRun,
+        'nextSiegeTimerSec': nextSiegeTimerSec,
+        'townRattledRemainingSec': townRattledRemainingSec,
+      };
+
+  /// Parses siege state safely from [raw], or returns `null`.
+  static FrontierSiegeSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    return FrontierSiegeSaveSnapshot(
+      siegeRank: _readInt(raw['siegeRank'], fallback: 1, min: 1),
+      siegesDefeatedThisRun:
+          _readInt(raw['siegesDefeatedThisRun'], fallback: 0, min: 0),
+      nextSiegeTimerSec: _readDouble(
+        raw['nextSiegeTimerSec'],
+        fallback: 180.0,
+        min: 15.0,
+        max: 600.0,
+      ),
+      townRattledRemainingSec: _readDouble(
+        raw['townRattledRemainingSec'],
+        fallback: 0.0,
+        min: 0.0,
+        max: 120.0,
+      ),
+    );
+  }
+}
+
 /// Persisted run-scoped town economy, Charter, building, hero, and portal state.
 class TownSaveSnapshot {
   /// Creates a town state snapshot.
@@ -832,6 +880,7 @@ class TownSaveSnapshot {
     required this.dungeonPortals,
     this.tavern,
     this.curioWagon,
+    this.siege,
   });
 
   final int treasuryGold;
@@ -853,6 +902,7 @@ class TownSaveSnapshot {
   final List<DungeonPortalSaveSnapshot> dungeonPortals;
   final TavernRecruitmentSaveSnapshot? tavern;
   final CurioWagonSaveSnapshot? curioWagon;
+  final FrontierSiegeSaveSnapshot? siege;
 
   /// Serializes this town snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -881,6 +931,7 @@ class TownSaveSnapshot {
             .toList(growable: false),
         'tavern': tavern?.toJson(),
         'curioWagon': curioWagon?.toJson(),
+        'siege': siege?.toJson(),
       };
 
   /// Parses and clamps a town state snapshot from [raw].
@@ -955,6 +1006,7 @@ class TownSaveSnapshot {
       dungeonPortals: List<DungeonPortalSaveSnapshot>.unmodifiable(portals),
       tavern: TavernRecruitmentSaveSnapshot.tryFromJson(raw['tavern']),
       curioWagon: CurioWagonSaveSnapshot.tryFromJson(raw['curioWagon']),
+      siege: FrontierSiegeSaveSnapshot.tryFromJson(raw['siege']),
     );
   }
 }
@@ -986,7 +1038,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 6;
+  static const int currentSchemaVersion = 7;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -1275,6 +1327,20 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 6` envelope forward to `v7`:
+  /// adds nullable `town.siege`.
+  static Map<String, Object?> migrateV6ToV7(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      townCopy.putIfAbsent('siege', () => null);
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 7;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -1299,6 +1365,9 @@ class SaveSnapshot {
         case 5:
           current = migrateV5ToV6(current);
           version = 6;
+        case 6:
+          current = migrateV6ToV7(current);
+          version = 7;
         default:
           return null;
       }

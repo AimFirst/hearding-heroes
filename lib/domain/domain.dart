@@ -5,6 +5,7 @@ export 'config.dart';
 export 'curio_wagon_system.dart';
 export 'dungeon_system.dart';
 export 'economy_system.dart';
+export 'frontier_siege_system.dart';
 export 'gear_mastery.dart';
 export 'golden_wilds_system.dart';
 export 'hero_ai_state_machine.dart';

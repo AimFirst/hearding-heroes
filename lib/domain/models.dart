@@ -370,6 +370,14 @@ enum SimulationEventType {
   curioWagonDeparted,
   deedTierCompleted,
   deedMilestoneClaimed,
+  siegeWarning,
+  siegeStarted,
+  siegeDefeated,
+  siegeBreached,
+  siegeAlarmRung,
+  tauntCast,
+  monsterDartShot,
+  monsterHexBolt,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -501,6 +509,7 @@ class SkillDefinition {
     this.isPartyAoe = false,
     this.bonusGoldOnHit = 0,
     this.isUltimate = false,
+    this.tauntsEnemies = false,
   });
 
   /// Unique skill identifier.
@@ -580,6 +589,9 @@ class SkillDefinition {
 
   /// Whether this is a Tier-3 Capstone Grandmaster ultimate ability.
   final bool isUltimate;
+
+  /// Whether casting this skill forces nearby monsters to target the caster.
+  final bool tauntsEnemies;
 }
 
 /// Built-in v0.1 skill catalog constants for tests and defaults.
@@ -1031,6 +1043,135 @@ class SkillCatalog {
     sanctuaryWard,
   ];
 
+  // ---------------- Mid-Tier Charter 2★ & 3★ Starter Guild Skills ----------------
+
+  static const SkillDefinition tauntSlam = SkillDefinition(
+    id: 'taunt_slam',
+    name: 'Vanguard Taunt',
+    buildingId: 'warriors_hall',
+    classReq: HeroRole.squire,
+    minCharterStar: 2,
+    researchCost: 180,
+    heroBuyCost: 110,
+    minLevel: 5,
+    cooldownSec: 10.0,
+    durationSec: 4.0,
+    atkMultiplier: 1.35,
+    aoeRadiusPx: 95.0,
+    tauntsEnemies: true,
+  );
+
+  static const SkillDefinition ironBulwark = SkillDefinition(
+    id: 'iron_bulwark',
+    name: 'Iron Bulwark',
+    buildingId: 'warriors_hall',
+    classReq: HeroRole.squire,
+    minCharterStar: 3,
+    researchCost: 340,
+    heroBuyCost: 190,
+    minLevel: 9,
+    cooldownSec: 14.0,
+    durationSec: 6.0,
+    damageReduction: 0.40,
+    shieldRatio: 0.20,
+  );
+
+  static const SkillDefinition arcaneWard = SkillDefinition(
+    id: 'arcane_ward',
+    name: 'Arcane Ward',
+    buildingId: 'mages_tower',
+    classReq: HeroRole.apprentice,
+    minCharterStar: 2,
+    researchCost: 200,
+    heroBuyCost: 120,
+    minLevel: 6,
+    cooldownSec: 13.0,
+    durationSec: 5.0,
+    atkMultiplier: 1.2,
+    aoeRadiusPx: 64.0,
+    shieldRatio: 0.22,
+  );
+
+  static const SkillDefinition infernoLance = SkillDefinition(
+    id: 'inferno_lance',
+    name: 'Inferno Lance',
+    buildingId: 'mages_tower',
+    classReq: HeroRole.apprentice,
+    minCharterStar: 3,
+    researchCost: 360,
+    heroBuyCost: 200,
+    minLevel: 9,
+    cooldownSec: 9.5,
+    durationSec: 0.0,
+    atkMultiplier: 2.15,
+    aoeRadiusPx: 36.0,
+  );
+
+  static const SkillDefinition snareTrap = SkillDefinition(
+    id: 'snare_trap',
+    name: 'Briar Snare',
+    buildingId: 'scouts_lodge',
+    classReq: HeroRole.scout,
+    minCharterStar: 2,
+    researchCost: 195,
+    heroBuyCost: 115,
+    minLevel: 6,
+    cooldownSec: 11.0,
+    durationSec: 3.5,
+    atkMultiplier: 1.2,
+    aoeRadiusPx: 72.0,
+    slowMultiplier: 0.55,
+  );
+
+  static const SkillDefinition focusBarrage = SkillDefinition(
+    id: 'focus_barrage',
+    name: 'Focus Barrage',
+    buildingId: 'scouts_lodge',
+    classReq: HeroRole.scout,
+    minCharterStar: 3,
+    researchCost: 350,
+    heroBuyCost: 195,
+    minLevel: 9,
+    cooldownSec: 9.0,
+    durationSec: 5.0,
+    atkMultiplier: 2.05,
+    aoeRadiusPx: 60.0,
+    damageAmp: 0.20,
+  );
+
+  static const SkillDefinition groupMend = SkillDefinition(
+    id: 'group_mend',
+    name: 'Chapel Chorus',
+    buildingId: 'acolytes_chapel',
+    classReq: HeroRole.acolyte,
+    minCharterStar: 2,
+    researchCost: 210,
+    heroBuyCost: 125,
+    minLevel: 6,
+    cooldownSec: 10.5,
+    durationSec: 0.0,
+    healAmount: 75,
+    isPartyAoe: true,
+    targetsAlly: true,
+  );
+
+  static const SkillDefinition purifyingLight = SkillDefinition(
+    id: 'purifying_light',
+    name: 'Purifying Light',
+    buildingId: 'acolytes_chapel',
+    classReq: HeroRole.acolyte,
+    minCharterStar: 3,
+    researchCost: 360,
+    heroBuyCost: 200,
+    minLevel: 9,
+    cooldownSec: 12.0,
+    durationSec: 4.0,
+    healAmount: 95,
+    cleansesDebuffs: true,
+    damageReduction: 0.20,
+    targetsAlly: true,
+  );
+
   /// Full v0.3 skill catalog including all Tier-2 & Tier-3 specialization tomes.
   static const List<SkillDefinition> allV03 = <SkillDefinition>[
     ...allV02,
@@ -1050,6 +1191,19 @@ class SkillCatalog {
     dawnBenediction,
     kiPalmStrike,
     celestialFlurry,
+  ];
+
+  /// Full v0.4/v1.1 skill catalog adding Charter 2★ & 3★ starter Guild Hall tomes.
+  static const List<SkillDefinition> allV04 = <SkillDefinition>[
+    ...allV03,
+    tauntSlam,
+    ironBulwark,
+    arcaneWard,
+    infernoLance,
+    snareTrap,
+    focusBarrage,
+    groupMend,
+    purifyingLight,
   ];
 }
 
@@ -1771,6 +1925,15 @@ class HeroEntity {
   /// Synced Royal Deeds damage bonus vs Elites & Bosses.
   double deedBossDamageBonus = 0.0;
 
+  /// Synced Skill Tree damage bonus vs Elites & Bosses.
+  double skillTreeBossDamageBonus = 0.0;
+
+  /// Synced Skill Tree additive critical strike chance bonus.
+  double skillTreeCritChanceBonus = 0.0;
+
+  /// Synced Skill Tree additive barrier shield potency bonus.
+  double skillTreeShieldPotencyBonus = 0.0;
+
   /// Whether this hero is a veteran Pioneer Caravan migrant.
   bool get isPioneer => pioneerStars > 0;
 
@@ -1819,8 +1982,8 @@ class HeroEntity {
   /// Display title of the hero's current evolved class (e.g. `Paladin`).
   String get classDisplayName => classDef.displayName;
 
-  /// Additive crit bonus granted by the hero's current class evolution.
-  double get critChanceBonus => classDef.critChanceBonus;
+  /// Additive crit bonus granted by the hero's current class evolution & Skill Tree.
+  double get critChanceBonus => classDef.critChanceBonus + skillTreeCritChanceBonus;
 
   /// Bonus kill gold multiplier granted by Treasure Hunter / Shadow Assassin.
   double get bonusGoldMultiplier => classDef.bonusGoldMultiplier;
@@ -2187,6 +2350,10 @@ class MonsterEntity {
     this.escapeTimerRemaining = 0.0,
     this.escapeTimerTotal = 0.0,
     this.starlightPolishReward = 0,
+    this.attackRangePx = 46.0,
+    this.isSiegeBoss = false,
+    this.isSiegeUnit = false,
+    this.siegeRank = 0,
   })  : position = position.clone(),
         homePosition = (homePosition ?? position).clone(),
         _currentHp = maxHp.toDouble(),
@@ -2472,6 +2639,18 @@ class MonsterEntity {
 
   /// Account-persistent Starlight Polish awarded on defeat.
   final int starlightPolishReward;
+
+  /// Effective basic attack range in logical pixels (`46.0` for melee).
+  final double attackRangePx;
+
+  /// Whether this monster is the primary boss of an active Frontier Siege.
+  final bool isSiegeBoss;
+
+  /// Whether this monster belongs to a Frontier Siege wave (boss or escort).
+  final bool isSiegeUnit;
+
+  /// Escalating Frontier Siege rank (`0` for non-siege monsters).
+  final int siegeRank;
 
   /// Current world position.
   Vector2 position;

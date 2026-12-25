@@ -306,7 +306,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop Stock (0/20 Unlocked)'), findsOneWidget);
+    expect(find.text('Shop Stock (0/36 Unlocked)'), findsOneWidget);
     expect(find.text('Squire Weapons'), findsOneWidget);
     expect(find.textContaining('Bronze Sword'), findsOneWidget);
     expect(find.text('Unlock (60g)'), findsWidgets);
@@ -334,7 +334,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(engine.isItemUnlocked('wpn_bronze_sword'), isTrue);
     expect(engine.treasuryGold, equals(4940));
-    expect(find.text('Shop Stock (1/20 Unlocked)'), findsOneWidget);
+    expect(find.text('Shop Stock (1/36 Unlocked)'), findsOneWidget);
 
     // Verify Reinforced Blade is now unlockable for 180g.
     expect(find.textContaining('Reinforced Blade'), findsOneWidget);
@@ -554,7 +554,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Skill Tomes (0/2 Researched)'), findsOneWidget);
+    expect(find.text('Skill Tomes (0/4 Researched)'), findsOneWidget);
     expect(find.text('Fireball'), findsOneWidget);
     expect(find.text('8s CD'), findsOneWidget);
     expect(find.text('Frost Nova'), findsOneWidget);
@@ -563,7 +563,7 @@ void main() {
     await tester.tap(find.text('Research (80g)'));
     await tester.pump();
     expect(engine.researchedSkillIds.contains('fireball'), isTrue);
-    expect(find.text('Skill Tomes (1/2 Researched)'), findsOneWidget);
+    expect(find.text('Skill Tomes (1/4 Researched)'), findsOneWidget);
     expect(find.text('Researched'), findsOneWidget);
   });
 }

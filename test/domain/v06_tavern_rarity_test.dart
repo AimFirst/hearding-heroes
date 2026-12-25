@@ -189,10 +189,10 @@ void main() {
       engine.activeTownGridSize = 16;
       engine.treasuryGold = 5000;
       engine.accountMeta.crownSeals = 1000;
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('C1_SEED_CAPITAL'), isTrue);
       }
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('C2_DRILL_SERGEANT'), isTrue);
       }
       expect(engine.unlockSkillNode('C3_TRAINING_YARD'), isTrue);
@@ -438,7 +438,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 24, 18, 0, 0),
         deviceId: 'dev-v2',
       );
-      expect(v2.schemaVersion, equals(6));
+      expect(v2.schemaVersion, equals(7));
       final SaveSnapshot? parsedV2 =
           SaveSnapshot.tryFromJsonString(v2.toJsonString(), verifyChecksum: true);
       expect(parsedV2, isNotNull);
@@ -475,7 +475,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v1Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(6));
+      expect(migrated!.schemaVersion, equals(7));
       expect(
         migrated.town.heroes.every((HeroSaveSnapshot h) => h.rarity == HeroRarity.common),
         isTrue,

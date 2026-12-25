@@ -917,7 +917,24 @@ class HeroAiStateMachine {
       return bestBounty;
     }
 
-    // 2. Keep locked target if still alive.
+    // 2. Frontier Siege invaders always rally defenders regardless of level gap.
+    MonsterEntity? bestSiege;
+    double bestSiegeDist = double.infinity;
+    for (final MonsterEntity m in living) {
+      if (!m.isSiegeBoss && !m.isSiegeUnit) {
+        continue;
+      }
+      final double d = hero.position.distanceTo(m.position);
+      if (d < bestSiegeDist) {
+        bestSiegeDist = d;
+        bestSiege = m;
+      }
+    }
+    if (bestSiege != null) {
+      return bestSiege;
+    }
+
+    // 3. Keep locked target if still alive.
     if (hero.targetMonsterId != null) {
       for (final MonsterEntity m in living) {
         if (m.id == hero.targetMonsterId) {

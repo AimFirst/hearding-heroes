@@ -1401,6 +1401,69 @@ class VfxFactory {
             duration: 1.7,
           ),
         );
+      case dom.SimulationEventType.tauntCast:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -34),
+            text: event.text.isNotEmpty ? event.text : 'TAUNT!',
+            color: const Color(0xFFFF8A65),
+            fontSize: 11.5,
+            duration: 0.9,
+          ),
+        );
+      case dom.SimulationEventType.monsterDartShot:
+        final Vector2 dartTarget = event.targetPosition != null
+            ? Vector2(event.targetPosition!.x, event.targetPosition!.y)
+            : (pos + Vector2(40, 0));
+        world.add(
+          ArcaneBoltComponent(
+            origin: pos,
+            target: dartTarget,
+          ),
+        );
+      case dom.SimulationEventType.monsterHexBolt:
+        final Vector2 hexTarget = event.targetPosition != null
+            ? Vector2(event.targetPosition!.x, event.targetPosition!.y)
+            : (pos + Vector2(40, 0));
+        world.add(
+          ArcaneBoltComponent(
+            origin: pos,
+            target: hexTarget,
+          ),
+        );
+      case dom.SimulationEventType.siegeWarning:
+      case dom.SimulationEventType.siegeStarted:
+      case dom.SimulationEventType.siegeAlarmRung:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -48),
+            text: event.text,
+            color: const Color(0xFFFF7043),
+            fontSize: 13.5,
+            duration: 2.0,
+          ),
+        );
+      case dom.SimulationEventType.siegeDefeated:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -28)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -48),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 14.0,
+            duration: 2.0,
+          ),
+        );
+      case dom.SimulationEventType.siegeBreached:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -48),
+            text: event.text,
+            color: const Color(0xFFEF5350),
+            fontSize: 13.5,
+            duration: 2.0,
+          ),
+        );
     }
   }
 }

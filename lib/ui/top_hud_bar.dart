@@ -191,6 +191,20 @@ class TopHudBar extends StatelessWidget {
                           sighting: vm.activeGoldenSighting!,
                           onTap: vm.focusGoldenSighting,
                         ),
+                      if (vm.siegeSnapshot.phase == SiegePhase.warning ||
+                          vm.siegeSnapshot.phase == SiegePhase.active)
+                        _SiegeStatusPill(
+                          siege: vm.siegeSnapshot,
+                          onTap: vm.focusSiegeBoss,
+                        ),
+                      if (vm.siegeSnapshot.isTownRattled)
+                        _StatusTag(
+                          key: const Key('hud_town_rattled_tag'),
+                          text:
+                              'Rattled (-15% inc) ${vm.siegeSnapshot.townRattledRemainingSec}s',
+                          borderColor: const Color(0xAAEF5350),
+                          textColor: const Color(0xFFFFCDD2),
+                        ),
                       if (vm.wellRestedRemainingSec > 0)
                         _WellRestedBadge(seconds: vm.wellRestedRemainingSec),
                     ],
@@ -1009,6 +1023,67 @@ class _CurioWagonPill extends StatelessWidget {
             '✦ Curio Wagon • ${secondsRemaining}s',
             style: const TextStyle(
               color: Color(0xFFF3E5F5),
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SiegeStatusPill extends StatelessWidget {
+  const _SiegeStatusPill({
+    required this.siege,
+    required this.onTap,
+  });
+
+  final SiegeSnapshot siege;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isActive = siege.phase == SiegePhase.active;
+    final int hpPct = (siege.bossHpFraction * 100).round();
+    final String label = isActive
+        ? '⚔ Siege R${siege.siegeRank} • $hpPct% HP'
+        : '⚠ Siege R${siege.siegeRank} ${siege.targetGateLabel} • ${siege.timerSec}s';
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const Key('hud_siege_status_pill'),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isActive
+                  ? const <Color>[Color(0xE65C1212), Color(0xE68E1B1B)]
+                  : const <Color>[Color(0xE64F2E08), Color(0xE678440E)],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isActive
+                  ? const Color(0xFFFF5252)
+                  : const Color(0xFFFFB74D),
+              width: 1.3,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: isActive
+                    ? const Color(0x66FF5252)
+                    : const Color(0x55FFB74D),
+                blurRadius: 6,
+              ),
+            ],
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isActive
+                  ? const Color(0xFFFFEBEE)
+                  : const Color(0xFFFFF3E0),
               fontSize: 9.5,
               fontWeight: FontWeight.w900,
             ),

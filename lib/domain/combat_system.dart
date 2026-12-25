@@ -139,6 +139,15 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
         skillId: SkillCatalog.holyBastion.id,
       );
     }
+    if (hero.isSkillReady(SkillCatalog.ironBulwark.id) &&
+        !hero.hasBarrierShield &&
+        dist <= 150.0) {
+      return CombatAction(
+        type: CombatActionType.castSkill,
+        targetMonsterId: target.id,
+        skillId: SkillCatalog.ironBulwark.id,
+      );
+    }
     if (hero.isSkillReady(SkillCatalog.aegisAura.id) &&
         !hero.hasAegisAura &&
         dist <= 140.0) {
@@ -146,6 +155,13 @@ class FrontlineVanguardStrategy extends CombatRoleStrategy {
         type: CombatActionType.castSkill,
         targetMonsterId: target.id,
         skillId: SkillCatalog.aegisAura.id,
+      );
+    }
+    if (hero.isSkillReady(SkillCatalog.tauntSlam.id) && dist <= 110.0) {
+      return CombatAction(
+        type: CombatActionType.castSkill,
+        targetMonsterId: target.id,
+        skillId: SkillCatalog.tauntSlam.id,
       );
     }
     final SkillDefinition? offensive = selectReadyOffensiveSkill(hero, dist);
@@ -296,6 +312,15 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
     }
 
     if (dist <= hero.effectiveAttackRange) {
+      if (hero.isSkillReady(SkillCatalog.arcaneWard.id) &&
+          !hero.hasBarrierShield &&
+          closestDist <= 140.0) {
+        return CombatAction(
+          type: CombatActionType.castSkill,
+          targetMonsterId: target.id,
+          skillId: SkillCatalog.arcaneWard.id,
+        );
+      }
       int nearbyCount = 0;
       for (final MonsterEntity enemy in livingEnemies) {
         if (hero.position.distanceTo(enemy.position) <= hero.effectiveAttackRange) {
@@ -308,6 +333,15 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
           type: CombatActionType.castSkill,
           targetMonsterId: target.id,
           skillId: SkillCatalog.frostNova.id,
+        );
+      }
+      if (hero.isSkillReady(SkillCatalog.snareTrap.id) &&
+          closestDist <= 130.0 &&
+          !target.isSlowed) {
+        return CombatAction(
+          type: CombatActionType.castSkill,
+          targetMonsterId: target.id,
+          skillId: SkillCatalog.snareTrap.id,
         );
       }
       if (hero.isSkillReady(SkillCatalog.markedTarget.id) && !target.isMarked) {
@@ -379,11 +413,35 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
 
     HeroEntity? mostInjured;
     double lowestRatio = 0.65;
+    int injuredAlliesCount = 0;
+    HeroEntity? debuffedAlly;
     for (final HeroEntity ally in healPool) {
+      if (ally.hpRatio < 0.78) {
+        injuredAlliesCount++;
+      }
+      if (debuffedAlly == null && (ally.isStunned || ally.isSlowed)) {
+        debuffedAlly = ally;
+      }
       if (ally.hpRatio < lowestRatio) {
         lowestRatio = ally.hpRatio;
         mostInjured = ally;
       }
+    }
+    if (hero.isSkillReady(SkillCatalog.groupMend.id) &&
+        (injuredAlliesCount >= 2 || mostInjured != null)) {
+      return CombatAction(
+        type: CombatActionType.castAllySkill,
+        targetHeroId: (mostInjured ?? healPool.first).id,
+        skillId: SkillCatalog.groupMend.id,
+      );
+    }
+    if (hero.isSkillReady(SkillCatalog.purifyingLight.id) &&
+        (debuffedAlly != null || mostInjured != null)) {
+      return CombatAction(
+        type: CombatActionType.castAllySkill,
+        targetHeroId: (debuffedAlly ?? mostInjured!).id,
+        skillId: SkillCatalog.purifyingLight.id,
+      );
     }
     if (mostInjured != null) {
       for (final String healId in <String>[
@@ -697,6 +755,7 @@ class CombatSystem {
         rawDamage: hero.effectiveAtk.toDouble(),
         extraCritChance: hero.critChanceBonus +
             (hero.role == HeroRole.scout ? scoutSkillBonus * 0.5 : 0.0),
+        allMonsters: allMonsters,
         events: events,
         onMonsterDefeated: onMonsterDefeated,
         onHeroKnockedOut: onHeroKnockedOut,
@@ -716,35 +775,43 @@ class CombatSystem {
     int? activeTownGridSize,
   }) {
     const double aggroRadius = 210.0;
-    const double leashRadius = 320.0;
-    const double monsterAttackRange = 46.0;
+    const double leashRadius = 360.0;
 
     for (final MonsterEntity monster in monsters) {
       if (!monster.isAlive) {
         continue;
       }
       monster.tickTimers(dt);
+      final double monsterAttackRange = math.max(46.0, monster.attackRangePx);
 
-      // Validate current target lock; immediately de-aggro on knockout or retreat inside walls.
+      // Validate current target lock; allow monsters to pursue fleeing heroes
+      // until they cross inside town walls or exceed the leash radius.
       HeroEntity? target = _findHero(heroes, monster.targetHeroId);
       final bool targetInsideTown = target != null &&
           world != null &&
           activeTownGridSize != null &&
           world.isInsideTownForGrid(target.position, activeTownGridSize);
+      final bool validTargetState = target != null &&
+          (target.state == HeroState.patrolHunt ||
+              target.state == HeroState.returnTown);
+      final bool exceededLeash = !monster.isSiegeUnit &&
+          monster.position.distanceTo(monster.homePosition) > leashRadius;
       if (target == null ||
           target.isKnockedOut ||
-          target.state != HeroState.patrolHunt ||
+          !validTargetState ||
           targetInsideTown ||
-          monster.position.distanceTo(monster.homePosition) > leashRadius) {
+          exceededLeash) {
         monster.clearAggro();
         target = null;
       }
 
-      // Clean proximity targeting: engage closest patrolling hero outside walls.
+      // Clean proximity targeting: engage closest outdoor hero (patrolling or retreating).
       if (target == null) {
         double bestDist = aggroRadius;
         for (final HeroEntity hero in heroes) {
-          if (hero.isKnockedOut || hero.state != HeroState.patrolHunt) {
+          if (hero.isKnockedOut ||
+              (hero.state != HeroState.patrolHunt &&
+                  hero.state != HeroState.returnTown)) {
             continue;
           }
           if (world != null &&
@@ -849,14 +916,18 @@ class CombatSystem {
         if (dir.length > 1e-6) {
           monster.attackDirection = dir;
         }
-        final SimulationEventType attackEventType = switch (monster.archetypeId) {
-          'forest_slime' => SimulationEventType.monsterSlimeSlam,
-          'thorn_goblin' => SimulationEventType.monsterGoblinBash,
-          'moss_golem' => SimulationEventType.monsterGroundSlam,
-          'deep_swamp_hydra' => SimulationEventType.monsterTripleSnap,
-          'glacial_wyrm' => SimulationEventType.monsterFrostfireBreath,
-          _ => SimulationEventType.monsterWolfClaw,
-        };
+        final SimulationEventType attackEventType = monsterAttackRange > 60.0
+            ? (monster.archetypeId == 'thorn_goblin'
+                ? SimulationEventType.monsterDartShot
+                : SimulationEventType.monsterHexBolt)
+            : switch (monster.archetypeId) {
+                'forest_slime' => SimulationEventType.monsterSlimeSlam,
+                'thorn_goblin' => SimulationEventType.monsterGoblinBash,
+                'moss_golem' => SimulationEventType.monsterGroundSlam,
+                'deep_swamp_hydra' => SimulationEventType.monsterTripleSnap,
+                'glacial_wyrm' => SimulationEventType.monsterFrostfireBreath,
+                _ => SimulationEventType.monsterWolfClaw,
+              };
         events.add(
           SimulationEvent(
             type: attackEventType,
@@ -887,18 +958,22 @@ class CombatSystem {
     required double dt,
     required List<SimulationEvent> events,
     bool emitInDungeon = false,
+    int bossFuryStacks = 0,
   }) {
     if (standingParty.isEmpty) {
       return;
     }
-    const double monsterAttackRange = 48.0;
     final List<MonsterEntity> addedSummons = <MonsterEntity>[];
+    final double furyDmgMult = 1.0 + bossFuryStacks * 0.15;
+    final double furySpeedMult = math.max(0.55, 1.0 - bossFuryStacks * 0.06);
 
     for (final MonsterEntity monster in enemies) {
       if (!monster.isAlive) {
         continue;
       }
       monster.tickTimers(dt);
+      final double monsterAttackRange = math.max(48.0, monster.attackRangePx);
+      final bool applyFury = monster.isElite && bossFuryStacks > 0;
 
       HeroEntity? target = _findHero(standingParty, monster.targetHeroId);
       if (target == null || target.isDungeonDowned || target.isKnockedOut) {
@@ -960,20 +1035,25 @@ class CombatSystem {
         );
       } else if (monster.attackCooldown <= 0.0) {
         final double enrageRate = monster.hasEnraged ? 0.8 : 1.0;
-        monster.attackCooldown = monster.attackInterval * enrageRate;
+        monster.attackCooldown =
+            monster.attackInterval * enrageRate * (applyFury ? furySpeedMult : 1.0);
         monster.attackLungeRemaining = 0.20;
         final Vector2 dir = (target.position - monster.position).normalized();
         if (dir.length > 1e-6) {
           monster.attackDirection = dir;
         }
-        final SimulationEventType attackEventType = switch (monster.archetypeId) {
-          'forest_slime' => SimulationEventType.monsterSlimeSlam,
-          'thorn_goblin' => SimulationEventType.monsterGoblinBash,
-          'moss_golem' => SimulationEventType.monsterGroundSlam,
-          'deep_swamp_hydra' => SimulationEventType.monsterTripleSnap,
-          'glacial_wyrm' => SimulationEventType.monsterFrostfireBreath,
-          _ => SimulationEventType.monsterWolfClaw,
-        };
+        final SimulationEventType attackEventType = monsterAttackRange > 60.0
+            ? (monster.archetypeId == 'thorn_goblin'
+                ? SimulationEventType.monsterDartShot
+                : SimulationEventType.monsterHexBolt)
+            : switch (monster.archetypeId) {
+                'forest_slime' => SimulationEventType.monsterSlimeSlam,
+                'thorn_goblin' => SimulationEventType.monsterGoblinBash,
+                'moss_golem' => SimulationEventType.monsterGroundSlam,
+                'deep_swamp_hydra' => SimulationEventType.monsterTripleSnap,
+                'glacial_wyrm' => SimulationEventType.monsterFrostfireBreath,
+                _ => SimulationEventType.monsterWolfClaw,
+              };
         events.add(
           SimulationEvent(
             type: attackEventType,
@@ -985,7 +1065,8 @@ class CombatSystem {
         _dealMonsterDamage(
           monster: monster,
           target: target,
-          atkMultiplier: monster.hasEnraged ? 1.4 : 1.0,
+          atkMultiplier:
+              (monster.hasEnraged ? 1.4 : 1.0) * (applyFury ? furyDmgMult : 1.0),
           events: events,
           onHeroKnockedOut: (_) {},
           emitInDungeon: emitInDungeon,
@@ -1212,10 +1293,9 @@ class CombatSystem {
     if (target.isKnockedOut || target.isDungeonDowned) {
       return;
     }
-    double dmg = math.max(
-      1.0,
-      monster.atk * atkMultiplier - target.effectiveDef * 0.6,
-    );
+    final double raw = monster.atk * atkMultiplier;
+    final double mitigation = 100.0 / (100.0 + target.effectiveDef * 4.0);
+    double dmg = math.max(1.0, raw * mitigation);
     if (target.hasAegisAura) {
       dmg *= 1.0 - SkillCatalog.aegisAura.damageReduction;
     }
@@ -1264,6 +1344,25 @@ class CombatSystem {
 
     final String skillId = monster.signatureSkillId ?? '';
     switch (skillId) {
+      case 'hamstring_lunge':
+        monster.position.moveToward(primaryTarget.position, 28.0);
+        primaryTarget.applySlow(0.40, 2.5);
+        _dealMonsterDamage(
+          monster: monster,
+          target: primaryTarget,
+          atkMultiplier: 1.25,
+          events: events,
+          onHeroKnockedOut: onHeroKnockedOut,
+          emitInDungeon: emitInDungeon,
+        );
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.monsterWolfClaw,
+            position: monster.position.clone(),
+            targetPosition: primaryTarget.position.clone(),
+            entityId: monster.id,
+          ),
+        );
       case 'ground_slam':
         const double slamRadius = 68.0;
         events.add(
@@ -1522,9 +1621,10 @@ class CombatSystem {
         skill.cooldownSec * (1.0 - skillBonuses.cooldownReduction).clamp(0.4, 1.0);
 
     if (skill.shieldRatio > 0.0) {
+      final double shieldScale = 1.0 + skillBonuses.shieldPotencyBonus;
       hero.barrierShieldHp = math.max(
         hero.barrierShieldHp,
-        hero.maxHp * skill.shieldRatio,
+        hero.maxHp * skill.shieldRatio * shieldScale,
       );
       if (skill.damageReduction > 0.0 && skill.durationSec > 0.0) {
         hero.sanctuaryBuffRemaining = math.max(
@@ -1654,6 +1754,27 @@ class CombatSystem {
       }
     }
 
+    if (skill.tauntsEnemies) {
+      final double tauntRadius = math.max(90.0, skill.aoeRadiusPx);
+      for (final MonsterEntity enemy in allMonsters) {
+        if (enemy.isAlive &&
+            hero.position.distanceTo(enemy.position) <= tauntRadius) {
+          enemy.targetHeroId = hero.id;
+        }
+      }
+      if (!hero.isInDungeon || emitInDungeon) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.tauntCast,
+            position: hero.position.clone(),
+            radius: tauntRadius,
+            text: skill.name,
+            entityId: hero.id,
+          ),
+        );
+      }
+    }
+
     final SimulationEventType castType;
     if (skill.id == SkillCatalog.markedTarget.id) {
       castType = SimulationEventType.markedTargetCast;
@@ -1704,6 +1825,7 @@ class CombatSystem {
           target: enemy,
           rawDamage: spellDamage,
           extraCritChance: extraCrit,
+          allMonsters: allMonsters,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
@@ -1729,6 +1851,7 @@ class CombatSystem {
           target: enemy,
           rawDamage: spellDamage,
           extraCritChance: extraCrit,
+          allMonsters: allMonsters,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
           onHeroKnockedOut: onHeroKnockedOut,
@@ -1748,6 +1871,7 @@ class CombatSystem {
     required void Function(HeroEntity killer, MonsterEntity defeated)
         onMonsterDefeated,
     double extraCritChance = 0.0,
+    List<MonsterEntity> allMonsters = const <MonsterEntity>[],
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
     bool emitInDungeon = false,
     WorldConfig? world,
@@ -1761,14 +1885,36 @@ class CombatSystem {
         ? (1.0 +
             attacker.quirkEliteBossDamageBonus +
             attacker.relicBossDamageBonus +
-            attacker.deedBossDamageBonus)
+            attacker.deedBossDamageBonus +
+            attacker.skillTreeBossDamageBonus)
         : 1.0;
+    final double mitigation = 100.0 / (100.0 + target.def * 3.0);
     final double mitigated = math.max(
       1.0,
-      rawDamage * critMult * markMult * eliteMult - target.def * 0.5,
+      rawDamage * critMult * markMult * eliteMult * mitigation,
     );
     final int finalDamage = math.max(1, mitigated.round());
     target.applyDamage(finalDamage.toDouble());
+
+    // Camp pack aggro: attacking a wilds monster alerts up to 2 nearby idle campmates.
+    if (!attacker.isInDungeon && target.campId.isNotEmpty) {
+      int alerted = 0;
+      for (final MonsterEntity mate in allMonsters) {
+        if (mate.id == target.id ||
+            !mate.isAlive ||
+            mate.campId != target.campId ||
+            mate.targetHeroId != null) {
+          continue;
+        }
+        if (mate.position.distanceTo(target.position) <= 185.0) {
+          mate.targetHeroId = attacker.id;
+          alerted++;
+          if (alerted >= 2) {
+            break;
+          }
+        }
+      }
+    }
 
     if (!attacker.isInDungeon || emitInDungeon) {
       events.add(

@@ -6,6 +6,7 @@ import 'config.dart';
 import 'curio_wagon_system.dart';
 import 'dungeon_system.dart';
 import 'economy_system.dart';
+import 'frontier_siege_system.dart';
 import 'golden_wilds_system.dart';
 import 'hero_ai_state_machine.dart';
 import 'models.dart';
@@ -82,6 +83,7 @@ class SimulationEngine {
     );
     goldenWilds = GoldenWildsSystem(random: random);
     curioWagon = CurioWagonSystem(random: random);
+    frontierSiege = FrontierSiegeSystem(random: random);
 
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
@@ -151,6 +153,7 @@ class SimulationEngine {
     );
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
+    frontierSiege.resetForNewCharter();
 
     for (final MonsterCampConfig c in config.monsterCamps) {
       final bool unlocked = c.requiredCharterStar <= charterStarRank;
@@ -339,6 +342,7 @@ class SimulationEngine {
     );
     goldenWilds = GoldenWildsSystem(random: random);
     curioWagon = CurioWagonSystem(random: random);
+    frontierSiege = FrontierSiegeSystem(random: random);
     rescueCart = RescueCartEntity(
       innPosition: config.world.townCenter,
       speed: config.simulation.rescueCartSpeedPxPerSec,
@@ -381,6 +385,7 @@ class SimulationEngine {
       ..addAll(nextMeta.unlockedCapstoneIds);
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
+    frontierSiege.resetForNewCharter();
 
     _pendingEvents.clear();
     unlockedItemIds.clear();
@@ -850,6 +855,18 @@ class SimulationEngine {
       curioWagon.resetForNewCharter();
     }
 
+    final FrontierSiegeSaveSnapshot? savedSiege = town.siege;
+    if (savedSiege != null) {
+      frontierSiege.restoreState(
+        savedSiegeRank: savedSiege.siegeRank,
+        savedSiegesDefeatedThisRun: savedSiege.siegesDefeatedThisRun,
+        savedNextSiegeTimerSec: savedSiege.nextSiegeTimerSec,
+        savedTownRattledRemainingSec: savedSiege.townRattledRemainingSec,
+      );
+    } else {
+      frontierSiege.resetForNewCharter();
+    }
+
     _ensureCampsOutsideWalls();
     for (final MonsterCamp camp in camps) {
       if (camp.isUnlocked) {
@@ -1033,6 +1050,15 @@ class SimulationEngine {
           .toList(growable: false),
     );
 
+    final FrontierSiegeSaveSnapshot siegeSnapshot = FrontierSiegeSaveSnapshot(
+      siegeRank: math.max(1, frontierSiege.siegeRank),
+      siegesDefeatedThisRun: math.max(0, frontierSiege.siegesDefeatedThisRun),
+      nextSiegeTimerSec: frontierSiege.phase == SiegePhase.dormant
+          ? frontierSiege.timerSec.clamp(15.0, FrontierSiegeSystem.respawnMaxSec)
+          : FrontierSiegeSystem.initialGraceSec,
+      townRattledRemainingSec: math.max(0.0, frontierSiege.townRattledRemainingSec),
+    );
+
     final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
       treasuryGold: math.max(0, treasuryGold) + refundedIncentives,
       bossShards: math.max(0, bossShards),
@@ -1056,6 +1082,7 @@ class SimulationEngine {
       dungeonPortals: portalSnapshots,
       tavern: tavernSnapshot,
       curioWagon: curioSnapshot,
+      siege: siegeSnapshot,
     );
 
     return SaveSnapshot(
@@ -1131,6 +1158,71 @@ class SimulationEngine {
 
   /// Periodic Traveling Curio Wagon parked at the Plaza selling Town Relics.
   late final CurioWagonSystem curioWagon;
+
+  /// Escalating Town-Gate Frontier Siege boss system.
+  late final FrontierSiegeSystem frontierSiege;
+
+  /// Active living Frontier Siege boss entity, if any.
+  MonsterEntity? get activeSiegeBoss {
+    final String? id = frontierSiege.activeBossId;
+    if (id == null) {
+      return null;
+    }
+    for (final MonsterEntity m in monsters) {
+      if (m.id == id && m.isAlive) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /// Rings the free Town Alarm Bell to rally healthy heroes out of buildings
+  /// to defend against an active Frontier Siege boss.
+  bool soundSiegeAlarm() {
+    final MonsterEntity? boss = activeSiegeBoss;
+    if (boss == null) {
+      return false;
+    }
+    int rallied = 0;
+    for (final HeroEntity h in heroes) {
+      if (h.isKnockedOut ||
+          h.isInDungeon ||
+          h.isCarriedByCart ||
+          h.recoveryNapRemaining > 0.0 ||
+          h.hpRatio < 0.65) {
+        continue;
+      }
+      if (h.isInsideBuilding) {
+        h.insideBuildingId = null;
+        h.buildingVisitRemaining = 0.0;
+        final Vector2 gatePos =
+            config.world.gatePositionForGrid(frontierSiege.targetGate, activeTownGridSize);
+        h.position = Vector2(
+          (h.position.x + gatePos.x) * 0.5,
+          (h.position.y + gatePos.y) * 0.5,
+        );
+      }
+      h.state = HeroState.patrolHunt;
+      h.targetMonsterId = boss.id;
+      h.statusText = 'Defending ${FrontierSiegeSystem.gateLabel(frontierSiege.targetGate)}!';
+      rallied++;
+    }
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.siegeAlarmRung,
+        position: config.world.gatePositionForGrid(
+          frontierSiege.targetGate,
+          activeTownGridSize,
+        ),
+        value: rallied,
+        text: rallied > 0
+            ? 'Alarm Bell! $rallied hero${rallied == 1 ? '' : 'es'} rallying!'
+            : 'Alarm Bell rung!',
+        entityId: boss.id,
+      ),
+    );
+    return true;
+  }
 
   /// Aggregated bonuses from all currently equipped active Town Relics.
   TownRelicBonuses get activeRelicBonuses =>
@@ -1501,6 +1593,18 @@ class SimulationEngine {
       activeTownGridSize: activeTownGridSize,
       monsters: monsters,
       heroes: heroes,
+      events: _pendingEvents,
+    );
+    frontierSiege.tick(
+      dt: dt,
+      enemyStatMultiplier: accountMeta.enemyStatMultiplier,
+      enemyRewardMultiplier: accountMeta.enemyRewardMultiplier,
+      world: config.world,
+      activeTownGridSize: activeTownGridSize,
+      monsters: monsters,
+      heroes: heroes,
+      getTreasury: () => treasuryGold,
+      setTreasury: (int val) => treasuryGold = math.max(0, val),
       events: _pendingEvents,
     );
 
@@ -2533,6 +2637,7 @@ class SimulationEngine {
     );
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
+    frontierSiege.resetForNewCharter();
 
     monsters.clear();
     camps.clear();
@@ -2604,6 +2709,9 @@ class SimulationEngine {
       h.deedAtkBonus = d.classAtkBonusFor(h.role);
       h.deedHpDefBonus = d.globalHpDefBonus;
       h.deedBossDamageBonus = d.eliteBossDamageBonus;
+      h.skillTreeBossDamageBonus = b.bossDamageBonus;
+      h.skillTreeCritChanceBonus = b.critChanceBonus;
+      h.skillTreeShieldPotencyBonus = b.shieldPotencyBonus;
       if (h.maxHp > prevMaxHp && !h.isKnockedOut && !h.isDungeonDowned) {
         h.currentHp += (h.maxHp - prevMaxHp).toDouble();
       } else if (h.currentHp > h.maxHp) {
@@ -2655,6 +2763,25 @@ class SimulationEngine {
     if (defeated.isElite) {
       _incrementDeed('deed_elite_kills', 1);
     }
+    if (defeated.isSiegeBoss) {
+      final SiegeVictoryReward? reward =
+          frontierSiege.notifyBossDefeated(defeated.id);
+      if (reward != null) {
+        bossShards += reward.shardReward;
+        treasuryGold += reward.treasuryReward;
+        _pendingEvents.add(
+          SimulationEvent(
+            type: SimulationEventType.siegeDefeated,
+            position: defeated.position.clone(),
+            value: reward.defeatedRank,
+            text:
+                'Siege R${reward.defeatedRank} Repelled! +${reward.shardReward}◆ +${reward.treasuryReward}g',
+            entityId: defeated.id,
+          ),
+        );
+      }
+    }
+
     if (defeated.isGoldenSighting) {
       _incrementDeed('deed_golden_wilds', 1);
     }
@@ -3022,6 +3149,25 @@ class SimulationEngine {
       );
     }
 
+    if (defeated.isSiegeBoss) {
+      final SiegeVictoryReward? reward =
+          frontierSiege.notifyBossDefeated(defeated.id);
+      if (reward != null) {
+        bossShards += reward.shardReward;
+        treasuryGold += reward.treasuryReward;
+        _pendingEvents.add(
+          SimulationEvent(
+            type: SimulationEventType.siegeDefeated,
+            position: defeated.position.clone(),
+            value: reward.defeatedRank,
+            text:
+                'Siege R${reward.defeatedRank} Repelled! +${reward.shardReward}◆ +${reward.treasuryReward}g',
+            entityId: defeated.id,
+          ),
+        );
+      }
+    }
+
     if (defeated.isGoldenSighting) {
       final int polishGained = math.max(1, defeated.starlightPolishReward);
       accountMeta.starlightPolish += polishGained;
@@ -3210,6 +3356,9 @@ class SimulationEngine {
         b.passiveIncomeTimerSec = 10.0;
         double pioneerRentScale =
             1.0 + rBonuses.passiveGoldBonus + dBonuses.passiveGoldBonus;
+        if (frontierSiege.isTownRattled) {
+          pioneerRentScale *= (1.0 - FrontierSiegeSystem.townRattledPenalty);
+        }
         if (b.kind == BuildingKind.residentialLot && b.ownerHeroId != null) {
           pioneerRentScale += rBonuses.rentBonus + dBonuses.rentBonus;
           for (final HeroEntity h in heroes) {
@@ -3640,6 +3789,7 @@ class SimulationEngine {
           isElite: arch.isElite,
           signatureSkillId: arch.signatureSkillId,
           signatureCooldownSec: arch.signatureCooldownSec,
+          attackRangePx: arch.attackRangePx,
           bossShardDropChance: arch.bossShardDropChance,
           bossShardDropCount: arch.bossShardDropCount,
         ),

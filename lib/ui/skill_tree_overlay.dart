@@ -19,12 +19,12 @@ class RadialSkillTreeOverlay extends StatefulWidget {
 
 class _RadialSkillTreeOverlayState extends State<RadialSkillTreeOverlay> {
   Offset _pan = Offset.zero;
-  double _zoom = 0.68;
-  double _scaleStartZoom = 0.68;
+  double _zoom = 0.56;
+  double _scaleStartZoom = 0.56;
   String _selectedNodeId = 'ROOT_STANDARD';
   Size _canvasSize = const Size(380, 480);
 
-  static const double _minZoom = 0.36;
+  static const double _minZoom = 0.30;
   static const double _maxZoom = 1.65;
 
   void _adjustZoom(double factor) {
@@ -36,7 +36,7 @@ class _RadialSkillTreeOverlayState extends State<RadialSkillTreeOverlay> {
   void _recenter() {
     setState(() {
       _pan = Offset.zero;
-      _zoom = 0.68;
+      _zoom = 0.56;
     });
   }
 
@@ -327,13 +327,13 @@ class _NodeDetailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String quadLabel, Color quadColor) = switch (node.quadrant) {
       SkillTreeQuadrant.root => ('Root Standard', const Color(0xFFFFD54F)),
-      SkillTreeQuadrant.martial => ('Martial', const Color(0xFFEF5350)),
+      SkillTreeQuadrant.martial => ('Iron & Might', const Color(0xFFEF5350)),
       SkillTreeQuadrant.arcaneFaith =>
-        ('Arcane & Faith', const Color(0xFF4FC3F7)),
+        ('Arcane & Ruin', const Color(0xFF4FC3F7)),
       SkillTreeQuadrant.civicCommerce =>
-        ('Civic & Commerce', const Color(0xFF81C784)),
+        ('Commerce & Cunning', const Color(0xFF81C784)),
       SkillTreeQuadrant.pioneerSovereign =>
-        ('Pioneer & Sovereign', const Color(0xFFCE93D8)),
+        ('Sanctuary & Legacy', const Color(0xFFCE93D8)),
     };
 
     final String actionLabel;
@@ -517,33 +517,33 @@ class _RadialSkillTreePainter extends CustomPainter {
       ..color = const Color(0x2290A4AE)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.1;
-    for (final double r in <double>[105.0, 202.0, 305.0, 445.0]) {
+    for (final double r in <double>[110.0, 210.0, 325.0, 415.0, 505.0]) {
       canvas.drawCircle(origin, r * zoom, ringPaint);
     }
 
     // Four directional quadrant compass labels.
     _paintQuadrantLabel(
       canvas,
-      origin + Offset(0, -510.0 * zoom),
-      'ARCANE & FAITH',
+      origin + Offset(0, -565.0 * zoom),
+      'ARCANE & RUIN',
       const Color(0xFF4FC3F7),
     );
     _paintQuadrantLabel(
       canvas,
-      origin + Offset(-495.0 * zoom, 0),
-      'MARTIAL',
+      origin + Offset(-565.0 * zoom, 0),
+      'IRON & MIGHT',
       const Color(0xFFEF5350),
     );
     _paintQuadrantLabel(
       canvas,
-      origin + Offset(505.0 * zoom, 0),
-      'CIVIC & COMMERCE',
+      origin + Offset(565.0 * zoom, 0),
+      'COMMERCE & CUNNING',
       const Color(0xFF81C784),
     );
     _paintQuadrantLabel(
       canvas,
-      origin + Offset(0, 505.0 * zoom),
-      'PIONEER & SOVEREIGN',
+      origin + Offset(0, 565.0 * zoom),
+      'SANCTUARY & LEGACY',
       const Color(0xFFCE93D8),
     );
 

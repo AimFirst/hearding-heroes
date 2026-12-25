@@ -185,7 +185,7 @@ void main() {
       final SimulationEngine engine =
           SimulationEngine.createDefaultV04(accountMeta: meta);
 
-      // Unlock C1_SEED_CAPITAL (+150g), P1_WAYFARER_BOOTS, P2/P3/P4 (Heirloom Enchantments).
+      // Unlock C1_SEED_CAPITAL (3 ranks = +750g), P1_WAYFARER_BOOTS, P2/P3/P4 (Heirloom Enchantments).
       expect(engine.unlockSkillNode('C1_SEED_CAPITAL'), isTrue);
       for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('P1_WAYFARER_BOOTS'), isTrue);
@@ -195,11 +195,11 @@ void main() {
         expect(engine.unlockSkillNode('P2_VETERAN_MENTORSHIP'), isTrue);
       }
       expect(engine.unlockSkillNode('P3_CARAVAN_SLOT_4'), isTrue);
-      expect(engine.unlockSkillNode('C2_MARKET_SAVVY'), isFalse); // needs C1 maxed? Wait: C2 needs C1 5/5.
-      for (int i = 0; i < 4; i++) {
+      expect(engine.unlockSkillNode('C2_MARKET_SAVVY'), isFalse); // needs C1 maxed (3/3)
+      for (int i = 0; i < 2; i++) {
         expect(engine.unlockSkillNode('C1_SEED_CAPITAL'), isTrue);
       }
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 3; i++) {
         expect(engine.unlockSkillNode('C2_MARKET_SAVVY'), isTrue);
       }
       expect(engine.unlockSkillNode('P4_HEIRLOOM_ENCHANT'), isTrue);
@@ -286,7 +286,7 @@ void main() {
         final MonsterEntity slime = engine.monsters
             .firstWhere((MonsterEntity m) => m.archetypeId == 'forest_slime');
         final double expectedScale = 1.0 + cycle * 0.15;
-        expect(slime.maxHp, equals((45 * expectedScale).round()));
+        expect(slime.maxHp, equals((60 * expectedScale).round()));
         expect(
           slime.name,
           equals(engine.currentBiome.skinNameFor('forest_slime', 'Forest Slime')),

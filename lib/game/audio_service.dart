@@ -202,6 +202,7 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.sanctuaryWardCast:
       case dom.SimulationEventType.t2SkillCast:
       case dom.SimulationEventType.t3UltimateCast:
+      case dom.SimulationEventType.tauntCast:
         _playSfx('sfx_spell_cast.wav', volume: 0.32, minIntervalMs: 130);
       case dom.SimulationEventType.levelUp:
       case dom.SimulationEventType.charterPromoted:
@@ -231,12 +232,18 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.curioWagonDeparted:
         _playSfx('sfx_ui_click.wav', volume: 0.35, minIntervalMs: 100);
       case dom.SimulationEventType.dungeonHornSounded:
+      case dom.SimulationEventType.siegeWarning:
+      case dom.SimulationEventType.siegeStarted:
+      case dom.SimulationEventType.siegeAlarmRung:
         _playSfx('sfx_expedition_horn.wav', volume: 0.65, minIntervalMs: 300);
       case dom.SimulationEventType.dungeonCleared:
       case dom.SimulationEventType.dungeonRoomCleared:
       case dom.SimulationEventType.apexSovereignDefeated:
       case dom.SimulationEventType.abyssalRaidCleared:
+      case dom.SimulationEventType.siegeDefeated:
         _playSfx('sfx_dungeon_victory.wav', volume: 0.60, minIntervalMs: 250);
+      case dom.SimulationEventType.siegeBreached:
+        _playSfx('sfx_ui_click.wav', volume: 0.55, minIntervalMs: 200);
       case dom.SimulationEventType.damageNumber:
       case dom.SimulationEventType.critNumber:
       case dom.SimulationEventType.monsterSlimeSlam:
@@ -247,6 +254,8 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.monsterTripleSnap:
       case dom.SimulationEventType.monsterThornyBulwark:
       case dom.SimulationEventType.monsterFrostfireBreath:
+      case dom.SimulationEventType.monsterDartShot:
+      case dom.SimulationEventType.monsterHexBolt:
       case dom.SimulationEventType.speechBark:
       case dom.SimulationEventType.buildingMoved:
       case dom.SimulationEventType.houseBuilt:

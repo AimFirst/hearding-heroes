@@ -75,6 +75,17 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     ..color = const Color(0xFFFFF59D)
     ..style = PaintingStyle.fill;
   final Paint _escapeBarPaint = Paint()..color = const Color(0xFFFFCA28);
+  final Paint _siegeAuraPaint = Paint()
+    ..color = const Color(0xCCEF5350)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.8;
+  final Paint _siegeBadgeBgPaint = Paint()..color = const Color(0xDD4E1212);
+  final Paint _siegeBadgeBorderPaint = Paint()
+    ..color = const Color(0xFFFF8A80)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+  TextPainter? _cachedSiegeBadgePainter;
+  int _cachedSiegeRank = -1;
 
   @override
   void update(double dt) {
@@ -109,6 +120,52 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
       ),
       _shadowPaint,
     );
+
+    if (monster.isSiegeBoss) {
+      final double pulse = 0.55 + 0.40 * math.sin(_animTime * 6.0);
+      _siegeAuraPaint.color = const Color(0xFFEF5350).withValues(alpha: pulse);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, size.y - 6.0),
+          width: 40.0 * vScale,
+          height: 16.0 * vScale,
+        ),
+        _siegeAuraPaint,
+      );
+      if (_cachedSiegeRank != monster.siegeRank ||
+          _cachedSiegeBadgePainter == null) {
+        _cachedSiegeRank = monster.siegeRank;
+        _cachedSiegeBadgePainter = TextPainter(
+          text: TextSpan(
+            text: 'SIEGE R${monster.siegeRank}',
+            style: const TextStyle(
+              color: Color(0xFFFFCDD2),
+              fontSize: 8.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+      }
+      final TextPainter tp = _cachedSiegeBadgePainter!;
+      final Rect badgeRect = Rect.fromCenter(
+        center: Offset(center.dx, -17.0),
+        width: tp.width + 10.0,
+        height: tp.height + 4.0,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(badgeRect, const Radius.circular(5.0)),
+        _siegeBadgeBgPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(badgeRect, const Radius.circular(5.0)),
+        _siegeBadgeBorderPaint,
+      );
+      tp.paint(
+        canvas,
+        Offset(center.dx - tp.width / 2, -17.0 - tp.height / 2),
+      );
+    }
 
     if (monster.isGoldenSighting) {
       final double pulse = 0.55 + 0.35 * math.sin(_animTime * 5.2);

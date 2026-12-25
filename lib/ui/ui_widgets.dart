@@ -1761,6 +1761,8 @@ class SkillVectorPainter extends CustomPainter {
       case 'aegis_aura':
       case 'holy_bastion':
       case 'runic_aegis':
+      case 'iron_bulwark':
+      case 'arcane_ward':
         stroke.color = const Color(0x7780DEEA);
         canvas.drawCircle(c, 15.5 * s, stroke..strokeWidth = 1.5 * s);
         final Path shield = Path()
@@ -1791,6 +1793,7 @@ class SkillVectorPainter extends CustomPainter {
 
       case 'fireball':
       case 'arcane_meteor':
+      case 'inferno_lance':
         fill.color = const Color(0x66FF5722);
         canvas.drawCircle(c + Offset(-3 * s, 3 * s), 14 * s, fill);
         final Path flame = Path()
@@ -1826,6 +1829,7 @@ class SkillVectorPainter extends CustomPainter {
         return;
 
       case 'frost_nova':
+      case 'snare_trap':
         fill.color = const Color(0x4480D8FF);
         canvas.drawCircle(c, 14 * s, fill);
         stroke
@@ -1860,6 +1864,7 @@ class SkillVectorPainter extends CustomPainter {
 
       case 'piercing_volley':
       case 'hawkeye_barrage':
+      case 'focus_barrage':
         for (final double angle in <double>[-0.38, 0.0, 0.38]) {
           canvas.save();
           canvas.translate(c.dx, c.dy);
@@ -1923,6 +1928,8 @@ class SkillVectorPainter extends CustomPainter {
       case 'sunbeam_heal':
       case 'radiant_cleanse':
       case 'dawn_benediction':
+      case 'group_mend':
+      case 'purifying_light':
         stroke
           ..color = const Color(0xAAFFE082)
           ..strokeWidth = 1.6 * s;
@@ -2031,6 +2038,7 @@ class SkillVectorPainter extends CustomPainter {
 
       case 'blood_whirlwind':
       case 'juggernaut_rampage':
+      case 'taunt_slam':
         stroke
           ..color = const Color(0xFFEF5350)
           ..strokeWidth = 3.2 * s;
