@@ -123,6 +123,9 @@ abstract interface class CloudSaveStore {
   /// Whether cloud credentials are configured for this build.
   bool get isConfigured;
 
+  /// Public hCaptcha sitekey required for email/password auth, or `null` if disabled.
+  String? get hcaptchaSiteKey;
+
   /// Currently signed-in account, or `null` when playing as a guest.
   CloudAccountInfo? get currentAccount;
 
@@ -133,12 +136,14 @@ abstract interface class CloudSaveStore {
   Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   });
 
   /// Signs in to an existing cloud account using [email] and [password].
   Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   });
 
   /// Signs out of the cloud account on this device without deleting local data.
@@ -169,6 +174,9 @@ class NoopCloudSaveStore implements CloudSaveStore {
   bool get isConfigured => false;
 
   @override
+  String? get hcaptchaSiteKey => null;
+
+  @override
   CloudAccountInfo? get currentAccount => null;
 
   @override
@@ -179,6 +187,7 @@ class NoopCloudSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) {
     throw UnsupportedError('Cloud sync is not configured in this build.');
   }
@@ -187,6 +196,7 @@ class NoopCloudSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) {
     throw UnsupportedError('Cloud sync is not configured in this build.');
   }

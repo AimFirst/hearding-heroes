@@ -10,9 +10,16 @@ import 'cloud_save_repository.dart';
 /// owner-scoped `public.player_saves` RLS, and the `upsert_player_save` RPC.
 class SupabaseSaveStore implements CloudSaveStore {
   /// Creates a Supabase cloud save adapter wrapping [client].
-  SupabaseSaveStore(this._client);
+  SupabaseSaveStore(
+    this._client, {
+    String? hcaptchaSiteKey,
+  }) : _hcaptchaSiteKey =
+            (hcaptchaSiteKey != null && hcaptchaSiteKey.trim().isNotEmpty)
+                ? hcaptchaSiteKey.trim()
+                : null;
 
   final SupabaseClient _client;
+  final String? _hcaptchaSiteKey;
 
   static const String _tableName = 'player_saves';
   static const String _upsertRpcName = 'upsert_player_save';
@@ -22,6 +29,9 @@ class SupabaseSaveStore implements CloudSaveStore {
   bool get isConfigured => true;
 
   @override
+  String? get hcaptchaSiteKey => _hcaptchaSiteKey;
+
+  @override
   CloudAccountInfo? get currentAccount => _toAccountInfo(_client.auth.currentUser);
 
   @override
@@ -29,6 +39,16 @@ class SupabaseSaveStore implements CloudSaveStore {
     return _client.auth.onAuthStateChange.map(
       (AuthState state) => _toAccountInfo(state.session?.user),
     );
+  }
+
+  String? _validateCaptchaToken(String? captchaToken) {
+    final String? trimmed = captchaToken?.trim();
+    if (_hcaptchaSiteKey != null && (trimmed == null || trimmed.isEmpty)) {
+      throw const CloudAuthException(
+        'Please complete the hCaptcha verification first.',
+      );
+    }
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
   }
 
   CloudAccountInfo? _toAccountInfo(User? user) {
@@ -45,6 +65,7 @@ class SupabaseSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
     final String normalizedEmail = email.trim();
     if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
@@ -55,11 +76,13 @@ class SupabaseSaveStore implements CloudSaveStore {
         'Password must be at least 8 characters.',
       );
     }
+    final String? normalizedToken = _validateCaptchaToken(captchaToken);
     final AuthResponse response;
     try {
       response = await _client.auth.signUp(
         email: normalizedEmail,
         password: password,
+        captchaToken: normalizedToken,
       );
     } on AuthException catch (error) {
       throw CloudAuthException(error.message);
@@ -83,6 +106,7 @@ class SupabaseSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
     final String normalizedEmail = email.trim();
     if (normalizedEmail.isEmpty || !normalizedEmail.contains('@')) {
@@ -91,11 +115,13 @@ class SupabaseSaveStore implements CloudSaveStore {
     if (password.isEmpty) {
       throw const CloudAuthException('Please enter your password.');
     }
+    final String? normalizedToken = _validateCaptchaToken(captchaToken);
     final AuthResponse response;
     try {
       response = await _client.auth.signInWithPassword(
         email: normalizedEmail,
         password: password,
+        captchaToken: normalizedToken,
       );
     } on AuthException catch (error) {
       throw CloudAuthException(error.message);

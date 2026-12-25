@@ -2,6 +2,7 @@ export 'bottom_action_dock.dart';
 export 'cloud_save_modal.dart';
 export 'contextual_drawer.dart';
 export 'dungeon_side_scroller.dart';
+export 'hcaptcha_widget.dart';
 export 'portrait_game_screen.dart';
 export 'shop_tracks_section.dart';
 export 'skill_tomes_section.dart';

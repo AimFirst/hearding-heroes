@@ -1,12 +1,14 @@
 /// Build-time Supabase configuration injected via `--dart-define-from-file=dart_defines.json`.
 ///
-/// Contains only non-secret client configuration (HTTPS project URL and
-/// publishable key). Never supply `service_role` or secret keys to the client.
+/// Contains only non-secret client configuration (HTTPS project URL,
+/// publishable key, and optional public hCaptcha sitekey). Never supply
+/// `service_role`, secret keys, or the hCaptcha secret to the client.
 class SupabaseConfig {
   /// Creates a validated Supabase configuration snapshot.
   const SupabaseConfig({
     required this.url,
     required this.publishableKey,
+    this.hcaptchaSiteKey = '',
   });
 
   /// Reads non-secret configuration from `--dart-define` / `dart_defines.json`.
@@ -14,6 +16,7 @@ class SupabaseConfig {
     return const SupabaseConfig(
       url: String.fromEnvironment('SUPABASE_URL'),
       publishableKey: String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+      hcaptchaSiteKey: String.fromEnvironment('HCAPTCHA_SITE_KEY'),
     );
   }
 
@@ -22,6 +25,13 @@ class SupabaseConfig {
 
   /// Client-safe Supabase publishable key (`sb_publishable_...`).
   final String publishableKey;
+
+  /// Public hCaptcha sitekey for Auth bot protection. Never put the hCaptcha
+  /// secret here — that belongs exclusively in the Supabase Dashboard.
+  final String hcaptchaSiteKey;
+
+  /// Whether a non-empty public hCaptcha sitekey is configured.
+  bool get hasHcaptchaSiteKey => hcaptchaSiteKey.trim().isNotEmpty;
 
   /// Whether both an HTTPS URL and a non-empty publishable key are configured.
   bool get isConfigured {

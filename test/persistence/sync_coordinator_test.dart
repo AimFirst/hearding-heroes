@@ -6,6 +6,7 @@ import 'package:herding_heroes/domain/domain.dart';
 import 'package:herding_heroes/persistence/file_save_store.dart';
 import 'package:herding_heroes/persistence/persistence.dart';
 import 'package:herding_heroes/state/town_view_model.dart';
+import 'package:herding_heroes/ui/hcaptcha_widget.dart';
 
 class _FakeCloudSaveStore implements CloudSaveStore {
   final StreamController<CloudAccountInfo?> _authController =
@@ -17,10 +18,17 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   bool shouldThrowNetwork = false;
   CloudAuthException? authErrorToThrow;
   bool deleteCalled = false;
+  String? siteKey;
+  String? lastSignUpCaptchaToken;
+  String? lastSignInCaptchaToken;
+  Exception? pushErrorToThrow;
   final List<int> pushedExpectedRevisions = <int>[];
 
   @override
   bool get isConfigured => true;
+
+  @override
+  String? get hcaptchaSiteKey => siteKey;
 
   @override
   CloudAccountInfo? get currentAccount => account;
@@ -32,7 +40,9 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signUpWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
+    lastSignUpCaptchaToken = captchaToken;
     if (shouldThrowNetwork) {
       throw const SocketException('offline');
     }
@@ -52,7 +62,9 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   Future<CloudAccountInfo> signInWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
+    lastSignInCaptchaToken = captchaToken;
     if (shouldThrowNetwork) {
       throw const SocketException('offline');
     }
@@ -109,6 +121,9 @@ class _FakeCloudSaveStore implements CloudSaveStore {
   }) async {
     if (shouldThrowNetwork) {
       throw const SocketException('offline');
+    }
+    if (pushErrorToThrow != null) {
+      throw pushErrorToThrow!;
     }
     pushedExpectedRevisions.add(expectedRevision);
     final int currentRev = remoteSummary?.saveRevision ?? 0;
@@ -373,5 +388,96 @@ void main() {
 
     final SaveLoadResult localAfterDelete = await localStore.load();
     expect(localAfterDelete.snapshot!.town.treasuryGold, 6543);
+  });
+
+  test('Forwards captchaToken on sign-up and sign-in and exposes requiresCaptcha', () async {
+    expect(coordinator.requiresCaptcha, isFalse);
+    cloudStore.siteKey = '10000000-ffff-ffff-ffff-000000000001';
+    expect(coordinator.requiresCaptcha, isTrue);
+    expect(coordinator.hcaptchaSiteKey, '10000000-ffff-ffff-ffff-000000000001');
+
+    final bool signedUp = await coordinator.signUpWithEmailPassword(
+      email: 'mayor@example.com',
+      password: 'password123',
+      captchaToken: 'tok_signup_123',
+    );
+    expect(signedUp, isTrue);
+    expect(cloudStore.lastSignUpCaptchaToken, 'tok_signup_123');
+
+    await coordinator.signOut();
+    final bool signedIn = await coordinator.signInWithEmailPassword(
+      email: 'mayor@example.com',
+      password: 'password123',
+      captchaToken: 'tok_signin_456',
+    );
+    expect(signedIn, isTrue);
+    expect(cloudStore.lastSignInCaptchaToken, 'tok_signin_456');
+  });
+
+  test('Rate-limit error from server maps cleanly to cooldown state on conflict push', () async {
+    await coordinator.signInWithEmailPassword(
+      email: 'mayor@example.com',
+      password: 'password123',
+    );
+
+    final SimulationEngine localEngine = SimulationEngine.createDefaultV04();
+    cloudStore.remoteSummary = CloudSaveSummary(
+      schemaVersion: 1,
+      saveRevision: 2,
+      frontierRank: 1,
+      charterStarRank: 1,
+      crownSeals: 0,
+      playtimeSeconds: 10.0,
+      deviceId: 'device-b',
+      updatedAtUtc: DateTime.utc(2026, 12, 21, 5, 0, 0),
+    );
+    engine.treasuryGold = 5000;
+    engine.elapsedSeconds = 60.0;
+    await coordinator.syncNow();
+    expect(coordinator.status, CloudSyncStatus.conflict);
+
+    cloudStore.pushErrorToThrow = const FormatException(
+      'Cloud save rate limit exceeded; please wait a few seconds before saving again.',
+    );
+    await coordinator.resolveConflictKeepLocal();
+    expect(coordinator.status, CloudSyncStatus.offlinePending);
+    expect(
+      coordinator.statusMessage,
+      'Saved locally — cloud sync is cooling down and will retry shortly.',
+    );
+    expect(localEngine.treasuryGold, greaterThanOrEqualTo(0));
+  });
+
+  test('SupabaseConfig.hasHcaptchaSiteKey and HCaptchaTokenValidator edge cases', () {
+    const SupabaseConfig withoutCaptcha = SupabaseConfig(
+      url: 'https://example.supabase.co',
+      publishableKey: 'sb_publishable_test',
+    );
+    expect(withoutCaptcha.isConfigured, isTrue);
+    expect(withoutCaptcha.hasHcaptchaSiteKey, isFalse);
+
+    const SupabaseConfig withCaptcha = SupabaseConfig(
+      url: 'https://example.supabase.co',
+      publishableKey: 'sb_publishable_test',
+      hcaptchaSiteKey: '10000000-ffff-ffff-ffff-000000000001',
+    );
+    expect(withCaptcha.hasHcaptchaSiteKey, isTrue);
+
+    expect(
+      HCaptchaTokenValidator.isValidSiteKey('10000000-ffff-ffff-ffff-000000000001'),
+      isTrue,
+    );
+    expect(HCaptchaTokenValidator.isValidSiteKey('short'), isFalse);
+    expect(HCaptchaTokenValidator.isValidSiteKey('bad"key<script>'), isFalse);
+
+    expect(HCaptchaTokenValidator.isValidToken('P1_eyJhbGciOi.abc-123'), isTrue);
+    expect(HCaptchaTokenValidator.isValidToken(''), isFalse);
+    expect(HCaptchaTokenValidator.isValidToken('bad token!'), isFalse);
+    expect(
+      HCaptchaTokenValidator.isValidToken(
+        'a' * (HCaptchaTokenValidator.maxTokenLength + 1),
+      ),
+      isFalse,
+    );
   });
 }

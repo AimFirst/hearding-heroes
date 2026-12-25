@@ -82,6 +82,12 @@ class SyncCoordinator extends ChangeNotifier {
   /// Whether cloud sync is configured in this build.
   bool get isConfigured => cloudStore.isConfigured;
 
+  /// Public hCaptcha sitekey for Auth bot protection, or `null` when disabled.
+  String? get hcaptchaSiteKey => cloudStore.hcaptchaSiteKey;
+
+  /// Whether email/password sign-in and sign-up require an hCaptcha token.
+  bool get requiresCaptcha => (hcaptchaSiteKey ?? '').trim().isNotEmpty;
+
   /// Currently signed-in account, or `null` when playing as a guest.
   CloudAccountInfo? get account => _account;
 
@@ -222,6 +228,7 @@ class SyncCoordinator extends ChangeNotifier {
   Future<bool> signUpWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
     if (!cloudStore.isConfigured) {
       _statusMessage = 'Cloud sync is not configured in this build.';
@@ -232,6 +239,7 @@ class SyncCoordinator extends ChangeNotifier {
       final CloudAccountInfo info = await cloudStore.signUpWithEmailPassword(
         email: email,
         password: password,
+        captchaToken: captchaToken,
       );
       _account = info;
       if (_activeSyncFuture == null) {
@@ -252,6 +260,7 @@ class SyncCoordinator extends ChangeNotifier {
   Future<bool> signInWithEmailPassword({
     required String email,
     required String password,
+    String? captchaToken,
   }) async {
     if (!cloudStore.isConfigured) {
       _statusMessage = 'Cloud sync is not configured in this build.';
@@ -262,6 +271,7 @@ class SyncCoordinator extends ChangeNotifier {
       final CloudAccountInfo info = await cloudStore.signInWithEmailPassword(
         email: email,
         password: password,
+        captchaToken: captchaToken,
       );
       _account = info;
       if (_activeSyncFuture == null) {
@@ -528,6 +538,9 @@ class SyncCoordinator extends ChangeNotifier {
       return error.message;
     }
     final String raw = error.toString();
+    if (raw.contains('Cloud save rate limit exceeded')) {
+      return 'Saved locally — cloud sync is cooling down and will retry shortly.';
+    }
     if (raw.startsWith('FormatException: ')) {
       return raw.substring('FormatException: '.length);
     }

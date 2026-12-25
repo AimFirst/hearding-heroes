@@ -114,7 +114,11 @@ Future<CloudSaveStore> _initCloudStore() async {
       httpClient: createPlatformHttpClient(),
       debug: kDebugMode,
     );
-    return SupabaseSaveStore(Supabase.instance.client);
+    return SupabaseSaveStore(
+      Supabase.instance.client,
+      hcaptchaSiteKey:
+          cfg.hasHcaptchaSiteKey ? cfg.hcaptchaSiteKey.trim() : null,
+    );
   } catch (error) {
     if (kDebugMode) {
       debugPrint('Supabase initialization failed, staying local-only: $error');

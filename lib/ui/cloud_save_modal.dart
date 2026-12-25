@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../domain/domain.dart';
 import '../persistence/persistence.dart';
+import 'hcaptcha_widget.dart';
 import 'ui_theme.dart';
 import 'ui_widgets.dart';
 
@@ -13,11 +14,15 @@ class CloudSaveModal extends StatefulWidget {
   /// Creates the cloud save modal bound to [coordinator].
   const CloudSaveModal({
     required this.coordinator,
+    this.hcaptchaBuilder,
     super.key,
   });
 
   /// Active sync coordinator managing auth and sync state.
   final SyncCoordinator coordinator;
+
+  /// Optional builder override for hCaptcha widget (used in widget tests).
+  final HCaptchaWidgetBuilder? hcaptchaBuilder;
 
   @override
   State<CloudSaveModal> createState() => _CloudSaveModalState();
@@ -28,11 +33,14 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
   final TextEditingController _passwordController = TextEditingController();
   final FocusNode _emailFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
+  final HCaptchaController _captchaController = HCaptchaController();
 
   bool _isCreateMode = false;
   bool _showPassword = false;
   bool _busy = false;
   bool _confirmDelete = false;
+  String? _captchaToken;
+  String? _captchaError;
 
   @override
   void dispose() {
@@ -43,25 +51,51 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
     super.dispose();
   }
 
+  void _resetCaptcha() {
+    _captchaToken = null;
+    _captchaError = null;
+    _captchaController.reset();
+  }
+
+  void _switchAuthMode(bool createMode) {
+    if (_isCreateMode == createMode) {
+      return;
+    }
+    setState(() {
+      _isCreateMode = createMode;
+      _resetCaptcha();
+    });
+  }
+
   Future<void> _submitAuth() async {
     if (_busy) {
       return;
     }
-    setState(() => _busy = true);
+    if (widget.coordinator.requiresCaptcha && _captchaToken == null) {
+      return;
+    }
+    final String? token = _captchaToken;
+    setState(() {
+      _busy = true;
+      _captchaError = null;
+    });
     final bool ok = _isCreateMode
         ? await widget.coordinator.signUpWithEmailPassword(
             email: _emailController.text,
             password: _passwordController.text,
+            captchaToken: token,
           )
         : await widget.coordinator.signInWithEmailPassword(
             email: _emailController.text,
             password: _passwordController.text,
+            captchaToken: token,
           );
     if (!mounted) {
       return;
     }
     setState(() {
       _busy = false;
+      _resetCaptcha();
       if (ok) {
         _passwordController.clear();
       }
@@ -154,7 +188,7 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
                         child: _AuthModeTab(
                           label: 'Sign In',
                           selected: !_isCreateMode,
-                          onTap: () => setState(() => _isCreateMode = false),
+                          onTap: () => _switchAuthMode(false),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -162,7 +196,7 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
                         child: _AuthModeTab(
                           label: 'Create Account',
                           selected: _isCreateMode,
-                          onTap: () => setState(() => _isCreateMode = true),
+                          onTap: () => _switchAuthMode(true),
                         ),
                       ),
                     ],
@@ -211,12 +245,56 @@ class _CloudSaveModalState extends State<CloudSaveModal> {
                       ),
                     ),
                   ),
+                  if (c.requiresCaptcha && c.hcaptchaSiteKey != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    (widget.hcaptchaBuilder ??
+                        ({
+                          required String siteKey,
+                          required HCaptchaController controller,
+                          required ValueChanged<String?> onTokenChanged,
+                          ValueChanged<String>? onError,
+                        }) =>
+                            HCaptchaWidget(
+                              siteKey: siteKey,
+                              controller: controller,
+                              onTokenChanged: onTokenChanged,
+                              onError: onError,
+                            ))(
+                      siteKey: c.hcaptchaSiteKey!,
+                      controller: _captchaController,
+                      onTokenChanged: (String? token) {
+                        if (!mounted) {
+                          return;
+                        }
+                        setState(() {
+                          _captchaToken = token;
+                          if (token != null) {
+                            _captchaError = null;
+                          }
+                        });
+                      },
+                      onError: (String message) {
+                        if (!mounted) {
+                          return;
+                        }
+                        setState(() {
+                          _captchaToken = null;
+                          _captchaError = message;
+                        });
+                      },
+                    ),
+                    if (_captchaError != null) ...<Widget>[
+                      const SizedBox(height: 6),
+                      _InfoBox(text: _captchaError!),
+                    ],
+                  ],
                   const SizedBox(height: 10),
                   GameActionButton(
                     label: _busy
                         ? (_isCreateMode ? 'Creating…' : 'Signing In…')
                         : (_isCreateMode ? 'Create Account' : 'Sign In'),
-                    enabled: !_busy,
+                    enabled: !_busy &&
+                        (!c.requiresCaptcha || _captchaToken != null),
                     activeColor: _isCreateMode
                         ? AppColors.emeraldBg
                         : AppColors.amberFill,
@@ -816,8 +894,12 @@ class _ModalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double maxHeight = MediaQuery.sizeOf(context).height * 0.88;
     return Container(
-      constraints: const BoxConstraints(maxWidth: 360),
+      constraints: BoxConstraints(
+        maxWidth: 360,
+        maxHeight: maxHeight > 180 ? maxHeight : 180,
+      ),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.panelBg,
@@ -875,7 +957,11 @@ class _ModalCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          child,
+          Flexible(
+            child: SingleChildScrollView(
+              child: child,
+            ),
+          ),
         ],
       ),
     );
