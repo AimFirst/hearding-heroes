@@ -47,6 +47,8 @@ class PioneerRecord {
     this.rarity = HeroRarity.common,
     this.heroicQuirkId,
     this.mythicId,
+    this.weaponMasteryRank = 0,
+    this.armorMasteryRank = 0,
   });
 
   final String id;
@@ -62,6 +64,8 @@ class PioneerRecord {
   final HeroRarity rarity;
   final String? heroicQuirkId;
   final String? mythicId;
+  final int weaponMasteryRank;
+  final int armorMasteryRank;
 }
 
 /// Read-only preview of Crown Seal payouts and next Frontier multipliers before
@@ -126,6 +130,9 @@ class AccountMetaState {
 
   /// Spendable Crown Seals meta-currency (`>= 0`).
   int crownSeals;
+
+  /// Spendable Starlight Polish meta-currency earned from Golden Wilds (`>= 0`).
+  int starlightPolish = 0;
 
   /// Cumulative Crown Seals earned across the account lifetime.
   int lifetimeCrownSealsEarned;
@@ -328,6 +335,10 @@ class PrestigeSystem {
           rarity: hero.rarity,
           heroicQuirkId: hero.heroicQuirkId,
           mythicId: hero.mythicId,
+          weaponMasteryRank:
+              hero.weaponMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
+          armorMasteryRank:
+              hero.armorMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
         ),
       );
     }

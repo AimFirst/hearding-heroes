@@ -1312,6 +1312,51 @@ class VfxFactory {
             duration: 1.0,
           ),
         );
+      case dom.SimulationEventType.goldenSightingSpawned:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -18)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -38),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.0,
+            duration: 1.6,
+          ),
+        );
+      case dom.SimulationEventType.goldenSightingDefeated:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -44),
+            text: event.text,
+            color: const Color(0xFFFFF176),
+            fontSize: 14.0,
+            duration: 1.7,
+          ),
+        );
+      case dom.SimulationEventType.goldenSightingEscaped:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -32),
+            text: event.text,
+            color: const Color(0xFFFFCC80),
+            fontSize: 11.5,
+            duration: 1.3,
+          ),
+        );
+      case dom.SimulationEventType.masteryUpgraded:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -20)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: Color(
+              dom.GearMasteryCatalog.byRank(event.value).tintColorHex,
+            ),
+            fontSize: 12.5,
+            duration: 1.4,
+          ),
+        );
     }
   }
 }

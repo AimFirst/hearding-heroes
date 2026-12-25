@@ -209,7 +209,11 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.heroPromoted:
       case dom.SimulationEventType.charterFounded:
       case dom.SimulationEventType.skillNodeUnlocked:
+      case dom.SimulationEventType.goldenSightingDefeated:
+      case dom.SimulationEventType.masteryUpgraded:
         _playSfx('sfx_promotion_fanfare.wav', volume: 0.65, minIntervalMs: 250);
+      case dom.SimulationEventType.goldenSightingSpawned:
+        _playSfx('sfx_level_up.wav', volume: 0.60, minIntervalMs: 250);
       case dom.SimulationEventType.heroHired:
         if (event.value >= dom.HeroRarity.epic.index) {
           _playSfx('sfx_promotion_fanfare.wav', volume: 0.55, minIntervalMs: 200);
@@ -218,6 +222,7 @@ class FlameGameAudioService implements GameAudioService {
         }
       case dom.SimulationEventType.heroRetired:
       case dom.SimulationEventType.tavernRefreshed:
+      case dom.SimulationEventType.goldenSightingEscaped:
         _playSfx('sfx_ui_click.wav', volume: 0.35, minIntervalMs: 100);
       case dom.SimulationEventType.dungeonHornSounded:
         _playSfx('sfx_expedition_horn.wav', volume: 0.65, minIntervalMs: 300);

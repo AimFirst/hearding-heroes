@@ -5,6 +5,7 @@ import 'combat_system.dart';
 import 'config.dart';
 import 'dungeon_system.dart';
 import 'economy_system.dart';
+import 'golden_wilds_system.dart';
 import 'hero_ai_state_machine.dart';
 import 'models.dart';
 import 'offline_catchup_system.dart';
@@ -77,6 +78,7 @@ class SimulationEngine {
       config: config.tavernRecruitment,
       random: random,
     );
+    goldenWilds = GoldenWildsSystem(random: random);
 
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
@@ -144,6 +146,7 @@ class SimulationEngine {
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
       excludedMythicIds: activeMythicIds,
     );
+    goldenWilds.resetForNewCharter();
 
     for (final MonsterCampConfig c in config.monsterCamps) {
       final bool unlocked = c.requiredCharterStar <= charterStarRank;
@@ -287,6 +290,7 @@ class SimulationEngine {
         meta.recruitedMythicIds.add(mId);
       }
     }
+    meta.starlightPolish = math.max(0, metaSnap.starlightPolish);
     return meta;
   }
 
@@ -319,6 +323,7 @@ class SimulationEngine {
       config: config.tavernRecruitment,
       random: random,
     );
+    goldenWilds = GoldenWildsSystem(random: random);
     rescueCart = RescueCartEntity(
       innPosition: config.world.townCenter,
       speed: config.simulation.rescueCartSpeedPxPerSec,
@@ -346,6 +351,8 @@ class SimulationEngine {
     accountMeta.recruitedMythicIds
       ..clear()
       ..addAll(nextMeta.recruitedMythicIds);
+    accountMeta.starlightPolish = nextMeta.starlightPolish;
+    goldenWilds.resetForNewCharter();
 
     _pendingEvents.clear();
     unlockedItemIds.clear();
@@ -616,6 +623,10 @@ class SimulationEngine {
         mythicId: MythicHeroCatalog.byId(hs.mythicId) != null
             ? hs.mythicId
             : null,
+        weaponMasteryRank:
+            hs.weaponMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
+        armorMasteryRank:
+            hs.armorMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
         classId: validClassId,
       )
         ..careerGoalClassId = validGoal
@@ -879,6 +890,10 @@ class SimulationEngine {
             rarity: h.rarity,
             heroicQuirkId: h.heroicQuirkId,
             mythicId: h.mythicId,
+            weaponMasteryRank:
+                h.weaponMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
+            armorMasteryRank:
+                h.armorMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
           ),
         )
         .toList(growable: false);
@@ -937,6 +952,7 @@ class SimulationEngine {
           accountMeta.unlockedBiomeBadges.toList(growable: false),
       recruitedMythicIds:
           (accountMeta.recruitedMythicIds.toList()..sort()),
+      starlightPolish: math.max(0, accountMeta.starlightPolish),
     );
 
     final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
@@ -1030,6 +1046,26 @@ class SimulationEngine {
 
   /// Inn Tavern Recruitment Board managing rotating Tier-1 visitors & rarity.
   late final TavernRecruitmentSystem tavernRecruitment;
+
+  /// Periodic Golden Wilds rare sightings rewarding Starlight Polish.
+  late final GoldenWildsSystem goldenWilds;
+
+  /// Account-persistent Starlight Polish currency (`>= 0`).
+  int get starlightPolish => accountMeta.starlightPolish;
+
+  /// Currently active living Golden Wilds sighting monster, if any.
+  MonsterEntity? get activeGoldenSighting {
+    final String? id = goldenWilds.activeMonsterId;
+    if (id == null) {
+      return null;
+    }
+    for (final MonsterEntity m in monsters) {
+      if (m.id == id && m.isAlive) {
+        return m;
+      }
+    }
+    return null;
+  }
 
   /// Player's Town Treasury gold (`>= 0`).
   int treasuryGold;
@@ -1299,9 +1335,20 @@ class SimulationEngine {
       activeTownGridSize: activeTownGridSize,
     );
 
-    // 3. Remove slain monsters & tick unlocked camp respawns.
+    // 3. Remove slain monsters, tick unlocked camp respawns & Golden Wilds.
     monsters.removeWhere((MonsterEntity m) => !m.isAlive);
     _tickMonsterCamps(dt);
+    goldenWilds.tick(
+      dt: dt,
+      charterStarRank: charterStarRank,
+      enemyStatMultiplier: accountMeta.enemyStatMultiplier,
+      enemyRewardMultiplier: accountMeta.enemyRewardMultiplier,
+      world: config.world,
+      activeTownGridSize: activeTownGridSize,
+      monsters: monsters,
+      heroes: heroes,
+      events: _pendingEvents,
+    );
 
     // 4. Advance the invulnerable Inn Rescue Cart.
     final BuildingState? inn = buildings['inn_cozy_tavern'];
@@ -2252,6 +2299,10 @@ class SimulationEngine {
             config.tavernRecruitment.tierConfig(p.rarity).rentBonus,
         heroicQuirkId: p.heroicQuirkId,
         mythicId: p.mythicId,
+        weaponMasteryRank:
+            p.weaponMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
+        armorMasteryRank:
+            p.armorMasteryRank.clamp(0, GearMasteryCatalog.maxRank),
         classId: p.classId,
       );
       for (final SkillDefinition skill in p.learnedSkills) {
@@ -2319,6 +2370,7 @@ class SimulationEngine {
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
       excludedMythicIds: activeMythicIds,
     );
+    goldenWilds.resetForNewCharter();
 
     monsters.clear();
     camps.clear();
@@ -2603,6 +2655,32 @@ class SimulationEngine {
       );
     }
 
+    if (defeated.isGoldenSighting) {
+      final int polishGained = math.max(1, defeated.starlightPolishReward);
+      accountMeta.starlightPolish += polishGained;
+      goldenWilds.notifyDefeated(defeated.id);
+      killer.gildedFortuneRemaining =
+          GoldenWildsSystem.gildedFortuneDurationSec;
+      for (final HeroEntity ally in heroes) {
+        if (ally.id != killer.id &&
+            !ally.isKnockedOut &&
+            !ally.isInsideBuilding &&
+            defeated.position.distanceTo(ally.position) <= 220.0) {
+          ally.gildedFortuneRemaining =
+              GoldenWildsSystem.gildedFortuneDurationSec;
+        }
+      }
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.goldenSightingDefeated,
+          position: defeated.position.clone(),
+          value: polishGained,
+          text: '+$polishGained Starlight Polish!',
+          entityId: killer.id,
+        ),
+      );
+    }
+
     final double shardChance = defeated.bossShardDropChance.clamp(0.0, 1.0);
     if (shardChance > 0.0 && _random.nextDouble() < shardChance) {
       final int gained = math.max(1, defeated.bossShardDropCount);
@@ -2820,6 +2898,70 @@ class SimulationEngine {
         );
       }
     }
+  }
+
+  /// Returns the Starlight Polish cost to advance [heroId]'s [slot] mastery by
+  /// `+1` rank, or `null` if hero is missing or already at Rank 5.
+  int? masteryUpgradeCost(String heroId, MasterySlot slot) {
+    final HeroEntity? hero = _findHeroById(heroId);
+    if (hero == null) {
+      return null;
+    }
+    final int rank = slot == MasterySlot.weapon
+        ? hero.weaponMasteryRank
+        : hero.armorMasteryRank;
+    return GearMasteryCatalog.upgradeCost(rank);
+  }
+
+  /// Returns `true` when [heroId]'s [slot] mastery can be upgraded immediately.
+  bool canUpgradeHeroMastery(String heroId, MasterySlot slot) {
+    final int? cost = masteryUpgradeCost(heroId, slot);
+    return cost != null && accountMeta.starlightPolish >= cost;
+  }
+
+  /// Spends account-persistent **Starlight Polish** to upgrade [heroId]'s
+  /// permanent [slot] (`weapon` or `armor`) Mastery rank by `+1`.
+  bool upgradeHeroMastery(String heroId, MasterySlot slot) {
+    final HeroEntity? hero = _findHeroById(heroId);
+    if (hero == null) {
+      return false;
+    }
+    final int currentRank = slot == MasterySlot.weapon
+        ? hero.weaponMasteryRank
+        : hero.armorMasteryRank;
+    final int? cost = GearMasteryCatalog.upgradeCost(currentRank);
+    if (cost == null || accountMeta.starlightPolish < cost) {
+      return false;
+    }
+    accountMeta.starlightPolish -= cost;
+    final int nextRank = currentRank + 1;
+    if (slot == MasterySlot.weapon) {
+      hero.weaponMasteryRank = nextRank;
+    } else {
+      hero.armorMasteryRank = nextRank;
+      hero.currentHp = math.min(hero.currentHp, hero.maxHp.toDouble());
+    }
+    final GearMasteryTier tier = GearMasteryCatalog.byRank(nextRank);
+    final String label = slot == MasterySlot.weapon ? 'Weapon' : 'Armor';
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.masteryUpgraded,
+        position: hero.position.clone(),
+        value: nextRank,
+        text: '${tier.title} $label!',
+        entityId: hero.id,
+      ),
+    );
+    return true;
+  }
+
+  HeroEntity? _findHeroById(String heroId) {
+    for (final HeroEntity h in heroes) {
+      if (h.id == heroId) {
+        return h;
+      }
+    }
+    return null;
   }
 
   /// Returns the set of named Mythic unique hero IDs currently on the active

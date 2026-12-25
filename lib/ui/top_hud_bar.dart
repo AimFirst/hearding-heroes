@@ -152,6 +152,18 @@ class TopHudBar extends StatelessWidget {
                         borderColor: AppColors.wellBorder,
                         textColor: AppColors.textSecondary,
                       ),
+                      if (vm.starlightPolish > 0)
+                        _StatusTag(
+                          key: const Key('hud_starlight_polish_tag'),
+                          text: '✦ ${vm.starlightPolish} Polish',
+                          borderColor: const Color(0xAAFFD54F),
+                          textColor: AppColors.goldHighlight,
+                        ),
+                      if (vm.activeGoldenSighting != null)
+                        _GoldenSightingPill(
+                          sighting: vm.activeGoldenSighting!,
+                          onTap: vm.focusGoldenSighting,
+                        ),
                       if (vm.wellRestedRemainingSec > 0)
                         _WellRestedBadge(seconds: vm.wellRestedRemainingSec),
                     ],
@@ -894,6 +906,51 @@ class _WellRestedBadge extends StatelessWidget {
           color: Color(0xFFB9F6CA),
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _GoldenSightingPill extends StatelessWidget {
+  const _GoldenSightingPill({
+    required this.sighting,
+    required this.onTap,
+  });
+
+  final GoldenSightingBannerSnapshot sighting;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const Key('hud_golden_sighting_pill'),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: <Color>[Color(0xE64F3708), Color(0xE6784B0E)],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFFFD54F), width: 1.3),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x66FFD54F),
+                blurRadius: 6,
+              ),
+            ],
+          ),
+          child: Text(
+            '✦ ${sighting.name} (${sighting.directionLabel}) • ${sighting.secondsRemaining}s',
+            style: const TextStyle(
+              color: Color(0xFFFFF3C4),
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
         ),
       ),
     );

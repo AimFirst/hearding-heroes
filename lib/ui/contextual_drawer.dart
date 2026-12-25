@@ -49,8 +49,11 @@ class ContextualDrawer extends StatelessWidget {
             ),
           SelectionType.hero when vm.selectedHero != null => _HeroSheet(
               hero: vm.selectedHero!,
+              starlightPolish: vm.starlightPolish,
               onSetCareerGoal: (HeroClassId target) =>
                   vm.setHeroCareerGoal(vm.selectedHero!.id, target),
+              onUpgradeMastery: (MasterySlot slot) =>
+                  vm.upgradeHeroMastery(vm.selectedHero!.id, slot),
               onRetireHero: () => vm.retireHero(vm.selectedHero!.id),
               onClose: vm.clearSelection,
             ),
@@ -891,13 +894,17 @@ class _HeroRosterSheet extends StatelessWidget {
 class _HeroSheet extends StatefulWidget {
   const _HeroSheet({
     required this.hero,
+    required this.starlightPolish,
     required this.onSetCareerGoal,
+    required this.onUpgradeMastery,
     required this.onRetireHero,
     required this.onClose,
   });
 
   final HeroSnapshot hero;
+  final int starlightPolish;
   final void Function(HeroClassId targetClassId) onSetCareerGoal;
+  final bool Function(MasterySlot slot) onUpgradeMastery;
   final VoidCallback onRetireHero;
   final VoidCallback onClose;
 
@@ -1204,6 +1211,71 @@ class _HeroSheetState extends State<_HeroSheet> {
                           ],
                         ),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                key: const Key('hero_mastery_section'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.brassBorder.withValues(alpha: 0.7),
+                    width: 1.0,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Expanded(
+                          child: Text(
+                            'Gear Mastery (Persists on Pioneer)',
+                            style: TextStyle(
+                              color: AppColors.goldHighlight,
+                              fontSize: 9.8,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '✦ ${widget.starlightPolish} Polish',
+                          style: const TextStyle(
+                            color: Color(0xFFFFE082),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    _MasteryRow(
+                      label: 'Weapon',
+                      rank: hero.weaponMasteryRank,
+                      title: hero.weaponMasteryTitle,
+                      bonusPercent: hero.weaponMasteryBonusPercent,
+                      cost: hero.weaponMasteryCost,
+                      enabled: hero.canUpgradeWeaponMastery,
+                      buttonKey: const Key('hero_upgrade_weapon_mastery'),
+                      onUpgrade: () =>
+                          widget.onUpgradeMastery(MasterySlot.weapon),
+                    ),
+                    const SizedBox(height: 4),
+                    _MasteryRow(
+                      label: 'Armor',
+                      rank: hero.armorMasteryRank,
+                      title: hero.armorMasteryTitle,
+                      bonusPercent: hero.armorMasteryBonusPercent,
+                      cost: hero.armorMasteryCost,
+                      enabled: hero.canUpgradeArmorMastery,
+                      buttonKey: const Key('hero_upgrade_armor_mastery'),
+                      onUpgrade: () =>
+                          widget.onUpgradeMastery(MasterySlot.armor),
                     ),
                   ],
                 ),
@@ -1878,6 +1950,62 @@ class _StatusIconPainter extends CustomPainter {
   }
 }
 
+class _MasteryRow extends StatelessWidget {
+  const _MasteryRow({
+    required this.label,
+    required this.rank,
+    required this.title,
+    required this.bonusPercent,
+    required this.cost,
+    required this.enabled,
+    required this.buttonKey,
+    required this.onUpgrade,
+  });
+
+  final String label;
+  final int rank;
+  final String title;
+  final int bonusPercent;
+  final int? cost;
+  final bool enabled;
+  final Key buttonKey;
+  final VoidCallback onUpgrade;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color tint = rank > 0
+        ? Color(GearMasteryCatalog.byRank(rank).tintColorHex)
+        : AppColors.textSecondary;
+    final String btnLabel = cost == null ? 'MAX' : '+1 (${cost}p)';
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            '$label: R$rank $title (+$bonusPercent%)',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: tint,
+              fontSize: 10.0,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        GameActionButton(
+          key: buttonKey,
+          label: btnLabel,
+          compact: true,
+          enabled: enabled && cost != null,
+          activeColor: AppColors.amberFill,
+          activeTextColor: AppColors.amberText,
+          onTap: onUpgrade,
+        ),
+      ],
+    );
+  }
+}
+
 class _MonsterSheet extends StatefulWidget {
   const _MonsterSheet({
     required this.monster,
@@ -2012,6 +2140,33 @@ class _MonsterSheetState extends State<_MonsterSheet> {
                       fraction: hpFrac,
                       color: AppColors.crimson,
                     ),
+                    if (monster.isGoldenSighting) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Container(
+                        key: const Key('monster_golden_sighting_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF3E2D0A),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: const Color(0xFFFFD54F),
+                            width: 1.1,
+                          ),
+                        ),
+                        child: Text(
+                          '✦ Flees in ${monster.escapeTimerRemaining.ceil().clamp(0, 600)}s • '
+                          'Reward: +${monster.starlightPolishReward} Starlight Polish & Gilded Fortune!',
+                          style: const TextStyle(
+                            color: Color(0xFFFFF3C4),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     SizedBox(
                       height: 32,

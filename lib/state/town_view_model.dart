@@ -818,6 +818,17 @@ class HeroSnapshot {
     this.heroicQuirkSummary,
     this.isMythic = false,
     this.mythicTitle,
+    this.weaponMasteryRank = 0,
+    this.weaponMasteryTitle = 'Standard',
+    this.weaponMasteryBonusPercent = 0,
+    this.weaponMasteryCost,
+    this.canUpgradeWeaponMastery = false,
+    this.armorMasteryRank = 0,
+    this.armorMasteryTitle = 'Standard',
+    this.armorMasteryBonusPercent = 0,
+    this.armorMasteryCost,
+    this.canUpgradeArmorMastery = false,
+    this.hasGildedFortune = false,
     this.canRetire = false,
     this.retireBlockedReason,
   });
@@ -845,6 +856,17 @@ class HeroSnapshot {
   final String? heroicQuirkSummary;
   final bool isMythic;
   final String? mythicTitle;
+  final int weaponMasteryRank;
+  final String weaponMasteryTitle;
+  final int weaponMasteryBonusPercent;
+  final int? weaponMasteryCost;
+  final bool canUpgradeWeaponMastery;
+  final int armorMasteryRank;
+  final String armorMasteryTitle;
+  final int armorMasteryBonusPercent;
+  final int? armorMasteryCost;
+  final bool canUpgradeArmorMastery;
+  final bool hasGildedFortune;
   final bool canRetire;
   final String? retireBlockedReason;
   final String traitLabel;
@@ -953,6 +975,26 @@ class TavernBoardSnapshot {
   final bool hasUnpinnedMythic;
 }
 
+/// Read-only HUD banner snapshot for an active Golden Wilds sighting.
+class GoldenSightingBannerSnapshot {
+  /// Creates a Golden Sighting HUD banner snapshot.
+  const GoldenSightingBannerSnapshot({
+    required this.monsterId,
+    required this.name,
+    required this.secondsRemaining,
+    required this.polishReward,
+    required this.hasBountyFlag,
+    required this.directionLabel,
+  });
+
+  final String monsterId;
+  final String name;
+  final int secondsRemaining;
+  final int polishReward;
+  final bool hasBountyFlag;
+  final String directionLabel;
+}
+
 /// Read-only snapshot of an active Perimeter Wilds monster.
 class MonsterSnapshot {
   /// Creates a monster snapshot.
@@ -976,6 +1018,9 @@ class MonsterSnapshot {
     this.isElite = false,
     this.bossShardDropChance = 0.0,
     this.archetypeId = 'forest_slime',
+    this.isGoldenSighting = false,
+    this.escapeTimerRemaining = 0.0,
+    this.starlightPolishReward = 0,
   });
 
   final String id;
@@ -997,6 +1042,9 @@ class MonsterSnapshot {
   final int ring;
   final bool isElite;
   final double bossShardDropChance;
+  final bool isGoldenSighting;
+  final double escapeTimerRemaining;
+  final int starlightPolishReward;
 }
 
 /// Narrow, throttled reactive view-model bridging [SimulationEngine] to Flutter UI.
@@ -1045,6 +1093,57 @@ class TownViewModel extends ChangeNotifier {
 
   /// Permanent Crown Seals meta-currency.
   int get crownSeals => _engine.crownSeals;
+
+  /// Account-persistent Starlight Polish currency earned from Golden Wilds.
+  int get starlightPolish => _engine.starlightPolish;
+
+  /// Banner snapshot for the active Golden Wilds sighting, or `null` if none.
+  GoldenSightingBannerSnapshot? get activeGoldenSighting {
+    final MonsterEntity? m = _engine.activeGoldenSighting;
+    if (m == null) {
+      return null;
+    }
+    final double dx = m.position.x - _engine.config.world.townCenter.x;
+    final double dy = m.position.y - _engine.config.world.townCenter.y;
+    final String ns = dy < -40.0 ? 'N' : (dy > 40.0 ? 'S' : '');
+    final String ew = dx < -40.0 ? 'W' : (dx > 40.0 ? 'E' : '');
+    final String dir = (ns + ew).isEmpty ? 'Wilds' : (ns + ew);
+    return GoldenSightingBannerSnapshot(
+      monsterId: m.id,
+      name: m.name,
+      secondsRemaining: m.escapeTimerRemaining.ceil().clamp(0, 600),
+      polishReward: m.starlightPolishReward,
+      hasBountyFlag: m.hasBountyFlag,
+      directionLabel: dir,
+    );
+  }
+
+  /// Focuses the camera on and selects the active Golden Wilds sighting.
+  void focusGoldenSighting() {
+    final MonsterEntity? m = _engine.activeGoldenSighting;
+    if (m == null) {
+      return;
+    }
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.monster;
+    _selectedId = m.id;
+    _cameraFocusTarget = m.position.clone();
+    _cameraFocusSeq += 1;
+    notifyListeners();
+  }
+
+  /// Spends Starlight Polish to upgrade [heroId]'s permanent [slot] mastery.
+  bool upgradeHeroMastery(String heroId, MasterySlot slot) {
+    final bool ok = _engine.upgradeHeroMastery(heroId, slot);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
 
   /// Active Frontier Prestige rank (`1, 2, 3...`).
   int get frontierRank => _engine.frontierRank;
@@ -1819,6 +1918,26 @@ class TownViewModel extends ChangeNotifier {
       heroicQuirkSummary: hero.heroicQuirk?.description,
       isMythic: hero.isMythic,
       mythicTitle: hero.mythicDef?.title,
+      weaponMasteryRank: hero.weaponMasteryRank,
+      weaponMasteryTitle:
+          GearMasteryCatalog.byRank(hero.weaponMasteryRank).title,
+      weaponMasteryBonusPercent:
+          (GearMasteryCatalog.bonusForRank(hero.weaponMasteryRank) * 100.0)
+              .round(),
+      weaponMasteryCost:
+          GearMasteryCatalog.upgradeCost(hero.weaponMasteryRank),
+      canUpgradeWeaponMastery:
+          _engine.canUpgradeHeroMastery(hero.id, MasterySlot.weapon),
+      armorMasteryRank: hero.armorMasteryRank,
+      armorMasteryTitle:
+          GearMasteryCatalog.byRank(hero.armorMasteryRank).title,
+      armorMasteryBonusPercent:
+          (GearMasteryCatalog.bonusForRank(hero.armorMasteryRank) * 100.0)
+              .round(),
+      armorMasteryCost: GearMasteryCatalog.upgradeCost(hero.armorMasteryRank),
+      canUpgradeArmorMastery:
+          _engine.canUpgradeHeroMastery(hero.id, MasterySlot.armor),
+      hasGildedFortune: hero.hasGildedFortune,
       canRetire: _engine.canRetireHero(hero.id),
       retireBlockedReason: _engine.retireBlockedReason(hero.id),
       traitLabel: _formatTrait(hero.trait),
@@ -1888,6 +2007,9 @@ class TownViewModel extends ChangeNotifier {
       isElite: monster.isElite,
       bossShardDropChance: monster.bossShardDropChance,
       archetypeId: monster.archetypeId,
+      isGoldenSighting: monster.isGoldenSighting,
+      escapeTimerRemaining: monster.escapeTimerRemaining,
+      starlightPolishReward: monster.starlightPolishReward,
     );
   }
 
@@ -2697,6 +2819,19 @@ class TownViewModel extends ChangeNotifier {
           remainingSec: hero.hasteBuffRemaining,
           totalSec:
               SkillCatalog.blessingOfHaste.durationSec * (1.0 + acolyteBonus),
+        ),
+      );
+    }
+    if (hero.hasGildedFortune) {
+      effects.add(
+        HeroStatusEffectSnapshot(
+          id: 'gilded_fortune',
+          name: 'Gilded Fortune',
+          description:
+              'Golden Wilds blessing granting +25% monster gold drops.',
+          isBuff: true,
+          remainingSec: hero.gildedFortuneRemaining,
+          totalSec: GoldenWildsSystem.gildedFortuneDurationSec,
         ),
       );
     }

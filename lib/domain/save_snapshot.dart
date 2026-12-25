@@ -110,6 +110,7 @@ class AccountMetaSnapshot {
     required this.preservedLandmarks,
     required this.unlockedBiomeIds,
     this.recruitedMythicIds = const <String>[],
+    this.starlightPolish = 0,
   });
 
   final int frontierRank;
@@ -121,6 +122,7 @@ class AccountMetaSnapshot {
   final List<PreservedLandmarkSnapshot> preservedLandmarks;
   final List<BiomeId> unlockedBiomeIds;
   final List<String> recruitedMythicIds;
+  final int starlightPolish;
 
   /// Serializes account meta-progression to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -137,6 +139,7 @@ class AccountMetaSnapshot {
             .map((BiomeId b) => b.name)
             .toList(growable: false),
         'recruitedMythicIds': List<String>.from(recruitedMythicIds),
+        'starlightPolish': starlightPolish,
       };
 
   /// Parses and clamps account meta-progression from [raw].
@@ -193,6 +196,8 @@ class AccountMetaSnapshot {
       unlockedBiomeIds: List<BiomeId>.unmodifiable(biomes),
       recruitedMythicIds:
           _readStringList(raw['recruitedMythicIds'], maxCount: 64),
+      starlightPolish:
+          _readInt(raw['starlightPolish'], fallback: 0, min: 0),
     );
   }
 }
@@ -314,6 +319,8 @@ class HeroSaveSnapshot {
     this.rarity = HeroRarity.common,
     this.heroicQuirkId,
     this.mythicId,
+    this.weaponMasteryRank = 0,
+    this.armorMasteryRank = 0,
   });
 
   final String id;
@@ -325,6 +332,8 @@ class HeroSaveSnapshot {
   final HeroRarity rarity;
   final String? heroicQuirkId;
   final String? mythicId;
+  final int weaponMasteryRank;
+  final int armorMasteryRank;
   final int level;
   final int xp;
   final int pocketGold;
@@ -355,6 +364,8 @@ class HeroSaveSnapshot {
         'rarity': rarity.name,
         'heroicQuirkId': heroicQuirkId,
         'mythicId': mythicId,
+        'weaponMasteryRank': weaponMasteryRank,
+        'armorMasteryRank': armorMasteryRank,
         'level': level,
         'xp': xp,
         'pocketGold': pocketGold,
@@ -418,6 +429,18 @@ class HeroSaveSnapshot {
       ),
       heroicQuirkId: _readNullableString(raw['heroicQuirkId']),
       mythicId: _readNullableString(raw['mythicId']),
+      weaponMasteryRank: _readInt(
+        raw['weaponMasteryRank'],
+        fallback: 0,
+        min: 0,
+        max: GearMasteryCatalog.maxRank,
+      ),
+      armorMasteryRank: _readInt(
+        raw['armorMasteryRank'],
+        fallback: 0,
+        min: 0,
+        max: GearMasteryCatalog.maxRank,
+      ),
       level: _readInt(raw['level'], fallback: 1, min: 1, max: 999),
       xp: _readInt(raw['xp'], fallback: 0, min: 0),
       pocketGold: _readInt(raw['pocketGold'], fallback: 0, min: 0),
@@ -808,7 +831,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 3;
+  static const int currentSchemaVersion = 4;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -1025,6 +1048,39 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 3` envelope forward to `v4`:
+  /// adds `accountMeta.starlightPolish` and per-hero
+  /// `weaponMasteryRank` / `armorMasteryRank` defaulting to `0`.
+  static Map<String, Object?> migrateV3ToV4(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawMeta = out['accountMeta'];
+    if (rawMeta is Map<Object?, Object?>) {
+      final Map<String, Object?> metaCopy = _normalizeStringKeyMap(rawMeta);
+      metaCopy.putIfAbsent('starlightPolish', () => 0);
+      out['accountMeta'] = metaCopy;
+    }
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      final Object? rawHeroes = townCopy['heroes'];
+      if (rawHeroes is List<Object?>) {
+        final List<Object?> migratedHeroes = <Object?>[];
+        for (final Object? entry in rawHeroes) {
+          if (entry is Map<Object?, Object?>) {
+            final Map<String, Object?> heroCopy = _normalizeStringKeyMap(entry);
+            heroCopy.putIfAbsent('weaponMasteryRank', () => 0);
+            heroCopy.putIfAbsent('armorMasteryRank', () => 0);
+            migratedHeroes.add(heroCopy);
+          }
+        }
+        townCopy['heroes'] = migratedHeroes;
+      }
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 4;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -1040,6 +1096,9 @@ class SaveSnapshot {
         case 2:
           current = migrateV2ToV3(current);
           version = 3;
+        case 3:
+          current = migrateV3ToV4(current);
+          version = 4;
         default:
           return null;
       }

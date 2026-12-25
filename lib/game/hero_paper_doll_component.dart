@@ -80,6 +80,28 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.8;
   final Paint _raritySparklePaint = Paint()..style = PaintingStyle.fill;
+  final List<Paint> _masteryTintPaints = List<Paint>.generate(
+    dom.GearMasteryCatalog.maxRank + 1,
+    (int rank) {
+      final Paint p = Paint()..filterQuality = FilterQuality.medium;
+      if (rank > 0) {
+        final Color tint = Color(dom.GearMasteryCatalog.byRank(rank).tintColorHex);
+        p.colorFilter = ColorFilter.mode(
+          tint.withValues(alpha: (0.20 + rank * 0.05).clamp(0.0, 0.45)),
+          BlendMode.srcATop,
+        );
+      }
+      return p;
+    },
+    growable: false,
+  );
+
+  Paint _paintForMastery(int rank, Paint basePaint) {
+    if (hero.hitFlashRemaining > 0.0 || rank <= 0) {
+      return basePaint;
+    }
+    return _masteryTintPaints[rank.clamp(0, dom.GearMasteryCatalog.maxRank)];
+  }
 
   @override
   void update(double dt) {
@@ -219,10 +241,12 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
         _levelUpRingPaint,
       );
     }
-    if (hero.hasHasteBuff || hero.hasPastryBuff) {
-      _fillPaint.color = hero.hasPastryBuff
-          ? const Color(0xFFFFB74D)
-          : const Color(0xFFFFEE58);
+    if (hero.hasHasteBuff || hero.hasPastryBuff || hero.hasGildedFortune) {
+      _fillPaint.color = hero.hasGildedFortune
+          ? const Color(0xFFFFD54F)
+          : (hero.hasPastryBuff
+              ? const Color(0xFFFFB74D)
+              : const Color(0xFFFFEE58));
       for (int i = 0; i < 3; i++) {
         final double a = _animTime * 6.0 + i * (math.pi * 2 / 3);
         canvas.drawCircle(
@@ -230,7 +254,7 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
             center.dx + math.cos(a) * 14.0,
             center.dy + 8.0 + math.sin(a) * 5.0,
           ),
-          2.0,
+          hero.hasGildedFortune ? 2.4 : 2.0,
           _fillPaint,
         );
       }
@@ -360,8 +384,22 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
 
     // Layer 1: Body
     _drawBodyLayer(canvas, activePaint);
-    // Layer 2: Headgear
-    _drawHeadgearLayer(canvas, activePaint);
+    // Layer 2: Headgear (tinted by Armor Mastery rank 1..5)
+    final Paint armorPaint =
+        _paintForMastery(hero.armorMasteryRank, activePaint);
+    _drawHeadgearLayer(canvas, armorPaint);
+    if (!hero.isKnockedOut && hero.armorMasteryRank >= 3) {
+      final Color armorTint = Color(
+        dom.GearMasteryCatalog.byRank(hero.armorMasteryRank).tintColorHex,
+      );
+      _raritySparklePaint.color = armorTint.withValues(
+        alpha: 0.55 + 0.35 * math.sin(_animTime * 6.0),
+      );
+      canvas.drawCircle(const Offset(-9.0, -24.0), 1.8, _raritySparklePaint);
+      if (hero.armorMasteryRank >= 4) {
+        canvas.drawCircle(const Offset(9.0, -22.0), 1.8, _raritySparklePaint);
+      }
+    }
     // Tier 2 / 3 Sovereign Crest Halo / Crown above headgear.
     if (!hero.isKnockedOut && hero.classTier >= 2) {
       _fillPaint.color = hero.classTier >= 3
@@ -373,8 +411,10 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
         canvas.drawCircle(const Offset(0.0, -32.0), 3.2, _fillPaint);
       }
     }
-    // Layer 3: Weapon with +45° to -45° slash arc over 120ms
-    _drawWeaponLayer(canvas, activePaint);
+    // Layer 3: Weapon with +45° to -45° slash arc & Weapon Mastery tint/glow.
+    final Paint weaponPaint =
+        _paintForMastery(hero.weaponMasteryRank, activePaint);
+    _drawWeaponLayer(canvas, weaponPaint);
 
     canvas.restore();
 
@@ -689,6 +729,20 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       canvas.drawCircle(const Offset(0.0, -22.0), 4.5, _outlinePaint);
     }
 
+    // Subtle twinkling Mastery glint on Rank 3+ weapons.
+    if (hero.weaponMasteryRank >= 3 && !hero.isKnockedOut) {
+      final Color wTint = Color(
+        dom.GearMasteryCatalog.byRank(hero.weaponMasteryRank).tintColorHex,
+      );
+      _raritySparklePaint.color = wTint.withValues(
+        alpha: 0.60 + 0.35 * math.sin(_animTime * 7.5 + 1.0),
+      );
+      canvas.drawCircle(const Offset(2.0, -19.0), 2.1, _raritySparklePaint);
+      if (hero.weaponMasteryRank >= 5) {
+        canvas.drawCircle(const Offset(-2.0, -10.0), 1.8, _raritySparklePaint);
+      }
+    }
+
     canvas.restore();
   }
 
@@ -740,6 +794,20 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     _fillPaint.color = const Color(0xFFFFFFFF);
     canvas.drawRect(const Rect.fromLTWH(1.0, -20.0, 12.0, 8.0), _fillPaint);
     canvas.drawRect(const Rect.fromLTWH(1.0, -20.0, 12.0, 8.0), _outlinePaint);
+    // Subtle twinkling Mastery glint on Rank 3+ weapons.
+    if (hero.weaponMasteryRank >= 3 && !hero.isKnockedOut) {
+      final Color wTint = Color(
+        dom.GearMasteryCatalog.byRank(hero.weaponMasteryRank).tintColorHex,
+      );
+      _raritySparklePaint.color = wTint.withValues(
+        alpha: 0.60 + 0.35 * math.sin(_animTime * 7.5 + 1.0),
+      );
+      canvas.drawCircle(const Offset(2.0, -19.0), 2.1, _raritySparklePaint);
+      if (hero.weaponMasteryRank >= 5) {
+        canvas.drawCircle(const Offset(-2.0, -10.0), 1.8, _raritySparklePaint);
+      }
+    }
+
     canvas.restore();
   }
 

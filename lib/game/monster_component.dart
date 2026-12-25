@@ -67,6 +67,14 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     ..color = const Color(0xCC80D8FF)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.0;
+  final Paint _goldenAuraPaint = Paint()
+    ..color = const Color(0xBBFFD54F)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.4;
+  final Paint _goldenSparklePaint = Paint()
+    ..color = const Color(0xFFFFF59D)
+    ..style = PaintingStyle.fill;
+  final Paint _escapeBarPaint = Paint()..color = const Color(0xFFFFCA28);
 
   @override
   void update(double dt) {
@@ -101,6 +109,30 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
       ),
       _shadowPaint,
     );
+
+    if (monster.isGoldenSighting) {
+      final double pulse = 0.55 + 0.35 * math.sin(_animTime * 5.2);
+      _goldenAuraPaint.color = const Color(0xFFFFD54F).withValues(alpha: pulse);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, size.y - 6.0),
+          width: 36.0 * vScale,
+          height: 14.0 * vScale,
+        ),
+        _goldenAuraPaint,
+      );
+      for (int i = 0; i < 4; i++) {
+        final double a = _animTime * 3.0 + i * (math.pi / 2.0);
+        canvas.drawCircle(
+          Offset(
+            center.dx + math.cos(a) * 18.0 * vScale,
+            center.dy + math.sin(a) * 12.0 * vScale - 2.0,
+          ),
+          2.0,
+          _goldenSparklePaint,
+        );
+      }
+    }
 
     if (monster.hasThorns) {
       _frostTickPaint.color = const Color(0xFF66BB6A);
@@ -231,6 +263,26 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
       _hpFillPaint,
     );
 
+    if (monster.isGoldenSighting && monster.escapeTimerTotal > 0.0) {
+      final double escapeRatio =
+          (monster.escapeTimerRemaining / monster.escapeTimerTotal)
+              .clamp(0.0, 1.0);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, 7.0, barW, 2.6),
+          const Radius.circular(1.3),
+        ),
+        _hpBgPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, 7.0, barW * escapeRatio, 2.6),
+          const Radius.circular(1.3),
+        ),
+        _escapeBarPaint,
+      );
+    }
+
     // Animated Priority Bounty Flag banner overhead.
     if (monster.hasBountyFlag) {
       final double wave = math.sin(_animTime * 8.0) * 2.5;
@@ -259,6 +311,54 @@ class MonsterComponent extends PositionComponent with TapCallbacks {
     }
 
     switch (monster.archetypeId) {
+      case 'golden_slime':
+        _fillPaint.color = const Color(0xFFFFD54F);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 2), width: 28, height: 22),
+          _fillPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 2), width: 28, height: 22),
+          _outlinePaint,
+        );
+        _fillPaint.color = const Color(0xFFFFF8E1);
+        canvas.drawCircle(center + const Offset(-5, -3), 3.0, _fillPaint);
+      case 'gilded_goblin':
+        _fillPaint.color = const Color(0xFFFFB300);
+        canvas.drawCircle(center, 12.5, _fillPaint);
+        canvas.drawCircle(center, 12.5, _outlinePaint);
+        _fillPaint.color = const Color(0xFF8D6E63);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(9, 4), width: 12, height: 10),
+          _fillPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(9, 4), width: 12, height: 10),
+          _outlinePaint,
+        );
+      case 'starlight_stag':
+        _fillPaint.color = const Color(0xFFFFF59D);
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 4), width: 26, height: 18),
+          _fillPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: center + const Offset(0, 4), width: 26, height: 18),
+          _outlinePaint,
+        );
+        canvas.drawCircle(center + const Offset(-7, -8), 7.5, _fillPaint);
+        canvas.drawCircle(center + const Offset(-7, -8), 7.5, _outlinePaint);
+        _goldenAuraPaint.color = const Color(0xFFFFCA28);
+        canvas.drawLine(
+          center + const Offset(-10, -14),
+          center + const Offset(-16, -24),
+          _goldenAuraPaint,
+        );
+        canvas.drawLine(
+          center + const Offset(-4, -14),
+          center + const Offset(2, -24),
+          _goldenAuraPaint,
+        );
       case 'moss_golem':
         _fillPaint.color = const Color(0xFF78909C);
         canvas.drawRRect(

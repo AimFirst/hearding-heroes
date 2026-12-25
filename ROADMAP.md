@@ -130,12 +130,12 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 
 ---
 
-## Milestone v0.8 — Golden Wilds Sightings & Hero Weapon/Armor Mastery (Planned)
-- [ ] Periodic **Golden Wilds Sightings** spawner (~3–5 min active cadence, ~60s escape window) for *Golden Slime*, *Gilded Goblin*, and *Starlight Stag* with Priority Bounty Flag rally support, *Gilded Fortune* sparkle/gold reward, and **Starlight Polish** account drops — `docs/GDD.md §5.4 & §7.1`
-- [ ] Per-hero **Weapon Mastery** & **Armor Mastery** progression (`Rank 0` Standard → `Rank 5` Mythic-Forged, `+0%` to `+42%` equipped gear stat scaling, `1 / 2 / 4 / 7 / 12` Starlight Polish costs) persisting on Pioneer Caravan heroes while preserving the Smithy closed-loop economy — `docs/GDD.md §4.9 & §8.3`
-- [ ] Save Snapshot `schemaVersion: 4` (`migrateV3ToV4`) persisting account-level `starlightPolish` and per-hero `weaponMasteryRank` / `armorMasteryRank` (clamped `0..5`) — `docs/GDD.md §12.2`
-- [ ] Flame VFX & UI: shimmering Golden Wilds monster rendering + off-screen directional indicator + sparkle chime, modular paper-doll weapon/armor tint & glow shaders (`Rank 1–5`), and Hero drawer Mastery upgrade controls — `docs/GDD.md §4.9 & §7.1`
-- [ ] Headless domain & widget tests verifying sighting spawn/escape timers, Polish payout & spending bounds, gear scaling with empty-slot reset on prestige, and `v3 -> v4` migration — `test/domain/` & `test/ui/`
+## Milestone v0.8 — Golden Wilds Sightings & Hero Weapon/Armor Mastery (Completed)
+- [x] Periodic **Golden Wilds Sightings** spawner (~3–5 min active cadence, ~60s escape window) for *Golden Slime*, *Gilded Goblin*, and *Starlight Stag* with Priority Bounty Flag rally support, *Gilded Fortune* sparkle/gold reward, and **Starlight Polish** account drops — `lib/domain/golden_wilds_system.dart`, `lib/domain/simulation_engine.dart`, `lib/domain/models.dart`, & `test/domain/v08_golden_wilds_mastery_test.dart`
+- [x] Per-hero **Weapon Mastery** & **Armor Mastery** progression (`Rank 0` Standard → `Rank 5` Mythic-Forged, `+0%` to `+42%` equipped gear stat scaling, `1 / 2 / 4 / 7 / 12` Starlight Polish costs) persisting on Pioneer Caravan heroes while preserving the Smithy closed-loop economy — `lib/domain/gear_mastery.dart`, `lib/domain/models.dart`, `lib/domain/prestige_system.dart`, `lib/domain/simulation_engine.dart`, & `test/domain/v08_golden_wilds_mastery_test.dart`
+- [x] Save Snapshot `schemaVersion: 4` (`migrateV3ToV4`, preserving `v1 -> v2 -> v3 -> v4`) persisting account-level `starlightPolish` and per-hero `weaponMasteryRank` / `armorMasteryRank` (clamped `0..5`) — `lib/domain/save_snapshot.dart`, `lib/domain/simulation_engine.dart`, `test/domain/v06_tavern_rarity_test.dart`, `test/domain/v07_tavern_quirks_mythic_test.dart`, & `test/domain/v08_golden_wilds_mastery_test.dart`
+- [x] Flame VFX & UI: shimmering Golden Wilds monster rendering + tappable directional Top HUD tracking pill + chime/fanfare, modular paper-doll weapon/armor tint & sparkle glows (`Rank 1–5`), *Gilded Fortune* buff aura, and Hero/Monster drawer Mastery & sighting controls — `lib/game/monster_component.dart`, `lib/game/hero_paper_doll_component.dart`, `lib/game/vfx_factory.dart`, `lib/game/audio_service.dart`, `lib/state/town_view_model.dart`, `lib/ui/top_hud_bar.dart`, `lib/ui/contextual_drawer.dart`, & `test/ui/v08_golden_wilds_mastery_ui_test.dart`
+- [x] Headless domain & widget tests verifying sighting spawn/escape timers, Polish payout & spending bounds, gear scaling with empty-slot reset on prestige, and `v3 -> v4` migration — `test/domain/v08_golden_wilds_mastery_test.dart` & `test/ui/v08_golden_wilds_mastery_ui_test.dart`
 
 ---
 

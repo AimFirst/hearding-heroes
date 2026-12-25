@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import 'class_evolution.dart';
+import 'gear_mastery.dart';
 import 'hero_quirks.dart';
 
 export 'class_evolution.dart';
+export 'gear_mastery.dart';
 export 'hero_quirks.dart';
 
 /// Pure-Dart 2D vector used by the headless simulation layer.
@@ -357,6 +359,10 @@ enum SimulationEventType {
   heroHired,
   heroRetired,
   tavernRefreshed,
+  goldenSightingSpawned,
+  goldenSightingDefeated,
+  goldenSightingEscaped,
+  masteryUpgraded,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -1300,6 +1306,8 @@ class HeroEntity {
     double? rarityRentBonus,
     this.heroicQuirkId,
     this.mythicId,
+    this.weaponMasteryRank = 0,
+    this.armorMasteryRank = 0,
     HeroClassId? classId,
   })  : position = position.clone(),
         velocity = Vector2.zero(),
@@ -1647,6 +1655,36 @@ class HeroEntity {
   /// Optional handcrafted Mythic unique hero ID from [MythicHeroCatalog].
   final String? mythicId;
 
+  /// Permanent Weapon Mastery rank (`0..5`) persisted on Pioneers (GDD §4.9).
+  int weaponMasteryRank;
+
+  /// Permanent Armor Mastery rank (`0..5`) persisted on Pioneers (GDD §4.9).
+  int armorMasteryRank;
+
+  /// Remaining duration of the *Gilded Fortune* gold drop buff (`+25%` gold).
+  double gildedFortuneRemaining = 0.0;
+
+  /// Whether *Gilded Fortune* is currently active on this hero.
+  bool get hasGildedFortune => gildedFortuneRemaining > 0.0;
+
+  /// Fractional bonus applied to the currently equipped weapon's ATK (`0.0..0.42`).
+  double get weaponMasteryBonus =>
+      GearMasteryCatalog.bonusForRank(weaponMasteryRank);
+
+  /// Fractional bonus applied to the currently equipped armor's DEF (`0.0..0.42`).
+  double get armorMasteryBonus =>
+      GearMasteryCatalog.bonusForRank(armorMasteryRank);
+
+  /// Effective weapon ATK contribution including Weapon Mastery (`0` when unequipped).
+  int get effectiveWeaponAtkBonus => equippedWeapon != null
+      ? (equippedWeapon!.atkBonus * (1.0 + weaponMasteryBonus)).round()
+      : 0;
+
+  /// Effective armor DEF contribution including Armor Mastery (`0` when unequipped).
+  int get effectiveArmorDefBonus => equippedArmor != null
+      ? (equippedArmor!.defBonus * (1.0 + armorMasteryBonus)).round()
+      : 0;
+
   /// Resolved quirk definition for [heroicQuirkId], or `null` if none.
   HeroicQuirkDefinition? get heroicQuirk =>
       HeroicQuirkCatalog.byId(heroicQuirkId);
@@ -1680,9 +1718,12 @@ class HeroEntity {
   /// Additive Defense multiplier from quirk.
   double get quirkDefBonus => heroicQuirk?.defBonus ?? 0.0;
 
-  /// Combined monster gold drop multiplier bonus from class evolution & quirk.
+  /// Combined monster gold drop multiplier bonus from class evolution, quirk,
+  /// and active *Gilded Fortune* buff.
   double get effectiveGoldDropBonus =>
-      bonusGoldMultiplier + (heroicQuirk?.goldDropBonus ?? 0.0);
+      bonusGoldMultiplier +
+      (heroicQuirk?.goldDropBonus ?? 0.0) +
+      (hasGildedFortune ? 0.25 : 0.0);
 
   /// Cumulative lifetime monsters slain across prestige runs.
   int lifetimeKills;
@@ -1816,7 +1857,7 @@ class HeroEntity {
     };
     final int raw = baseAtk +
         (level - 1) * perLevel +
-        (equippedWeapon?.atkBonus ?? 0) +
+        effectiveWeaponAtkBonus +
         heirloomAtkBonus;
     final double treeAtkBonus =
         (role == HeroRole.squire || role == HeroRole.scout)
@@ -1836,7 +1877,7 @@ class HeroEntity {
   /// Effective defense including level growth, armor, class evolution,
   /// Pioneer Stars, Rarity, Quirk, and Skill Tree bonuses.
   int get effectiveDef {
-    final int raw = baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
+    final int raw = baseDef + (level - 1) + effectiveArmorDefBonus;
     return math.max(
       0,
       (raw *
@@ -2044,6 +2085,9 @@ class HeroEntity {
     if (evasiveBuffRemaining > 0.0) {
       evasiveBuffRemaining = math.max(0.0, evasiveBuffRemaining - dt);
     }
+    if (gildedFortuneRemaining > 0.0) {
+      gildedFortuneRemaining = math.max(0.0, gildedFortuneRemaining - dt);
+    }
     if (slowRemaining > 0.0) {
       slowRemaining = math.max(0.0, slowRemaining - dt);
       if (slowRemaining <= 0.0) {
@@ -2114,6 +2158,10 @@ class MonsterEntity {
     this.signatureCooldownSec = 8.0,
     this.bossShardDropChance = 0.0,
     this.bossShardDropCount = 1,
+    this.isGoldenSighting = false,
+    this.escapeTimerRemaining = 0.0,
+    this.escapeTimerTotal = 0.0,
+    this.starlightPolishReward = 0,
   })  : position = position.clone(),
         homePosition = (homePosition ?? position).clone(),
         _currentHp = maxHp.toDouble(),
@@ -2387,6 +2435,18 @@ class MonsterEntity {
 
   /// Number of Boss Shards awarded when the drop rolls true.
   final int bossShardDropCount;
+
+  /// Whether this entity is a timed Golden Wilds rare sighting (GDD §7.1).
+  final bool isGoldenSighting;
+
+  /// Seconds remaining before a Golden Wilds sighting escapes.
+  double escapeTimerRemaining;
+
+  /// Full escape countdown duration of a Golden Wilds sighting.
+  final double escapeTimerTotal;
+
+  /// Account-persistent Starlight Polish awarded on defeat.
+  final int starlightPolishReward;
 
   /// Current world position.
   Vector2 position;
