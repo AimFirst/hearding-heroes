@@ -132,4 +132,98 @@ void main() {
     expect(find.text('Retire (Last hero in town)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Hero avatars render a single rounded-square rarity border',
+      (WidgetTester tester) async {
+    bool hasCircularBorderAncestor(Finder avatarFinder) {
+      final Iterable<Container> ancestors = tester.widgetList<Container>(
+        find.ancestor(of: avatarFinder, matching: find.byType(Container)),
+      );
+      return ancestors.any((Container container) {
+        final Decoration? decoration = container.decoration;
+        return decoration is BoxDecoration &&
+            decoration.shape == BoxShape.circle &&
+            decoration.border != null;
+      });
+    }
+
+    void expectSingleRarityBorder(Finder avatarFinder, HeroRarity rarity) {
+      expect(avatarFinder, findsOneWidget);
+      expect(hasCircularBorderAncestor(avatarFinder), isFalse);
+      final Container avatarContainer = tester.widget<Container>(
+        find
+            .descendant(of: avatarFinder, matching: find.byType(Container))
+            .first,
+      );
+      final BoxDecoration decoration =
+          avatarContainer.decoration! as BoxDecoration;
+      expect(decoration.shape, equals(BoxShape.rectangle));
+      expect(decoration.borderRadius, isNotNull);
+      final Border border = decoration.border! as Border;
+      expect(
+        border.top.color,
+        equals(AppColors.rarityColor(rarity).withValues(alpha: 0.85)),
+      );
+    }
+
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.treasuryGold = 500;
+    final TownViewModel vm = TownViewModel(engine);
+
+    await tester.pumpWidget(buildHarness(vm));
+    await tester.pump();
+
+    // 1. Tavern Visitors section
+    vm.openHeroRoster();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('roster_recruit_button')));
+    await tester.pumpAndSettle();
+    final TavernVisitor visitor = engine.tavernRecruitment.visitors.first;
+    final Finder visitorAvatar = find.descendant(
+      of: find.byKey(Key('tavern_visitor_${visitor.id}')),
+      matching: find.byType(EntityAvatar),
+    );
+    expectSingleRarityBorder(visitorAvatar, visitor.rarity);
+
+    // 2. Hero Roster rows
+    vm.openHeroRoster();
+    await tester.pumpAndSettle();
+    final Finder rosterAvatars = find.descendant(
+      of: find.byType(ContextualDrawer),
+      matching: find.byType(EntityAvatar),
+    );
+    expect(rosterAvatars, findsNWidgets(engine.heroes.length + 1));
+    for (int i = 0; i < engine.heroes.length; i++) {
+      final HeroEntity hero = engine.heroes[i];
+      final Finder heroAvatar = rosterAvatars.at(i + 1);
+      expect(hasCircularBorderAncestor(heroAvatar), isFalse);
+      final Container avatarContainer = tester.widget<Container>(
+        find
+            .descendant(of: heroAvatar, matching: find.byType(Container))
+            .first,
+      );
+      final BoxDecoration decoration =
+          avatarContainer.decoration! as BoxDecoration;
+      expect(decoration.shape, equals(BoxShape.rectangle));
+      expect(decoration.borderRadius, isNotNull);
+      final Border border = decoration.border! as Border;
+      expect(
+        border.top.color,
+        equals(AppColors.rarityColor(hero.rarity).withValues(alpha: 0.85)),
+      );
+    }
+
+    // 3. Hero Inspector header
+    final HeroEntity inspectedHero = engine.heroes.first;
+    vm.selectHero(inspectedHero.id);
+    await tester.pumpAndSettle();
+    final Finder inspectorAvatar = find
+        .descendant(
+          of: find.byType(DrawerHeaderBar),
+          matching: find.byType(EntityAvatar),
+        )
+        .first;
+    expectSingleRarityBorder(inspectorAvatar, inspectedHero.rarity);
+    expect(tester.takeException(), isNull);
+  });
 }

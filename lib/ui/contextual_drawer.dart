@@ -752,19 +752,10 @@ class _HeroRosterSheet extends StatelessWidget {
                           ),
                           child: Row(
                             children: <Widget>[
-                              Container(
-                                padding: const EdgeInsets.all(1.5),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.rarityColor(hero.rarity),
-                                    width: 1.4,
-                                  ),
-                                ),
-                                child: EntityAvatar.hero(
-                                  role: hero.role,
-                                  size: 38,
-                                ),
+                              EntityAvatar.hero(
+                                role: hero.role,
+                                rarity: hero.rarity,
+                                size: 38,
                               ),
                               const SizedBox(width: 9),
                               Expanded(
@@ -1082,16 +1073,10 @@ class _HeroSheetState extends State<_HeroSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               DrawerHeaderBar(
-                avatar: Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.rarityColor(hero.rarity),
-                      width: hero.rarity == HeroRarity.common ? 1.3 : 2.0,
-                    ),
-                  ),
-                  child: EntityAvatar.hero(role: hero.role, size: 38),
+                avatar: EntityAvatar.hero(
+                  role: hero.role,
+                  rarity: hero.rarity,
+                  size: 38,
                 ),
                 title: hero.pioneerStars > 0
                     ? '${hero.name} ${'★' * hero.pioneerStars}'
@@ -3873,16 +3858,10 @@ class _PioneerCandidateChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Container(
-                padding: const EdgeInsets.all(1),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.rarityColor(hero.rarity),
-                    width: 1.3,
-                  ),
-                ),
-                child: EntityAvatar.hero(role: hero.role, size: 26),
+              EntityAvatar.hero(
+                role: hero.role,
+                rarity: hero.rarity,
+                size: 26,
               ),
               const SizedBox(width: 6),
               Column(

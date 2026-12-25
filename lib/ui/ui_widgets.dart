@@ -189,19 +189,28 @@ class EntityAvatar extends StatelessWidget {
   /// Creates an entity avatar for a hero role.
   factory EntityAvatar.hero({
     required HeroRole role,
+    HeroRarity? rarity,
     double size = 44,
     Key? key,
   }) {
-    final Color accent = switch (role) {
-      HeroRole.squire => const Color(0xFF64B5F6),
-      HeroRole.apprentice => const Color(0xFFCE93D8),
-      HeroRole.scout => const Color(0xFF81C784),
-      HeroRole.acolyte => const Color(0xFFFFD54F),
-    };
+    final Color accent = rarity != null
+        ? AppColors.rarityColor(rarity)
+        : switch (role) {
+            HeroRole.squire => const Color(0xFF64B5F6),
+            HeroRole.apprentice => const Color(0xFFCE93D8),
+            HeroRole.scout => const Color(0xFF81C784),
+            HeroRole.acolyte => const Color(0xFFFFD54F),
+          };
+    final double borderWidth = rarity == null
+        ? 1.5
+        : (rarity == HeroRarity.mythic
+            ? 2.0
+            : (rarity != HeroRarity.common ? 1.7 : 1.5));
     return EntityAvatar._(
       key: key,
       size: size,
       accentColor: accent,
+      borderWidth: borderWidth,
       assetPath: 'assets/sprites/heroes/${role.name}_body.png',
       fallbackEmblem: HudEmblem.heroes,
     );
@@ -230,6 +239,7 @@ class EntityAvatar extends StatelessWidget {
   const EntityAvatar.dungeonPortal({
     required this.accentColor,
     this.size = 42,
+    this.borderWidth = 1.5,
     super.key,
   })  : assetPath = 'assets/sprites/environment/dungeon_portal.png',
         fallbackEmblem = HudEmblem.dungeons;
@@ -239,6 +249,7 @@ class EntityAvatar extends StatelessWidget {
     required HudEmblem kind,
     required this.accentColor,
     this.size = 44,
+    this.borderWidth = 1.5,
     super.key,
   })  : assetPath = null,
         fallbackEmblem = kind;
@@ -248,11 +259,13 @@ class EntityAvatar extends StatelessWidget {
     required this.accentColor,
     required this.assetPath,
     required this.fallbackEmblem,
+    this.borderWidth = 1.5,
     super.key,
   });
 
   final double size;
   final Color accentColor;
+  final double borderWidth;
   final String? assetPath;
   final HudEmblem fallbackEmblem;
 
@@ -283,7 +296,7 @@ class EntityAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.24),
         border: Border.all(
           color: accentColor.withValues(alpha: 0.85),
-          width: 1.5,
+          width: borderWidth,
         ),
         boxShadow: const <BoxShadow>[
           BoxShadow(

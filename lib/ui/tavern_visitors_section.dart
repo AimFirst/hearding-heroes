@@ -367,16 +367,10 @@ class _VisitorCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(1.5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: rarityColor,
-                width: isMythic ? 2.0 : 1.5,
-              ),
-            ),
-            child: EntityAvatar.hero(role: visitor.role, size: 36),
+          EntityAvatar.hero(
+            role: visitor.role,
+            rarity: visitor.rarity,
+            size: 36,
           ),
           const SizedBox(width: 8),
           Expanded(
