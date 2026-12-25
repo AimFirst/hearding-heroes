@@ -233,11 +233,16 @@ class TavernRecruitmentSystem {
   }
 
   /// Current Treasury gold cost for the next manual Tavern refresh at
-  /// [charterStarRank] (`round(base(star) * refreshCostMultiplier^manualRefreshCount)`).
-  int nextManualRefreshCostForCharter(int charterStarRank) {
+  /// [charterStarRank] (`round(base(star) * refreshCostMultiplier^manualRefreshCount * (1 - discountRatio))`).
+  int nextManualRefreshCostForCharter(
+    int charterStarRank, {
+    double discountRatio = 0.0,
+  }) {
     final int base = config.baseRefreshCostForCharter(charterStarRank);
     final int exponent = manualRefreshCount.clamp(0, 16);
-    final num raw = base * math.pow(config.refreshCostMultiplier, exponent);
+    final double disc = discountRatio.clamp(0.0, 0.25);
+    final num raw =
+        base * math.pow(config.refreshCostMultiplier, exponent) * (1.0 - disc);
     return raw.round().clamp(0, maxManualRefreshCost);
   }
 
@@ -256,6 +261,7 @@ class TavernRecruitmentSystem {
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
     Set<String> excludedMythicIds = const <String>{},
+    double luckBonus = 0.0,
   }) {
     visitors.clear();
     manualRefreshCount = 0;
@@ -266,6 +272,7 @@ class TavernRecruitmentSystem {
       classes: classes,
       existingHeroNames: existingHeroNames,
       excludedMythicIds: excludedMythicIds,
+      luckBonus: luckBonus,
     );
   }
 
@@ -281,6 +288,7 @@ class TavernRecruitmentSystem {
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
     Set<String> excludedMythicIds = const <String>{},
+    double luckBonus = 0.0,
   }) {
     if (dt <= 0.0) {
       return false;
@@ -298,6 +306,7 @@ class TavernRecruitmentSystem {
       classes: classes,
       existingHeroNames: existingHeroNames,
       excludedMythicIds: excludedMythicIds,
+      luckBonus: luckBonus,
     );
     return true;
   }
@@ -314,6 +323,7 @@ class TavernRecruitmentSystem {
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
     Set<String> excludedMythicIds = const <String>{},
+    double luckBonus = 0.0,
   }) {
     manualRefreshCount += 1;
     tavernBuzzCount += 1;
@@ -328,6 +338,7 @@ class TavernRecruitmentSystem {
       existingHeroNames: existingHeroNames,
       excludedMythicIds: excludedMythicIds,
       guaranteedMinRarity: triggerPity ? pityTier : null,
+      luckBonus: luckBonus,
     );
     if (added.any((TavernVisitor v) => v.rarity.index >= pityTier.index)) {
       tavernBuzzCount = 0;
@@ -479,9 +490,38 @@ class TavernRecruitmentSystem {
     }
   }
 
-  /// Rolls a rarity tier strictly according to Charter-scaled odds.
-  HeroRarity rollRarity(int charterStarRank) {
-    final Map<HeroRarity, double> odds = config.oddsForCharter(charterStarRank);
+  /// Rolls a rarity tier according to Charter-scaled odds plus optional
+  /// [luckBonus] shifted from Common into eligible Rare/Epic/Legendary tiers
+  /// (never introducing Legendary at `1★` and leaving Mythic untouched).
+  HeroRarity rollRarity(int charterStarRank, {double luckBonus = 0.0}) {
+    final Map<HeroRarity, double> base = config.oddsForCharter(charterStarRank);
+    final Map<HeroRarity, double> odds = Map<HeroRarity, double>.from(base);
+    final double clampedLuck = luckBonus.clamp(0.0, 0.05);
+    if (clampedLuck > 0.0) {
+      final double availableCommon = odds[HeroRarity.common] ?? 0.0;
+      final double shift = math.min(availableCommon, clampedLuck);
+      if (shift > 0.0) {
+        const Map<HeroRarity, double> shares = <HeroRarity, double>{
+          HeroRarity.rare: 0.55,
+          HeroRarity.epic: 0.30,
+          HeroRarity.legendary: 0.15,
+        };
+        double weightSum = 0.0;
+        for (final MapEntry<HeroRarity, double> e in shares.entries) {
+          if ((odds[e.key] ?? 0.0) > 0.0) {
+            weightSum += e.value;
+          }
+        }
+        if (weightSum > 0.0) {
+          odds[HeroRarity.common] = availableCommon - shift;
+          for (final MapEntry<HeroRarity, double> e in shares.entries) {
+            if ((odds[e.key] ?? 0.0) > 0.0) {
+              odds[e.key] = (odds[e.key] ?? 0.0) + shift * (e.value / weightSum);
+            }
+          }
+        }
+      }
+    }
     final double roll = _random.nextDouble();
     double cumulative = 0.0;
     for (final HeroRarity r in HeroRarity.values) {
@@ -507,6 +547,7 @@ class TavernRecruitmentSystem {
     required Iterable<String> existingHeroNames,
     Set<String> excludedMythicIds = const <String>{},
     HeroRarity? guaranteedMinRarity,
+    double luckBonus = 0.0,
   }) {
     final List<HeroRole> roles = eligibleRoles(buildings, classes);
     if (roles.isEmpty) {
@@ -541,7 +582,7 @@ class TavernRecruitmentSystem {
       }
 
       HeroRole role = rolePool[_random.nextInt(rolePool.length)];
-      HeroRarity rarity = rollRarity(charterStarRank);
+      HeroRarity rarity = rollRarity(charterStarRank, luckBonus: luckBonus);
 
       // Apply Tavern Buzz pity guarantee on the first newly rolled slot if
       // needed (never promoting into Mythic).

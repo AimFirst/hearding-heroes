@@ -113,6 +113,9 @@ class AccountMetaSnapshot {
     this.starlightPolish = 0,
     this.relicVaultCopies = const <String, int>{},
     this.activeRelicIds = const <String>[],
+    this.deedCounters = const <String, int>{},
+    this.claimedDeedMilestones = const <String>[],
+    this.unlockedCapstoneIds = const <String>[],
   });
 
   final int frontierRank;
@@ -127,6 +130,9 @@ class AccountMetaSnapshot {
   final int starlightPolish;
   final Map<String, int> relicVaultCopies;
   final List<String> activeRelicIds;
+  final Map<String, int> deedCounters;
+  final List<String> claimedDeedMilestones;
+  final List<String> unlockedCapstoneIds;
 
   /// Serializes account meta-progression to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -146,6 +152,9 @@ class AccountMetaSnapshot {
         'starlightPolish': starlightPolish,
         'relicVaultCopies': Map<String, int>.from(relicVaultCopies),
         'activeRelicIds': List<String>.from(activeRelicIds),
+        'deedCounters': Map<String, int>.from(deedCounters),
+        'claimedDeedMilestones': List<String>.from(claimedDeedMilestones),
+        'unlockedCapstoneIds': List<String>.from(unlockedCapstoneIds),
       };
 
   /// Parses and clamps account meta-progression from [raw].
@@ -203,6 +212,17 @@ class AccountMetaSnapshot {
       }
     }
 
+    final Map<String, int> deedCounters = <String, int>{};
+    final Object? rawDeeds = raw['deedCounters'];
+    if (rawDeeds is Map<Object?, Object?>) {
+      for (final MapEntry<Object?, Object?> entry in rawDeeds.entries) {
+        final Object? key = entry.key;
+        if (key is String && key.isNotEmpty) {
+          deedCounters[key] = _readInt(entry.value, fallback: 0, min: 0);
+        }
+      }
+    }
+
     return AccountMetaSnapshot(
       frontierRank: _readInt(raw['frontierRank'], fallback: 1, min: 1),
       crownSeals: _readInt(raw['crownSeals'], fallback: 0, min: 0),
@@ -222,6 +242,11 @@ class AccountMetaSnapshot {
           _readInt(raw['starlightPolish'], fallback: 0, min: 0),
       relicVaultCopies: Map<String, int>.unmodifiable(relicCopies),
       activeRelicIds: _readStringList(raw['activeRelicIds'], maxCount: 5),
+      deedCounters: Map<String, int>.unmodifiable(deedCounters),
+      claimedDeedMilestones:
+          _readStringList(raw['claimedDeedMilestones'], maxCount: 64),
+      unlockedCapstoneIds:
+          _readStringList(raw['unlockedCapstoneIds'], maxCount: 32),
     );
   }
 }
@@ -961,7 +986,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 5;
+  static const int currentSchemaVersion = 6;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -1233,6 +1258,23 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 5` envelope forward to `v6`:
+  /// adds `accountMeta.deedCounters`, `accountMeta.claimedDeedMilestones`,
+  /// and `accountMeta.unlockedCapstoneIds`.
+  static Map<String, Object?> migrateV5ToV6(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawMeta = out['accountMeta'];
+    if (rawMeta is Map<Object?, Object?>) {
+      final Map<String, Object?> metaCopy = _normalizeStringKeyMap(rawMeta);
+      metaCopy.putIfAbsent('deedCounters', () => <String, int>{});
+      metaCopy.putIfAbsent('claimedDeedMilestones', () => <String>[]);
+      metaCopy.putIfAbsent('unlockedCapstoneIds', () => <String>[]);
+      out['accountMeta'] = metaCopy;
+    }
+    out['schemaVersion'] = 6;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -1254,6 +1296,9 @@ class SaveSnapshot {
         case 4:
           current = migrateV4ToV5(current);
           version = 5;
+        case 5:
+          current = migrateV5ToV6(current);
+          version = 6;
         default:
           return null;
       }

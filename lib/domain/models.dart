@@ -368,6 +368,8 @@ enum SimulationEventType {
   relicUpgraded,
   curioWagonArrived,
   curioWagonDeparted,
+  deedTierCompleted,
+  deedMilestoneClaimed,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -1760,6 +1762,15 @@ class HeroEntity {
   /// Synced Town Relic damage bonus vs Elites & Bosses.
   double relicBossDamageBonus = 0.0;
 
+  /// Synced Royal Deeds Attack bonus (`global + class mastery`).
+  double deedAtkBonus = 0.0;
+
+  /// Synced Royal Deeds Max HP & Defense bonus.
+  double deedHpDefBonus = 0.0;
+
+  /// Synced Royal Deeds damage bonus vs Elites & Bosses.
+  double deedBossDamageBonus = 0.0;
+
   /// Whether this hero is a veteran Pioneer Caravan migrant.
   bool get isPioneer => pioneerStars > 0;
 
@@ -1839,7 +1850,7 @@ class HeroEntity {
               (1.0 + cozyBedsBonus) *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + skillTreeHpDefBonus + relicHpDefBonus))
+              (1.0 + skillTreeHpDefBonus + relicHpDefBonus + deedHpDefBonus))
           .round(),
     );
   }
@@ -1883,7 +1894,7 @@ class HeroEntity {
               classDef.atkMult *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + treeAtkBonus + relicAtkBonus))
+              (1.0 + treeAtkBonus + relicAtkBonus + deedAtkBonus))
           .round(),
     );
   }
@@ -1899,7 +1910,7 @@ class HeroEntity {
               pioneerStatMultiplier *
               rarityStatMultiplier *
               (1.0 + quirkDefBonus) *
-              (1.0 + skillTreeHpDefBonus + relicHpDefBonus))
+              (1.0 + skillTreeHpDefBonus + relicHpDefBonus + deedHpDefBonus))
           .round(),
     );
   }

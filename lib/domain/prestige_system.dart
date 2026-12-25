@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'biome_theme.dart';
 import 'config.dart';
 import 'models.dart';
+import 'royal_deeds.dart';
 import 'skill_tree.dart';
 
 /// Preserved historical town landmark stored on the Kingdom Map after
@@ -148,6 +149,12 @@ class AccountMetaState {
 
   /// Account-persistent Royal Relic Vault & hot-swappable active pedestals.
   final RelicVaultState relicVault = RelicVaultState();
+
+  /// Account-persistent Royal Deeds achievements & lifetime counters.
+  final RoyalDeedsState royalDeeds = RoyalDeedsState();
+
+  /// Unique Tier-3 Capstone class IDs unlocked across the account lifetime.
+  final Set<String> unlockedCapstoneIds = <String>{};
 
   /// Completed 5-Star Charter towns preserved as tribute-yielding landmarks.
   final List<PreservedCharterLandmark> preservedLandmarks =

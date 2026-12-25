@@ -160,6 +160,19 @@ class TopHudBar extends StatelessWidget {
                         textColor: AppColors.textPrimary,
                         onTap: vm.openRelicVault,
                       ),
+                      _HudActionPill(
+                        key: const Key('hud_deeds_button'),
+                        text: vm.hasClaimableDeedMilestone
+                            ? '★ Deeds ${vm.totalDeedPoints}/${RoyalDeedCatalog.maxDeedPoints}'
+                            : 'Deeds ${vm.totalDeedPoints}/${RoyalDeedCatalog.maxDeedPoints}',
+                        borderColor: vm.hasClaimableDeedMilestone
+                            ? AppColors.goldHighlight
+                            : AppColors.brassBorder,
+                        textColor: vm.hasClaimableDeedMilestone
+                            ? AppColors.goldHighlight
+                            : AppColors.textPrimary,
+                        onTap: vm.openRoyalDeeds,
+                      ),
                       if (vm.isCurioWagonVisiting)
                         _CurioWagonPill(
                           secondsRemaining:

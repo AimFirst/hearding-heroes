@@ -163,7 +163,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 25, 14, 0, 0),
         deviceId: 'dev-v5',
       );
-      expect(v5.schemaVersion, equals(5));
+      expect(v5.schemaVersion, equals(6));
 
       final SaveSnapshot? parsed =
           SaveSnapshot.tryFromJsonString(v5.toJsonString(), verifyChecksum: true);
@@ -196,7 +196,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v4Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(5));
+      expect(migrated!.schemaVersion, equals(6));
       expect(migrated.accountMeta.relicVaultCopies, isEmpty);
       expect(migrated.accountMeta.activeRelicIds, isEmpty);
       expect(migrated.town.curioWagon, isNull);

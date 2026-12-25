@@ -1389,6 +1389,18 @@ class VfxFactory {
             duration: 1.2,
           ),
         );
+      case dom.SimulationEventType.deedTierCompleted:
+      case dom.SimulationEventType.deedMilestoneClaimed:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -46),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.5,
+            duration: 1.7,
+          ),
+        );
     }
   }
 }

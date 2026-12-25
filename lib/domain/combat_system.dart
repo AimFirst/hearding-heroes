@@ -1760,7 +1760,8 @@ class CombatSystem {
     final double eliteMult = target.isElite
         ? (1.0 +
             attacker.quirkEliteBossDamageBonus +
-            attacker.relicBossDamageBonus)
+            attacker.relicBossDamageBonus +
+            attacker.deedBossDamageBonus)
         : 1.0;
     final double mitigated = math.max(
       1.0,

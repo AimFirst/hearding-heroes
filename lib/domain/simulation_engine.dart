@@ -12,6 +12,7 @@ import 'models.dart';
 import 'offline_catchup_system.dart';
 import 'prestige_system.dart';
 import 'rescue_cart_system.dart';
+import 'royal_deeds.dart';
 import 'save_snapshot.dart';
 import 'skill_tree.dart';
 import 'tavern_recruitment_system.dart';
@@ -299,6 +300,11 @@ class SimulationEngine {
       activeIds: metaSnap.activeRelicIds,
       maxSlots: meta.skillTree.computeBonuses().relicPedestalCapacity,
     );
+    meta.royalDeeds.replaceState(
+      savedCounters: metaSnap.deedCounters,
+      savedClaimedMilestones: metaSnap.claimedDeedMilestones,
+    );
+    meta.unlockedCapstoneIds.addAll(metaSnap.unlockedCapstoneIds);
     return meta;
   }
 
@@ -366,6 +372,13 @@ class SimulationEngine {
       activeIds: nextMeta.relicVault.activeRelicIds,
       maxSlots: nextMeta.skillTree.computeBonuses().relicPedestalCapacity,
     );
+    accountMeta.royalDeeds.replaceState(
+      savedCounters: nextMeta.royalDeeds.counters,
+      savedClaimedMilestones: nextMeta.royalDeeds.claimedMilestoneIds,
+    );
+    accountMeta.unlockedCapstoneIds
+      ..clear()
+      ..addAll(nextMeta.unlockedCapstoneIds);
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
 
@@ -995,6 +1008,11 @@ class SimulationEngine {
           Map<String, int>.from(accountMeta.relicVault.copiesByRelicId),
       activeRelicIds:
           List<String>.from(accountMeta.relicVault.activeRelicIds),
+      deedCounters: Map<String, int>.from(accountMeta.royalDeeds.counters),
+      claimedDeedMilestones:
+          (accountMeta.royalDeeds.claimedMilestoneIds.toList()..sort()),
+      unlockedCapstoneIds:
+          (accountMeta.unlockedCapstoneIds.toList()..sort()),
     );
 
     final CurioWagonSaveSnapshot curioSnapshot = CurioWagonSaveSnapshot(
@@ -1117,6 +1135,10 @@ class SimulationEngine {
   /// Aggregated bonuses from all currently equipped active Town Relics.
   TownRelicBonuses get activeRelicBonuses =>
       accountMeta.relicVault.computeActiveBonuses();
+
+  /// Hard-capped permanent bonuses from completed Royal Deeds (GDD §8.7).
+  RoyalDeedBonuses get activeDeedBonuses =>
+      accountMeta.royalDeeds.computeBonuses();
 
   /// Maximum active Relic Pedestal slots (`2` base + `3` Skill Tree = `5`).
   int get relicPedestalCapacity => skillBonuses.relicPedestalCapacity;
@@ -1325,6 +1347,7 @@ class SimulationEngine {
     // 1. Advance all heroes' daily FSMs and combat actions.
     final SkillTreeBonuses baseBonuses = skillBonuses;
     final TownRelicBonuses rBonuses = activeRelicBonuses;
+    final RoyalDeedBonuses dBonuses = activeDeedBonuses;
     final SkillTreeBonuses bonuses = SkillTreeBonuses(
       physicalAtkBonus: baseBonuses.physicalAtkBonus,
       hpDefBonus: baseBonuses.hpDefBonus,
@@ -1332,20 +1355,28 @@ class SimulationEngine {
       martialSkillPotencyBonus: baseBonuses.martialSkillPotencyBonus,
       magicHealBonus: baseBonuses.magicHealBonus,
       cooldownReduction: baseBonuses.cooldownReduction,
-      potionRecoveryBonus:
-          baseBonuses.potionRecoveryBonus + rBonuses.recoverySpeedBonus,
+      potionRecoveryBonus: baseBonuses.potionRecoveryBonus +
+          rBonuses.recoverySpeedBonus +
+          dBonuses.recoverySpeedBonus,
       mysticSkillPotencyBonus: baseBonuses.mysticSkillPotencyBonus,
       seedCapitalGold: baseBonuses.seedCapitalGold,
-      salesTaxBonus: baseBonuses.salesTaxBonus + rBonuses.salesTaxBonus,
-      globalXpBonus: baseBonuses.globalXpBonus + rBonuses.xpBonus,
+      salesTaxBonus: baseBonuses.salesTaxBonus +
+          rBonuses.salesTaxBonus +
+          dBonuses.salesTaxBonus,
+      globalXpBonus: baseBonuses.globalXpBonus +
+          rBonuses.xpBonus +
+          dBonuses.globalXpBonus,
       microUpgradeCostDiscount: baseBonuses.microUpgradeCostDiscount,
-      lootGoldBonus: baseBonuses.lootGoldBonus + rBonuses.goldDropBonus,
+      lootGoldBonus: baseBonuses.lootGoldBonus +
+          rBonuses.goldDropBonus +
+          dBonuses.goldDropBonus,
       caravanSlotCapacity: baseBonuses.caravanSlotCapacity,
       relicPedestalCapacity: baseBonuses.relicPedestalCapacity,
       veteranMentorshipPerPioneer: baseBonuses.veteranMentorshipPerPioneer,
       heirloomEnchantUnlocked: baseBonuses.heirloomEnchantUnlocked,
     );
     for (final HeroEntity hero in heroes) {
+      final int eventStart = _pendingEvents.length;
       heroAi.tickHero(
         hero: hero,
         buildings: buildings,
@@ -1355,7 +1386,14 @@ class SimulationEngine {
         researchedSkillIds: researchedSkillIds,
         dt: dt,
         getTreasury: () => treasuryGold,
-        setTreasury: (int val) => treasuryGold = math.max(0, val),
+        setTreasury: (int val) {
+          final int next = math.max(0, val);
+          final int delta = next - treasuryGold;
+          treasuryGold = next;
+          if (delta > 0) {
+            _incrementDeed('deed_tax_gold', delta);
+          }
+        },
         events: _pendingEvents,
         onMonsterDefeated: _handleMonsterDefeated,
         activeTownGridSize: activeTownGridSize,
@@ -1365,6 +1403,24 @@ class SimulationEngine {
         skillBonuses: bonuses,
         onHeroKnockedOut: _handleHeroKnockedOut,
       );
+      for (int i = eventStart; i < _pendingEvents.length; i++) {
+        final SimulationEvent ev = _pendingEvents[i];
+        if (ev.type == SimulationEventType.townPurchase ||
+            ev.type == SimulationEventType.pastryConsumed) {
+          _incrementDeed('deed_items_sold', 1);
+        } else if (ev.type == SimulationEventType.houseBuilt ||
+            ev.type == SimulationEventType.houseUpgraded) {
+          _incrementDeed('deed_cottages_built', 1);
+        } else if (ev.type == SimulationEventType.heroPromoted &&
+            hero.classTier >= 3) {
+          if (accountMeta.unlockedCapstoneIds.add(hero.classId.name)) {
+            _setMaxDeed(
+              'deed_capstones_unlocked',
+              accountMeta.unlockedCapstoneIds.length,
+            );
+          }
+        }
+      }
     }
 
     // 1b. Advance Set-Piece Dungeon musters & multi-room combat.
@@ -1383,7 +1439,12 @@ class SimulationEngine {
         onDungeonCleared: () {
           totalDungeonsCleared += 1;
           accountMeta.lifetimeDungeonsCleared += 1;
+          _setMaxDeed(
+            'deed_dungeons_cleared',
+            accountMeta.lifetimeDungeonsCleared,
+          );
         },
+        onDungeonMonsterDefeated: _recordMonsterKillDeeds,
         onHeroKnockedOut: _handleHeroKnockedOut,
         events: _pendingEvents,
         unlockedItemIds: unlockedItemIds,
@@ -1475,6 +1536,7 @@ class SimulationEngine {
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
       excludedMythicIds: activeMythicIds,
+      luckBonus: dBonuses.tavernLuckBonus,
     );
     curioWagon.tick(
       dt: dt,
@@ -2529,6 +2591,7 @@ class SimulationEngine {
   void _syncHeroSkillBonuses() {
     final SkillTreeBonuses b = skillBonuses;
     final TownRelicBonuses r = activeRelicBonuses;
+    final RoyalDeedBonuses d = activeDeedBonuses;
     for (final HeroEntity h in heroes) {
       final int prevMaxHp = h.maxHp;
       h.skillTreePhysicalAtkBonus = b.physicalAtkBonus;
@@ -2538,12 +2601,84 @@ class SimulationEngine {
       h.relicAtkBonus = r.heroAtkBonus;
       h.relicHpDefBonus = r.heroDefHpBonus;
       h.relicBossDamageBonus = r.bossDamageBonus;
+      h.deedAtkBonus = d.classAtkBonusFor(h.role);
+      h.deedHpDefBonus = d.globalHpDefBonus;
+      h.deedBossDamageBonus = d.eliteBossDamageBonus;
       if (h.maxHp > prevMaxHp && !h.isKnockedOut && !h.isDungeonDowned) {
         h.currentHp += (h.maxHp - prevMaxHp).toDouble();
       } else if (h.currentHp > h.maxHp) {
         h.currentHp = h.maxHp.toDouble();
       }
     }
+  }
+
+  void _incrementDeed(String deedId, [int delta = 1]) {
+    final int newTier = accountMeta.royalDeeds.increment(deedId, delta);
+    if (newTier > 0) {
+      _onDeedTierReached(deedId, newTier);
+    }
+  }
+
+  void _setMaxDeed(String deedId, int value) {
+    final int newTier = accountMeta.royalDeeds.setMax(deedId, value);
+    if (newTier > 0) {
+      _onDeedTierReached(deedId, newTier);
+    }
+  }
+
+  void _onDeedTierReached(String deedId, int newTier) {
+    final RoyalDeedDefinition? def = RoyalDeedCatalog.byId(deedId);
+    final String label = RoyalDeedCatalog.tierLabel(
+      RoyalDeedCatalog.rankFromInt(newTier),
+    );
+    _syncHeroSkillBonuses();
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.deedTierCompleted,
+        position: config.world.townCenter.clone(),
+        value: newTier,
+        text: 'Deed $label: ${def?.name ?? deedId}!',
+        entityId: deedId,
+      ),
+    );
+  }
+
+  void _recordMonsterKillDeeds(HeroEntity killer, MonsterEntity defeated) {
+    _incrementDeed('deed_total_kills', 1);
+    final String classDeedId = switch (killer.role) {
+      HeroRole.squire => 'deed_squire_kills',
+      HeroRole.scout => 'deed_scout_kills',
+      HeroRole.apprentice => 'deed_apprentice_kills',
+      HeroRole.acolyte => 'deed_acolyte_kills',
+    };
+    _incrementDeed(classDeedId, 1);
+    if (defeated.isElite) {
+      _incrementDeed('deed_elite_kills', 1);
+    }
+    if (defeated.isGoldenSighting) {
+      _incrementDeed('deed_golden_wilds', 1);
+    }
+  }
+
+  /// Idempotently claims a completed Royal Deed Crown Seal milestone.
+  /// Returns the Crown Seals awarded (`0` if already claimed or ineligible).
+  int claimDeedMilestone(String milestoneId) {
+    final int gained = accountMeta.royalDeeds.claimMilestone(milestoneId);
+    if (gained <= 0) {
+      return 0;
+    }
+    accountMeta.crownSeals += gained;
+    accountMeta.lifetimeCrownSealsEarned += gained;
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.deedMilestoneClaimed,
+        position: config.world.townCenter.clone(),
+        value: gained,
+        text: '+$gained Crown Seals!',
+        entityId: milestoneId,
+      ),
+    );
+    return gained;
   }
 
   void _handleDungeonRelicDrop(DungeonConfig clearedConfig) {
@@ -2572,6 +2707,10 @@ class SimulationEngine {
       return;
     }
     _syncHeroSkillBonuses();
+    _setMaxDeed(
+      'deed_relics_discovered',
+      accountMeta.relicVault.copiesByRelicId.length,
+    );
     _pendingEvents.add(
       SimulationEvent(
         type: res.isNewDiscovery
@@ -2620,6 +2759,10 @@ class SimulationEngine {
       treasuryGold += res.overflowGold;
     }
     _syncHeroSkillBonuses();
+    _setMaxDeed(
+      'deed_relics_discovered',
+      accountMeta.relicVault.copiesByRelicId.length,
+    );
     _pendingEvents.add(
       SimulationEvent(
         type: res.isNewDiscovery
@@ -2836,7 +2979,9 @@ class SimulationEngine {
 
   void _handleMonsterDefeated(HeroEntity killer, MonsterEntity defeated) {
     killer.lifetimeKills += 1;
+    _recordMonsterKillDeeds(killer, defeated);
     final SkillTreeBonuses bonuses = skillBonuses;
+    final RoyalDeedBonuses dBonuses = activeDeedBonuses;
     final int bountyBonus =
         defeated.hasBountyFlag ? config.simulation.bountyBonusReward : 0;
     final double wrMult = isWellRested
@@ -2846,7 +2991,8 @@ class SimulationEngine {
         (1.0 +
             killer.effectiveGoldDropBonus +
             bonuses.lootGoldBonus +
-            activeRelicBonuses.goldDropBonus);
+            activeRelicBonuses.goldDropBonus +
+            dBonuses.goldDropBonus);
     final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
@@ -2939,6 +3085,7 @@ class SimulationEngine {
         (1.0 +
             bonuses.globalXpBonus +
             activeRelicBonuses.xpBonus +
+            dBonuses.globalXpBonus +
             trainingYardXp +
             mentorshipBonus +
             packXpBonus);
@@ -3052,6 +3199,7 @@ class SimulationEngine {
 
   void _tickBuildingPassiveIncome(double dt) {
     final TownRelicBonuses rBonuses = activeRelicBonuses;
+    final RoyalDeedBonuses dBonuses = activeDeedBonuses;
     for (final BuildingState b in buildings.values) {
       final double perMin = b.effectivePassiveGoldPerMin;
       if (perMin <= 0.0) {
@@ -3060,9 +3208,10 @@ class SimulationEngine {
       b.passiveIncomeTimerSec -= dt;
       if (b.passiveIncomeTimerSec <= 0.0) {
         b.passiveIncomeTimerSec = 10.0;
-        double pioneerRentScale = 1.0 + rBonuses.passiveGoldBonus;
+        double pioneerRentScale =
+            1.0 + rBonuses.passiveGoldBonus + dBonuses.passiveGoldBonus;
         if (b.kind == BuildingKind.residentialLot && b.ownerHeroId != null) {
-          pioneerRentScale += rBonuses.rentBonus;
+          pioneerRentScale += rBonuses.rentBonus + dBonuses.rentBonus;
           for (final HeroEntity h in heroes) {
             if (h.id == b.ownerHeroId) {
               pioneerRentScale += h.effectiveRentBonus;
@@ -3301,6 +3450,14 @@ class SimulationEngine {
     heroes.add(recruit);
     if (visitor.mythicId != null) {
       accountMeta.recruitedMythicIds.add(visitor.mythicId!);
+      _setMaxDeed(
+        'deed_mythics_discovered',
+        accountMeta.recruitedMythicIds.length,
+      );
+    }
+    _incrementDeed('deed_heroes_hired', 1);
+    if (visitor.rarity.index >= HeroRarity.legendary.index) {
+      _incrementDeed('deed_legendaries_hired', 1);
     }
 
     _pendingEvents.add(
@@ -3324,8 +3481,11 @@ class SimulationEngine {
   /// visitors. Cost escalates by `refreshCostMultiplier` (`1.5x`) and resets on
   /// the next natural 45–60s rotation. Advances the `0/10` Tavern Buzz pity bar.
   bool refreshTavernVisitors() {
-    final int cost =
-        tavernRecruitment.nextManualRefreshCostForCharter(charterStarRank);
+    final RoyalDeedBonuses dBonuses = activeDeedBonuses;
+    final int cost = tavernRecruitment.nextManualRefreshCostForCharter(
+      charterStarRank,
+      discountRatio: dBonuses.tavernRefreshDiscount,
+    );
     if (treasuryGold < cost) {
       return false;
     }
@@ -3336,6 +3496,7 @@ class SimulationEngine {
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
       excludedMythicIds: activeMythicIds,
+      luckBonus: dBonuses.tavernLuckBonus,
     );
     final Vector2 innPos =
         buildings['inn_cozy_tavern']?.position ?? config.world.townCenter;

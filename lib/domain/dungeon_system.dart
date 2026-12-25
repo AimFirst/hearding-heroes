@@ -375,6 +375,8 @@ class DungeonSystem {
     double globalXpMultiplier = 1.0,
     void Function(int crownSeals)? onCrownSealsEarned,
     void Function(DungeonConfig clearedConfig)? onSpecialDungeonCleared,
+    void Function(HeroEntity killer, MonsterEntity defeated)?
+        onDungeonMonsterDefeated,
   }) {
     final Map<String, SkillDefinition> skillById = <String, SkillDefinition>{
       for (final SkillDefinition s in config.skills) s.id: s,
@@ -433,6 +435,7 @@ class DungeonSystem {
             globalXpMultiplier: globalXpMultiplier,
             onCrownSealsEarned: onCrownSealsEarned,
             onSpecialDungeonCleared: onSpecialDungeonCleared,
+            onDungeonMonsterDefeated: onDungeonMonsterDefeated,
           );
       }
     }
@@ -655,6 +658,8 @@ class DungeonSystem {
     double globalXpMultiplier = 1.0,
     void Function(int crownSeals)? onCrownSealsEarned,
     void Function(DungeonConfig clearedConfig)? onSpecialDungeonCleared,
+    void Function(HeroEntity killer, MonsterEntity defeated)?
+        onDungeonMonsterDefeated,
   }) {
     final List<HeroEntity> party = portal.partyHeroIds
         .map((String id) => _findHero(heroes, id))
@@ -775,6 +780,7 @@ class DungeonSystem {
         emitInDungeon: true,
         onMonsterDefeated: (HeroEntity killer, MonsterEntity defeated) {
           killer.lifetimeKills += 1;
+          onDungeonMonsterDefeated?.call(killer, defeated);
           final double mult = (isWellRested ? 1.25 : 1.0) *
               (1.0 + killer.effectiveGoldDropBonus + skillBonuses.lootGoldBonus);
           final int gold = (defeated.goldDrop * mult).round();

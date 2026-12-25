@@ -16,6 +16,7 @@ enum SelectionType {
   prestige,
   relicVault,
   curioWagon,
+  royalDeeds,
 }
 
 /// Read-only snapshot of a single Town Relic inside the Royal Relic Vault.
@@ -116,6 +117,74 @@ class CurioWagonSnapshot {
   final int summonOrRefreshCost;
   final bool canAffordSummonOrRefresh;
   final List<CurioOfferSnapshot> offers;
+}
+
+/// Read-only snapshot of a single Royal Deed achievement track.
+class DeedItemSnapshot {
+  /// Creates a deed item snapshot.
+  const DeedItemSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.category,
+    required this.currentCount,
+    required this.nextThreshold,
+    required this.tier,
+    required this.tierLabel,
+    required this.tierColorHex,
+    required this.currentBonusPercent,
+    required this.maxBonusPercent,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final DeedCategory category;
+  final int currentCount;
+  final int? nextThreshold;
+  final int tier;
+  final String tierLabel;
+  final int tierColorHex;
+  final double currentBonusPercent;
+  final double maxBonusPercent;
+}
+
+/// Read-only snapshot of a cumulative Deed Point Crown Seal milestone.
+class DeedMilestoneSnapshot {
+  /// Creates a deed milestone snapshot.
+  const DeedMilestoneSnapshot({
+    required this.id,
+    required this.title,
+    required this.requiredPoints,
+    required this.crownSealReward,
+    required this.isClaimed,
+    required this.canClaim,
+  });
+
+  final String id;
+  final String title;
+  final int requiredPoints;
+  final int crownSealReward;
+  final bool isClaimed;
+  final bool canClaim;
+}
+
+/// Read-only snapshot of the account-wide Royal Deeds sheet.
+class RoyalDeedsSnapshot {
+  /// Creates a Royal Deeds snapshot.
+  const RoyalDeedsSnapshot({
+    required this.deeds,
+    required this.milestones,
+    required this.totalPoints,
+    required this.maxPoints,
+    required this.hasClaimableMilestone,
+  });
+
+  final List<DeedItemSnapshot> deeds;
+  final List<DeedMilestoneSnapshot> milestones;
+  final int totalPoints;
+  final int maxPoints;
+  final bool hasClaimableMilestone;
 }
 
 /// Bulk building micro-upgrade selector mode.
@@ -1318,6 +1387,76 @@ class TownViewModel extends ChangeNotifier {
     );
   }
 
+  /// Cumulative Deed Points earned across all 16 Royal Deeds (`0..80`).
+  int get totalDeedPoints => _engine.accountMeta.royalDeeds.totalDeedPoints;
+
+  /// Whether at least one Crown Seal Deed Milestone is ready to claim.
+  bool get hasClaimableDeedMilestone =>
+      _engine.accountMeta.royalDeeds.claimableMilestones.isNotEmpty;
+
+  /// Read-only snapshot of all Royal Deeds & Crown Seal milestones.
+  RoyalDeedsSnapshot get royalDeedsSnapshot {
+    final RoyalDeedsState state = _engine.accountMeta.royalDeeds;
+    final List<DeedItemSnapshot> deeds =
+        RoyalDeedCatalog.all.map((RoyalDeedDefinition def) {
+      final int count = state.countOf(def.id);
+      final int tier = def.tierForCount(count);
+      final DeedTierRank rank = RoyalDeedCatalog.rankFromInt(tier);
+      return DeedItemSnapshot(
+        id: def.id,
+        name: def.name,
+        description: def.description,
+        category: def.category,
+        currentCount: count,
+        nextThreshold: def.nextThresholdFor(count),
+        tier: tier,
+        tierLabel: RoyalDeedCatalog.tierLabel(rank),
+        tierColorHex: RoyalDeedCatalog.tierColorHex(rank),
+        currentBonusPercent: def.bonusAtTier(tier) * 100.0,
+        maxBonusPercent: def.tierBonuses.last * 100.0,
+      );
+    }).toList(growable: false);
+    final List<DeedMilestoneSnapshot> milestones =
+        RoyalDeedCatalog.milestones.map((DeedMilestoneDefinition ms) {
+      return DeedMilestoneSnapshot(
+        id: ms.id,
+        title: ms.title,
+        requiredPoints: ms.requiredPoints,
+        crownSealReward: ms.crownSealReward,
+        isClaimed: state.claimedMilestoneIds.contains(ms.id),
+        canClaim: state.canClaimMilestone(ms.id),
+      );
+    }).toList(growable: false);
+    return RoyalDeedsSnapshot(
+      deeds: deeds,
+      milestones: milestones,
+      totalPoints: state.totalDeedPoints,
+      maxPoints: RoyalDeedCatalog.maxDeedPoints,
+      hasClaimableMilestone: state.claimableMilestones.isNotEmpty,
+    );
+  }
+
+  /// Opens the Royal Deeds achievements drawer.
+  void openRoyalDeeds() {
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.royalDeeds;
+    _selectedId = 'royal_deeds';
+    notifyListeners();
+  }
+
+  /// Idempotently claims a completed Crown Seal Deed Milestone.
+  int claimDeedMilestone(String milestoneId) {
+    final int gained = _engine.claimDeedMilestone(milestoneId);
+    if (gained > 0) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return gained;
+  }
+
   /// Opens the permanent Royal Relic Vault drawer.
   void openRelicVault() {
     _isSettingsOpen = false;
@@ -1548,7 +1687,10 @@ class TownViewModel extends ChangeNotifier {
   TavernBoardSnapshot get tavernBoard {
     final int open = openHeroSlots;
     final int refreshCost = _engine.tavernRecruitment
-        .nextManualRefreshCostForCharter(_engine.charterStarRank);
+        .nextManualRefreshCostForCharter(
+      _engine.charterStarRank,
+      discountRatio: _engine.activeDeedBonuses.tavernRefreshDiscount,
+    );
     final HeroRarity pityTier = _engine.config.tavernRecruitment
         .buzzPityRarityForCharter(_engine.charterStarRank);
     final String buzzLabel =

@@ -213,6 +213,8 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.masteryUpgraded:
       case dom.SimulationEventType.relicDiscovered:
       case dom.SimulationEventType.relicUpgraded:
+      case dom.SimulationEventType.deedTierCompleted:
+      case dom.SimulationEventType.deedMilestoneClaimed:
         _playSfx('sfx_promotion_fanfare.wav', volume: 0.65, minIntervalMs: 250);
       case dom.SimulationEventType.goldenSightingSpawned:
       case dom.SimulationEventType.curioWagonArrived:

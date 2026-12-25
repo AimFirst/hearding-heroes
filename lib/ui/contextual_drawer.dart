@@ -123,6 +123,13 @@ class ContextualDrawer extends StatelessWidget {
                 onClose: vm.clearSelection,
               ),
             ),
+          SelectionType.royalDeeds => _DrawerCard(
+              child: _RoyalDeedsSheet(
+                snapshot: vm.royalDeedsSnapshot,
+                onClaimMilestone: vm.claimDeedMilestone,
+                onClose: vm.clearSelection,
+              ),
+            ),
           SelectionType.dungeonList => _DrawerCard(
               child: _DungeonListSheet(
                 dungeons: vm.dungeonPortals,
@@ -4335,6 +4342,328 @@ class _CurioOfferCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoyalDeedsSheet extends StatefulWidget {
+  const _RoyalDeedsSheet({
+    required this.snapshot,
+    required this.onClaimMilestone,
+    required this.onClose,
+  });
+
+  final RoyalDeedsSnapshot snapshot;
+  final int Function(String milestoneId) onClaimMilestone;
+  final VoidCallback onClose;
+
+  @override
+  State<_RoyalDeedsSheet> createState() => _RoyalDeedsSheetState();
+}
+
+class _RoyalDeedsSheetState extends State<_RoyalDeedsSheet> {
+  DeedCategory _selectedCategory = DeedCategory.classMastery;
+
+  String _categoryLabel(DeedCategory cat) => switch (cat) {
+        DeedCategory.classMastery => 'Classes',
+        DeedCategory.monsterHunter => 'Hunter',
+        DeedCategory.townCommerce => 'Town',
+        DeedCategory.tavernLegends => 'Tavern',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final RoyalDeedsSnapshot snap = widget.snapshot;
+    final List<DeedItemSnapshot> filtered = snap.deeds
+        .where((DeedItemSnapshot d) => d.category == _selectedCategory)
+        .toList(growable: false);
+
+    DeedMilestoneSnapshot? featuredMs;
+    for (final DeedMilestoneSnapshot ms in snap.milestones) {
+      if (ms.canClaim) {
+        featuredMs = ms;
+        break;
+      }
+    }
+    featuredMs ??= snap.milestones
+        .where((DeedMilestoneSnapshot ms) => !ms.isClaimed)
+        .firstOrNull;
+
+    return Column(
+      key: const Key('royal_deeds_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DrawerHeaderBar(
+          avatar: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFF3A2914),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.goldHighlight, width: 1.5),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: HudEmblem.charter,
+                    color: AppColors.goldHighlight,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          title: 'Royal Deeds',
+          subtitle: 'Permanent Progress • ${snap.totalPoints}/${snap.maxPoints} Points',
+          onClose: widget.onClose,
+        ),
+        if (featuredMs != null) ...<Widget>[
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: featuredMs.canClaim
+                  ? const Color(0xFF42300E)
+                  : AppColors.wellBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: featuredMs.canClaim
+                    ? AppColors.goldHighlight
+                    : AppColors.wellBorder,
+                width: featuredMs.canClaim ? 1.4 : 1.0,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '${featuredMs.title} (${snap.totalPoints}/${featuredMs.requiredPoints} pts)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: featuredMs.canClaim
+                              ? AppColors.goldHighlight
+                              : AppColors.textPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        'Milestone Reward: +${featuredMs.crownSealReward} Crown Seals',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                GameActionButton(
+                  key: Key('deed_claim_${featuredMs.id}'),
+                  label: featuredMs.canClaim
+                      ? 'Claim +${featuredMs.crownSealReward}'
+                      : '${featuredMs.requiredPoints} pts',
+                  compact: true,
+                  enabled: featuredMs.canClaim,
+                  activeColor: AppColors.amberFill,
+                  activeTextColor: AppColors.amberText,
+                  onTap: () => widget.onClaimMilestone(featuredMs!.id),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            for (int i = 0; i < DeedCategory.values.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: Key('deeds_tab_${DeedCategory.values[i].name}'),
+                    onTap: () {
+                      setState(() {
+                        _selectedCategory = DeedCategory.values[i];
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _selectedCategory == DeedCategory.values[i]
+                            ? const Color(0xFF4B3716)
+                            : AppColors.wellBg,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _selectedCategory == DeedCategory.values[i]
+                              ? AppColors.goldHighlight
+                              : AppColors.wellBorder,
+                        ),
+                      ),
+                      child: Text(
+                        _categoryLabel(DeedCategory.values[i]),
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: _selectedCategory == DeedCategory.values[i]
+                              ? AppColors.goldHighlight
+                              : AppColors.textSecondary,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 245),
+          child: ScrollableSheetBody(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < filtered.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 6),
+                  _DeedCard(deed: filtered[i]),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeedCard extends StatelessWidget {
+  const _DeedCard({
+    required this.deed,
+  });
+
+  final DeedItemSnapshot deed;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color tierColor = Color(deed.tierColorHex);
+    final int? next = deed.nextThreshold;
+    final double frac = next != null && next > 0
+        ? (deed.currentCount / next).clamp(0.0, 1.0)
+        : 1.0;
+    final String progressText =
+        next != null ? '${deed.currentCount}/$next' : 'MAX (${deed.currentCount})';
+    final String bonusText =
+        '+${deed.currentBonusPercent.toStringAsFixed(1)}% / +${deed.maxBonusPercent.toStringAsFixed(1)}%';
+
+    return Container(
+      key: Key('deed_card_${deed.id}'),
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: deed.tier > 0 ? tierColor.withValues(alpha: 0.75) : AppColors.wellBorder,
+          width: deed.tier > 0 ? 1.2 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  deed.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: tierColor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: tierColor, width: 0.8),
+                ),
+                child: Text(
+                  '${deed.tierLabel} (${deed.tier}/5)',
+                  style: TextStyle(
+                    color: tierColor,
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            deed.description,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 9.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Container(
+              height: 5,
+              color: const Color(0xFF1A1410),
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: frac,
+                child: Container(color: tierColor),
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  progressText,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 8.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                bonusText,
+                style: TextStyle(
+                  color: deed.tier > 0 ? tierColor : AppColors.textMuted,
+                  fontSize: 8.8,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ],
