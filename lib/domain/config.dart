@@ -944,9 +944,12 @@ class TavernRecruitmentConfig {
     required this.refreshCostMultiplier,
     required this.rarities,
     required this.charterOdds,
+    this.charterRefreshBaseCosts = defaultCharterRefreshBaseCosts,
+    this.buzzPityThreshold = 10,
   });
 
-  /// Canonical GDD §4.8 / §11.6 defaults with `25g` base & `1.5x` manual refresh.
+  /// Canonical GDD §4.8 / §11.6 defaults with Charter-scaled refresh costs,
+  /// `1.5x` ramp, and `0 / 10` Tavern Buzz pity guarantee.
   const TavernRecruitmentConfig.defaults()
       : visitorSlots = 3,
         maxPinnedVisitors = 1,
@@ -958,40 +961,56 @@ class TavernRecruitmentConfig {
         baseRefreshCost = 25,
         refreshCostMultiplier = 1.5,
         rarities = HeroRarityCatalog.defaults,
-        charterOdds = defaultCharterOdds;
+        charterOdds = defaultCharterOdds,
+        charterRefreshBaseCosts = defaultCharterRefreshBaseCosts,
+        buzzPityThreshold = 10;
 
-  /// Default Charter-scaled rarity probability table (`1★` through `5★`).
+  /// Charter-scaled base Treasury gold costs for manual Tavern refreshes (`v0.7`).
+  static const Map<int, int> defaultCharterRefreshBaseCosts = <int, int>{
+    1: 25,
+    2: 75,
+    3: 250,
+    4: 800,
+    5: 2500,
+  };
+
+  /// Default Charter-scaled rarity probability table (`1★` through `5★`, `v0.7`).
   static const Map<int, Map<HeroRarity, double>> defaultCharterOdds =
       <int, Map<HeroRarity, double>>{
     1: <HeroRarity, double>{
-      HeroRarity.common: 0.88,
-      HeroRarity.rare: 0.11,
+      HeroRarity.common: 0.89,
+      HeroRarity.rare: 0.10,
       HeroRarity.epic: 0.01,
       HeroRarity.legendary: 0.0,
+      HeroRarity.mythic: 0.0,
     },
     2: <HeroRarity, double>{
-      HeroRarity.common: 0.76,
-      HeroRarity.rare: 0.19,
-      HeroRarity.epic: 0.045,
-      HeroRarity.legendary: 0.005,
+      HeroRarity.common: 0.785,
+      HeroRarity.rare: 0.175,
+      HeroRarity.epic: 0.0375,
+      HeroRarity.legendary: 0.0025,
+      HeroRarity.mythic: 0.0,
     },
     3: <HeroRarity, double>{
-      HeroRarity.common: 0.62,
-      HeroRarity.rare: 0.26,
-      HeroRarity.epic: 0.10,
-      HeroRarity.legendary: 0.02,
+      HeroRarity.common: 0.6615,
+      HeroRarity.rare: 0.24,
+      HeroRarity.epic: 0.09,
+      HeroRarity.legendary: 0.0075,
+      HeroRarity.mythic: 0.001,
     },
     4: <HeroRarity, double>{
-      HeroRarity.common: 0.48,
-      HeroRarity.rare: 0.32,
-      HeroRarity.epic: 0.15,
-      HeroRarity.legendary: 0.05,
+      HeroRarity.common: 0.5475,
+      HeroRarity.rare: 0.29,
+      HeroRarity.epic: 0.14,
+      HeroRarity.legendary: 0.02,
+      HeroRarity.mythic: 0.0025,
     },
     5: <HeroRarity, double>{
-      HeroRarity.common: 0.35,
-      HeroRarity.rare: 0.35,
-      HeroRarity.epic: 0.21,
-      HeroRarity.legendary: 0.09,
+      HeroRarity.common: 0.435,
+      HeroRarity.rare: 0.33,
+      HeroRarity.epic: 0.19,
+      HeroRarity.legendary: 0.04,
+      HeroRarity.mythic: 0.005,
     },
   };
 
@@ -1028,9 +1047,36 @@ class TavernRecruitmentConfig {
   /// Rarity roll probabilities keyed by Town Charter Star Rank (`1..5`).
   final Map<int, Map<HeroRarity, double>> charterOdds;
 
+  /// Charter-scaled base manual Tavern refresh costs keyed by Star Rank (`1..5`).
+  final Map<int, int> charterRefreshBaseCosts;
+
+  /// Consecutive manual refreshes required to trigger the Tavern Buzz guarantee.
+  final int buzzPityThreshold;
+
   /// Returns the tier config for [rarity], falling back to canonical defaults.
   HeroRarityTierConfig tierConfig(HeroRarity rarity) =>
       rarities[rarity] ?? HeroRarityCatalog.byRarity(rarity);
+
+  /// Returns the base manual refresh gold cost for [charterStarRank] (`1..5`).
+  int baseRefreshCostForCharter(int charterStarRank) {
+    final int clamped = charterStarRank.clamp(1, 5);
+    return charterRefreshBaseCosts[clamped] ??
+        defaultCharterRefreshBaseCosts[clamped] ??
+        baseRefreshCost;
+  }
+
+  /// Returns the Tavern Buzz guaranteed minimum rarity for [charterStarRank]:
+  /// `1★`: Rare+, `2★–3★`: Epic+, `4★–5★`: Legendary+.
+  HeroRarity buzzPityRarityForCharter(int charterStarRank) {
+    final int clamped = charterStarRank.clamp(1, 5);
+    if (clamped <= 1) {
+      return HeroRarity.rare;
+    }
+    if (clamped <= 3) {
+      return HeroRarity.epic;
+    }
+    return HeroRarity.legendary;
+  }
 
   /// Returns rarity odds for [charterStarRank] clamped to `1..5`.
   Map<HeroRarity, double> oddsForCharter(int charterStarRank) {
@@ -3133,6 +3179,7 @@ class GameConfig {
       'rare' => HeroRarity.rare,
       'epic' => HeroRarity.epic,
       'legendary' => HeroRarity.legendary,
+      'mythic' => HeroRarity.mythic,
       _ => throw FormatException('Unknown HeroRarity "$raw".'),
     };
   }
@@ -3252,6 +3299,24 @@ class GameConfig {
       }
     }
 
+    final Map<int, int> charterRefreshBaseCosts = Map<int, int>.from(
+      TavernRecruitmentConfig.defaultCharterRefreshBaseCosts,
+    );
+    final Object? rawRefreshCosts = m['charterRefreshBaseCosts'];
+    if (rawRefreshCosts is Map<String, Object?>) {
+      for (final MapEntry<String, Object?> entry in rawRefreshCosts.entries) {
+        final int? star = int.tryParse(entry.key);
+        if (star == null || star < 1 || star > 5) {
+          continue;
+        }
+        final Object? val = entry.value;
+        if (val is num && val.isFinite) {
+          charterRefreshBaseCosts[star] =
+              math.max(0, math.min(500000, val.round()));
+        }
+      }
+    }
+
     return TavernRecruitmentConfig(
       visitorSlots: _optInt(m, 'visitorSlots', defaultValue: 3, min: 1).clamp(1, 6),
       maxPinnedVisitors:
@@ -3284,6 +3349,10 @@ class GameConfig {
             e.key: Map<HeroRarity, double>.unmodifiable(e.value),
         },
       ),
+      charterRefreshBaseCosts:
+          Map<int, int>.unmodifiable(charterRefreshBaseCosts),
+      buzzPityThreshold:
+          _optInt(m, 'buzzPityThreshold', defaultValue: 10, min: 1).clamp(1, 100),
     );
   }
 

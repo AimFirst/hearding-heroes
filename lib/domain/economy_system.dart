@@ -30,6 +30,7 @@ class EconomySystem {
     BuildingState? smithy, {
     BuildingState? royalTaxOffice,
     double skillTreeTaxBonus = 0.0,
+    double heroTaxMultiplier = 1.0,
   }) {
     if (price <= 0) {
       return 0;
@@ -39,7 +40,7 @@ class EconomySystem {
       royalTaxOffice: royalTaxOffice,
       skillTreeTaxBonus: skillTreeTaxBonus,
     );
-    return (price * cut).floor();
+    return (price * cut * math.max(0.0, heroTaxMultiplier)).floor();
   }
 
   /// Returns `true` if [hero] wants to buy Minor Health Vials at the Apothecary.
@@ -72,6 +73,7 @@ class EconomySystem {
         smithy,
         royalTaxOffice: royalTaxOffice,
         skillTreeTaxBonus: skillTreeTaxBonus,
+        heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
       );
       setTreasury(getTreasury() + tax);
     }
@@ -221,14 +223,16 @@ class EconomySystem {
       return false;
     }
     final double ovenBonus = bakery?.totalBonus ?? 0.0;
+    final double pastryMult = 1.0 + ovenBonus + hero.quirkPastryPotencyBonus;
     hero.pocketGold -= pastry.price;
-    hero.pastryHasteBonus = pastry.hasteBonus * (1.0 + ovenBonus);
-    hero.pastryBuffRemaining = pastry.buffDurationSec * (1.0 + ovenBonus);
+    hero.pastryHasteBonus = pastry.hasteBonus * pastryMult;
+    hero.pastryBuffRemaining = pastry.buffDurationSec * pastryMult;
     final int tax = computeSalesTax(
       pastry.price,
       smithy,
       royalTaxOffice: royalTaxOffice,
       skillTreeTaxBonus: skillTreeTaxBonus,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
     );
     setTreasury(getTreasury() + tax);
     return true;
@@ -262,7 +266,11 @@ class EconomySystem {
     lot.ownerHeroId = hero.id;
     lot.name = "${hero.name.split(' ').first}'s Cottage";
     lot.rentTimerSec = 60.0;
-    final int tax = computeSalesTax(cottageBuildCost, smithy);
+    final int tax = computeSalesTax(
+      cottageBuildCost,
+      smithy,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }
@@ -289,7 +297,11 @@ class EconomySystem {
     hero.housingRecoveryBonus = 0.30;
     lot.housingTier = HousingTier.manor;
     lot.name = "${hero.name.split(' ').first}'s Manor";
-    final int tax = computeSalesTax(manorUpgradeCost, smithy);
+    final int tax = computeSalesTax(
+      manorUpgradeCost,
+      smithy,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
+    );
     setTreasury(getTreasury() + tax);
     return true;
   }
@@ -337,6 +349,7 @@ class EconomySystem {
       smithy,
       royalTaxOffice: royalTaxOffice,
       skillTreeTaxBonus: skillTreeTaxBonus,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
     );
     setTreasury(getTreasury() + tax);
     return true;
@@ -415,6 +428,7 @@ class EconomySystem {
       smithy,
       royalTaxOffice: royalTaxOffice,
       skillTreeTaxBonus: skillTreeTaxBonus,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
     );
     setTreasury(getTreasury() + tax);
     return true;
@@ -491,6 +505,7 @@ class EconomySystem {
       smithy,
       royalTaxOffice: royalTaxOffice,
       skillTreeTaxBonus: skillTreeTaxBonus,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
     );
     setTreasury(getTreasury() + tax);
     return true;

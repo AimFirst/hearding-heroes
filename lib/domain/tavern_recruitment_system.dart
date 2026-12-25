@@ -13,12 +13,14 @@ class TavernVisitor {
     required this.trait,
     required this.rarity,
     this.isPinned = false,
+    this.heroicQuirkId,
+    this.mythicId,
   });
 
   /// Unique visitor identifier within this save.
   final String id;
 
-  /// Generated cozy adventurer name (with epithets for Rare+).
+  /// Generated cozy adventurer name (with epithets for Rare+, handcrafted for Mythic).
   final String name;
 
   /// Tier-1 base class archetype.
@@ -27,11 +29,27 @@ class TavernVisitor {
   /// Cosmetic personality trait driving floating speech barks.
   final PersonalityTrait trait;
 
-  /// Rolled renown rarity tier (`common`..`legendary`).
+  /// Rolled renown rarity tier (`common`..`mythic`).
   final HeroRarity rarity;
 
   /// Whether the player reserved a room at the Inn for this applicant.
   bool isPinned;
+
+  /// Optional rolled Legendary Heroic Quirk or Mythic Signature Quirk ID.
+  final String? heroicQuirkId;
+
+  /// Optional handcrafted Mythic unique hero ID from [MythicHeroCatalog].
+  final String? mythicId;
+
+  /// Whether this visitor is a named Mythic unique legend.
+  bool get isMythic => rarity == HeroRarity.mythic || mythicId != null;
+
+  /// Resolved quirk definition for [heroicQuirkId], or `null` if none.
+  HeroicQuirkDefinition? get heroicQuirk =>
+      HeroicQuirkCatalog.byId(heroicQuirkId);
+
+  /// Resolved Mythic unique definition for [mythicId], or `null` if not Mythic.
+  MythicHeroDefinition? get mythicDef => MythicHeroCatalog.byId(mythicId);
 }
 
 /// Pure-Dart deterministic Tavern Recruitment Board controller managing visitor
@@ -61,11 +79,14 @@ class TavernRecruitmentSystem {
   /// Consecutive manual paid refreshes executed in the current rotation window.
   int manualRefreshCount = 0;
 
+  /// Consecutive manual refreshes toward the Tavern Buzz pity guarantee (`0..threshold`).
+  int tavernBuzzCount = 0;
+
   /// Monotonic sequence counter for generated visitor IDs.
   int nextVisitorSeq = 1;
 
   /// Hard safety ceiling on manual refresh cost.
-  static const int maxManualRefreshCost = 50000;
+  static const int maxManualRefreshCost = 500000;
 
   static const List<String> _firstNames = <String>[
     'Alden',
@@ -211,14 +232,21 @@ class TavernRecruitmentSystem {
     return math.max(0, (config.baseHireCost * scale * mult).round());
   }
 
-  /// Current Treasury gold cost for the next manual Tavern refresh
-  /// (`round(baseRefreshCost * refreshCostMultiplier^manualRefreshCount)`).
-  int get nextManualRefreshCost {
+  /// Current Treasury gold cost for the next manual Tavern refresh at
+  /// [charterStarRank] (`round(base(star) * refreshCostMultiplier^manualRefreshCount)`).
+  int nextManualRefreshCostForCharter(int charterStarRank) {
+    final int base = config.baseRefreshCostForCharter(charterStarRank);
     final int exponent = manualRefreshCount.clamp(0, 16);
-    final num raw =
-        config.baseRefreshCost * math.pow(config.refreshCostMultiplier, exponent);
+    final num raw = base * math.pow(config.refreshCostMultiplier, exponent);
     return raw.round().clamp(0, maxManualRefreshCost);
   }
+
+  /// Current Treasury gold cost for the next manual refresh at Charter `1★`.
+  int get nextManualRefreshCost => nextManualRefreshCostForCharter(1);
+
+  /// Whether an unpinned Mythic unique visitor is currently waiting on the board.
+  bool get hasUnpinnedMythic =>
+      visitors.any((TavernVisitor v) => v.isMythic && !v.isPinned);
 
   /// Rolls an initial batch of [TavernRecruitmentConfig.visitorSlots] visitors
   /// and arms a fresh natural rotation timer.
@@ -227,6 +255,7 @@ class TavernRecruitmentSystem {
     required Map<String, BuildingState> buildings,
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
+    Set<String> excludedMythicIds = const <String>{},
   }) {
     visitors.clear();
     manualRefreshCount = 0;
@@ -236,6 +265,7 @@ class TavernRecruitmentSystem {
       buildings: buildings,
       classes: classes,
       existingHeroNames: existingHeroNames,
+      excludedMythicIds: excludedMythicIds,
     );
   }
 
@@ -250,6 +280,7 @@ class TavernRecruitmentSystem {
     required Map<String, BuildingState> buildings,
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
+    Set<String> excludedMythicIds = const <String>{},
   }) {
     if (dt <= 0.0) {
       return false;
@@ -266,27 +297,41 @@ class TavernRecruitmentSystem {
       buildings: buildings,
       classes: classes,
       existingHeroNames: existingHeroNames,
+      excludedMythicIds: excludedMythicIds,
     );
     return true;
   }
 
-  /// Replaces all unpinned visitors immediately and increments
-  /// [manualRefreshCount]. Leaves [refreshTimerSec] untouched so the escalating
-  /// refresh cost resets on the next natural rotation.
+  /// Replaces all unpinned visitors immediately, increments [manualRefreshCount]
+  /// and [tavernBuzzCount], and enforces the Charter-scaled Tavern Buzz pity
+  /// guarantee (`1★`: Rare+, `2★–3★`: Epic+, `4★–5★`: Legendary+) on the
+  /// [TavernRecruitmentConfig.buzzPityThreshold]-th consecutive manual refresh.
+  /// Resets [tavernBuzzCount] to `0` whenever a new roll meets or exceeds the
+  /// featured tier (naturally or via pity).
   void manualRefresh({
     required int charterStarRank,
     required Map<String, BuildingState> buildings,
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
+    Set<String> excludedMythicIds = const <String>{},
   }) {
     manualRefreshCount += 1;
+    tavernBuzzCount += 1;
+    final HeroRarity pityTier = config.buzzPityRarityForCharter(charterStarRank);
+    final bool triggerPity = tavernBuzzCount >= config.buzzPityThreshold;
+
     visitors.removeWhere((TavernVisitor v) => !v.isPinned);
-    _fillUnpinnedSlots(
+    final List<TavernVisitor> added = _fillUnpinnedSlots(
       charterStarRank: charterStarRank,
       buildings: buildings,
       classes: classes,
       existingHeroNames: existingHeroNames,
+      excludedMythicIds: excludedMythicIds,
+      guaranteedMinRarity: triggerPity ? pityTier : null,
     );
+    if (added.any((TavernVisitor v) => v.rarity.index >= pityTier.index)) {
+      tavernBuzzCount = 0;
+    }
   }
 
   /// Toggles pin/reserve status for [visitorId]. At most
@@ -348,17 +393,20 @@ class TavernRecruitmentSystem {
   }
 
   /// Restores persisted Tavern board state from a save snapshot, sanitizing
-  /// invalid roles, capping pinned visitors, and refilling only if empty.
+  /// invalid roles, duplicate Mythic IDs, capping pinned visitors, and
+  /// refilling only if empty.
   void restoreState({
     required List<TavernVisitor> restoredVisitors,
     required double savedRefreshTimerSec,
     required double savedRotationDurationSec,
     required int savedManualRefreshCount,
     required int savedNextVisitorSeq,
+    int savedTavernBuzzCount = 0,
     required int charterStarRank,
     required Map<String, BuildingState> buildings,
     required Map<HeroRole, HeroClassConfig> classes,
     Iterable<String> existingHeroNames = const <String>[],
+    Set<String> excludedMythicIds = const <String>{},
   }) {
     final List<HeroRole> roles = eligibleRoles(buildings, classes);
     final Set<HeroRole> allowed = roles.toSet();
@@ -367,6 +415,7 @@ class TavernRecruitmentSystem {
     int pinnedCount = 0;
     int maxSeqSeen = math.max(1, savedNextVisitorSeq);
     final Set<String> seenIds = <String>{};
+    final Set<String> seenMythicIds = Set<String>.from(excludedMythicIds);
 
     for (final TavernVisitor v in restoredVisitors) {
       if (visitors.length >= config.visitorSlots) {
@@ -375,6 +424,15 @@ class TavernRecruitmentSystem {
       if (!allowed.contains(v.role) || !seenIds.add(v.id)) {
         continue;
       }
+      final String? mId = v.mythicId;
+      if (mId != null) {
+        if (MythicHeroCatalog.byId(mId) == null || !seenMythicIds.add(mId)) {
+          continue;
+        }
+      }
+      final String? qId = v.heroicQuirkId;
+      final String? validQuirkId =
+          HeroicQuirkCatalog.byId(qId) != null ? qId : null;
       final bool allowPin = v.isPinned && pinnedCount < config.maxPinnedVisitors;
       if (allowPin) {
         pinnedCount += 1;
@@ -387,6 +445,8 @@ class TavernRecruitmentSystem {
           trait: v.trait,
           rarity: v.rarity,
           isPinned: allowPin,
+          heroicQuirkId: validQuirkId,
+          mythicId: mId,
         ),
       );
       final int idx = v.id.lastIndexOf('_');
@@ -400,6 +460,8 @@ class TavernRecruitmentSystem {
 
     nextVisitorSeq = maxSeqSeen;
     manualRefreshCount = math.max(0, savedManualRefreshCount);
+    tavernBuzzCount =
+        savedTavernBuzzCount.clamp(0, config.buzzPityThreshold);
     currentRotationDurationSec = savedRotationDurationSec
         .clamp(config.rotationMinSec, config.rotationMaxSec);
     refreshTimerSec = savedRefreshTimerSec.clamp(0.0, config.rotationMaxSec);
@@ -410,6 +472,7 @@ class TavernRecruitmentSystem {
         buildings: buildings,
         classes: classes,
         existingHeroNames: existingHeroNames,
+        excludedMythicIds: excludedMythicIds,
       );
     } else if (refreshTimerSec <= 0.0) {
       _resetRotationTimer();
@@ -437,25 +500,34 @@ class TavernRecruitmentSystem {
     refreshTimerSec = duration;
   }
 
-  void _fillUnpinnedSlots({
+  List<TavernVisitor> _fillUnpinnedSlots({
     required int charterStarRank,
     required Map<String, BuildingState> buildings,
     required Map<HeroRole, HeroClassConfig> classes,
     required Iterable<String> existingHeroNames,
+    Set<String> excludedMythicIds = const <String>{},
+    HeroRarity? guaranteedMinRarity,
   }) {
     final List<HeroRole> roles = eligibleRoles(buildings, classes);
     if (roles.isEmpty) {
-      return;
+      return const <TavernVisitor>[];
     }
 
     final Set<String> usedNames = <String>{
       ...existingHeroNames,
       for (final TavernVisitor v in visitors) v.name,
     };
+    final Set<String> usedMythicIds = <String>{
+      ...excludedMythicIds,
+      for (final TavernVisitor v in visitors)
+        if (v.mythicId != null) v.mythicId!,
+    };
     final Set<HeroRole> usedRolesInBatch = <HeroRole>{
       for (final TavernVisitor v in visitors) v.role,
     };
     final bool avoidDuplicates = roles.length >= 3;
+    final List<TavernVisitor> added = <TavernVisitor>[];
+    bool pityApplied = false;
 
     while (visitors.length < config.visitorSlots) {
       final List<HeroRole> rolePool;
@@ -468,26 +540,104 @@ class TavernRecruitmentSystem {
         rolePool = roles;
       }
 
-      final HeroRole role = rolePool[_random.nextInt(rolePool.length)];
-      usedRolesInBatch.add(role);
+      HeroRole role = rolePool[_random.nextInt(rolePool.length)];
+      HeroRarity rarity = rollRarity(charterStarRank);
 
-      final HeroRarity rarity = rollRarity(charterStarRank);
-      final PersonalityTrait trait =
+      // Apply Tavern Buzz pity guarantee on the first newly rolled slot if
+      // needed (never promoting into Mythic).
+      if (guaranteedMinRarity != null && !pityApplied) {
+        final HeroRarity cappedMin = guaranteedMinRarity == HeroRarity.mythic
+            ? HeroRarity.legendary
+            : guaranteedMinRarity;
+        if (rarity.index < cappedMin.index) {
+          rarity = cappedMin;
+        }
+        pityApplied = true;
+      }
+
+      PersonalityTrait trait =
           PersonalityTrait.values[_random.nextInt(PersonalityTrait.values.length)];
-      final String name = _generateName(rarity, usedNames);
+      String name;
+      String? heroicQuirkId;
+      String? mythicId;
+
+      if (rarity == HeroRarity.mythic) {
+        final MythicHeroDefinition? mythic = _pickAvailableMythic(
+          preferredRole: role,
+          eligibleRoles: roles,
+          usedMythicIds: usedMythicIds,
+        );
+        if (mythic != null) {
+          role = mythic.role;
+          name = mythic.name;
+          trait = mythic.trait;
+          heroicQuirkId = mythic.signatureQuirkId;
+          mythicId = mythic.id;
+          usedMythicIds.add(mythic.id);
+        } else {
+          // Pool exhausted — gracefully downgrade to Legendary so duplicates never happen.
+          rarity = HeroRarity.legendary;
+          heroicQuirkId = _rollLegendaryQuirkId();
+          name = _generateName(rarity, usedNames);
+        }
+      } else {
+        if (rarity == HeroRarity.legendary) {
+          heroicQuirkId = _rollLegendaryQuirkId();
+        }
+        name = _generateName(rarity, usedNames);
+      }
+
+      usedRolesInBatch.add(role);
       usedNames.add(name);
 
       final int seq = nextVisitorSeq++;
-      visitors.add(
-        TavernVisitor(
-          id: 'visitor_$seq',
-          name: name,
-          role: role,
-          trait: trait,
-          rarity: rarity,
-        ),
+      final TavernVisitor visitor = TavernVisitor(
+        id: 'visitor_$seq',
+        name: name,
+        role: role,
+        trait: trait,
+        rarity: rarity,
+        heroicQuirkId: heroicQuirkId,
+        mythicId: mythicId,
       );
+      visitors.add(visitor);
+      added.add(visitor);
     }
+    return added;
+  }
+
+  /// Picks an unrecruited Mythic unique hero from an eligible Guild Hall role,
+  /// preferring [preferredRole] before falling back to any eligible role.
+  MythicHeroDefinition? _pickAvailableMythic({
+    required HeroRole preferredRole,
+    required List<HeroRole> eligibleRoles,
+    required Set<String> usedMythicIds,
+  }) {
+    final List<MythicHeroDefinition> preferred = MythicHeroCatalog.all
+        .where(
+          (MythicHeroDefinition m) =>
+              m.role == preferredRole && !usedMythicIds.contains(m.id),
+        )
+        .toList(growable: false);
+    if (preferred.isNotEmpty) {
+      return preferred[_random.nextInt(preferred.length)];
+    }
+    final Set<HeroRole> allowed = eligibleRoles.toSet();
+    final List<MythicHeroDefinition> fallback = MythicHeroCatalog.all
+        .where(
+          (MythicHeroDefinition m) =>
+              allowed.contains(m.role) && !usedMythicIds.contains(m.id),
+        )
+        .toList(growable: false);
+    if (fallback.isNotEmpty) {
+      return fallback[_random.nextInt(fallback.length)];
+    }
+    return null;
+  }
+
+  String _rollLegendaryQuirkId() {
+    const List<HeroicQuirkDefinition> pool = HeroicQuirkCatalog.legendaryPool;
+    return pool[_random.nextInt(pool.length)].id;
   }
 
   String _generateName(HeroRarity rarity, Set<String> usedNames) {
@@ -500,7 +650,7 @@ class TavernRecruitmentSystem {
           '$first the ${_rareTitles[_random.nextInt(_rareTitles.length)]}',
         HeroRarity.epic =>
           '$first ${_epicEpithets[_random.nextInt(_epicEpithets.length)]}',
-        HeroRarity.legendary =>
+        HeroRarity.legendary || HeroRarity.mythic =>
           '${_legendaryHonorifics[_random.nextInt(_legendaryHonorifics.length)]} '
               '$first, '
               '${_legendaryEpithets[_random.nextInt(_legendaryEpithets.length)]}',

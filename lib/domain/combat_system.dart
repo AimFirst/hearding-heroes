@@ -1757,8 +1757,13 @@ class CombatSystem {
         _random.nextDouble() < (0.12 + extraCritChance).clamp(0.0, 0.65);
     final double critMult = isCrit ? 1.5 : 1.0;
     final double markMult = target.isMarked ? (1.0 + target.markedDamageAmp) : 1.0;
-    final double mitigated =
-        math.max(1.0, rawDamage * critMult * markMult - target.def * 0.5);
+    final double eliteMult = target.isElite
+        ? (1.0 + attacker.quirkEliteBossDamageBonus)
+        : 1.0;
+    final double mitigated = math.max(
+      1.0,
+      rawDamage * critMult * markMult * eliteMult - target.def * 0.5,
+    );
     final int finalDamage = math.max(1, mitigated.round());
     target.applyDamage(finalDamage.toDouble());
 

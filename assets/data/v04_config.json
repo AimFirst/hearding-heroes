@@ -698,6 +698,14 @@
     "starterRosterFloor": 2,
     "baseRefreshCost": 25,
     "refreshCostMultiplier": 1.5,
+    "buzzPityThreshold": 10,
+    "charterRefreshBaseCosts": {
+      "1": 25,
+      "2": 75,
+      "3": 250,
+      "4": 800,
+      "5": 2500
+    },
     "rarities": {
       "common": {
         "displayName": "Common",
@@ -722,7 +730,7 @@
         "statMultiplier": 1.16,
         "xpBonus": 0.1,
         "rentBonus": 0.1,
-        "hireCostMultiplier": 2.8,
+        "hireCostMultiplier": 3.0,
         "bonusStartingLevels": 0,
         "accentColorHex": 4291728344
       },
@@ -731,41 +739,55 @@
         "statMultiplier": 1.25,
         "xpBonus": 0.15,
         "rentBonus": 0.15,
-        "hireCostMultiplier": 4.5,
+        "hireCostMultiplier": 5.5,
         "bonusStartingLevels": 1,
         "accentColorHex": 4294956367
+      },
+      "mythic": {
+        "displayName": "Mythic",
+        "statMultiplier": 1.3,
+        "xpBonus": 0.2,
+        "rentBonus": 0.2,
+        "hireCostMultiplier": 9.0,
+        "bonusStartingLevels": 1,
+        "accentColorHex": 4294930119
       }
     },
     "charterOdds": {
       "1": {
-        "common": 0.88,
-        "rare": 0.11,
+        "common": 0.89,
+        "rare": 0.1,
         "epic": 0.01,
-        "legendary": 0.0
+        "legendary": 0.0,
+        "mythic": 0.0
       },
       "2": {
-        "common": 0.76,
-        "rare": 0.19,
-        "epic": 0.045,
-        "legendary": 0.005
+        "common": 0.785,
+        "rare": 0.175,
+        "epic": 0.0375,
+        "legendary": 0.0025,
+        "mythic": 0.0
       },
       "3": {
-        "common": 0.62,
-        "rare": 0.26,
-        "epic": 0.1,
-        "legendary": 0.02
+        "common": 0.6615,
+        "rare": 0.24,
+        "epic": 0.09,
+        "legendary": 0.0075,
+        "mythic": 0.001
       },
       "4": {
-        "common": 0.48,
-        "rare": 0.32,
-        "epic": 0.15,
-        "legendary": 0.05
+        "common": 0.5475,
+        "rare": 0.29,
+        "epic": 0.14,
+        "legendary": 0.02,
+        "mythic": 0.0025
       },
       "5": {
-        "common": 0.35,
-        "rare": 0.35,
-        "epic": 0.21,
-        "legendary": 0.09
+        "common": 0.435,
+        "rare": 0.33,
+        "epic": 0.19,
+        "legendary": 0.04,
+        "mythic": 0.005
       }
     }
   },

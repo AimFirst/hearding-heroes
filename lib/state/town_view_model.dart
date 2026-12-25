@@ -814,6 +814,10 @@ class HeroSnapshot {
     this.rarityStatBonusPercent = 0,
     this.rarityXpBonusPercent = 0,
     this.rarityRentBonusPercent = 0,
+    this.heroicQuirkName,
+    this.heroicQuirkSummary,
+    this.isMythic = false,
+    this.mythicTitle,
     this.canRetire = false,
     this.retireBlockedReason,
   });
@@ -837,6 +841,10 @@ class HeroSnapshot {
   final int rarityStatBonusPercent;
   final int rarityXpBonusPercent;
   final int rarityRentBonusPercent;
+  final String? heroicQuirkName;
+  final String? heroicQuirkSummary;
+  final bool isMythic;
+  final String? mythicTitle;
   final bool canRetire;
   final String? retireBlockedReason;
   final String traitLabel;
@@ -884,6 +892,10 @@ class TavernVisitorSnapshot {
     required this.isPinned,
     required this.canAfford,
     required this.canHire,
+    this.heroicQuirkName,
+    this.heroicQuirkSummary,
+    this.isMythic = false,
+    this.mythicTitle,
   });
 
   final String id;
@@ -901,6 +913,10 @@ class TavernVisitorSnapshot {
   final bool isPinned;
   final bool canAfford;
   final bool canHire;
+  final String? heroicQuirkName;
+  final String? heroicQuirkSummary;
+  final bool isMythic;
+  final String? mythicTitle;
 }
 
 /// Read-only snapshot of the Inn Tavern Recruitment Board.
@@ -916,6 +932,10 @@ class TavernBoardSnapshot {
     required this.canAffordRefresh,
     required this.manualRefreshCount,
     required this.hasPinnedVisitor,
+    this.tavernBuzzCount = 0,
+    this.tavernBuzzTarget = 10,
+    this.buzzGuaranteeLabel = 'Rare+',
+    this.hasUnpinnedMythic = false,
   });
 
   final List<TavernVisitorSnapshot> visitors;
@@ -927,6 +947,10 @@ class TavernBoardSnapshot {
   final bool canAffordRefresh;
   final int manualRefreshCount;
   final bool hasPinnedVisitor;
+  final int tavernBuzzCount;
+  final int tavernBuzzTarget;
+  final String buzzGuaranteeLabel;
+  final bool hasUnpinnedMythic;
 }
 
 /// Read-only snapshot of an active Perimeter Wilds monster.
@@ -1177,13 +1201,21 @@ class TownViewModel extends ChangeNotifier {
   /// Read-only snapshot of the Inn Tavern Visitor Board.
   TavernBoardSnapshot get tavernBoard {
     final int open = openHeroSlots;
-    final int refreshCost = _engine.tavernRecruitment.nextManualRefreshCost;
+    final int refreshCost = _engine.tavernRecruitment
+        .nextManualRefreshCostForCharter(_engine.charterStarRank);
+    final HeroRarity pityTier = _engine.config.tavernRecruitment
+        .buzzPityRarityForCharter(_engine.charterStarRank);
+    final String buzzLabel =
+        '${_engine.config.tavernRecruitment.tierConfig(pityTier).displayName}+';
+
     final List<TavernVisitorSnapshot> visitors =
         _engine.tavernRecruitment.visitors.map((TavernVisitor v) {
       final HeroRarityTierConfig tier =
           _engine.config.tavernRecruitment.tierConfig(v.rarity);
       final int cost = _engine.hireCostForVisitor(v);
       final bool canAfford = _engine.treasuryGold >= cost;
+      final HeroicQuirkDefinition? quirk = v.heroicQuirk;
+      final MythicHeroDefinition? mythic = v.mythicDef;
       return TavernVisitorSnapshot(
         id: v.id,
         name: v.name,
@@ -1200,6 +1232,10 @@ class TownViewModel extends ChangeNotifier {
         isPinned: v.isPinned,
         canAfford: canAfford,
         canHire: open > 0 && canAfford,
+        heroicQuirkName: quirk?.name,
+        heroicQuirkSummary: quirk?.description,
+        isMythic: v.isMythic,
+        mythicTitle: mythic?.title,
       );
     }).toList(growable: false);
 
@@ -1214,6 +1250,10 @@ class TownViewModel extends ChangeNotifier {
       manualRefreshCount: _engine.tavernRecruitment.manualRefreshCount,
       hasPinnedVisitor:
           visitors.any((TavernVisitorSnapshot v) => v.isPinned),
+      tavernBuzzCount: _engine.tavernRecruitment.tavernBuzzCount,
+      tavernBuzzTarget: _engine.config.tavernRecruitment.buzzPityThreshold,
+      buzzGuaranteeLabel: buzzLabel,
+      hasUnpinnedMythic: _engine.tavernRecruitment.hasUnpinnedMythic,
     );
   }
 
@@ -1775,6 +1815,10 @@ class TownViewModel extends ChangeNotifier {
           ((hero.rarityStatMultiplier - 1.0) * 100.0).round(),
       rarityXpBonusPercent: (hero.rarityXpBonus * 100.0).round(),
       rarityRentBonusPercent: (hero.rarityRentBonus * 100.0).round(),
+      heroicQuirkName: hero.heroicQuirk?.name,
+      heroicQuirkSummary: hero.heroicQuirk?.description,
+      isMythic: hero.isMythic,
+      mythicTitle: hero.mythicDef?.title,
       canRetire: _engine.canRetireHero(hero.id),
       retireBlockedReason: _engine.retireBlockedReason(hero.id),
       traitLabel: _formatTrait(hero.trait),

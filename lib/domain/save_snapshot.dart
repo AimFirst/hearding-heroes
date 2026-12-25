@@ -109,6 +109,7 @@ class AccountMetaSnapshot {
     required this.skillTreeRanks,
     required this.preservedLandmarks,
     required this.unlockedBiomeIds,
+    this.recruitedMythicIds = const <String>[],
   });
 
   final int frontierRank;
@@ -119,6 +120,7 @@ class AccountMetaSnapshot {
   final Map<String, int> skillTreeRanks;
   final List<PreservedLandmarkSnapshot> preservedLandmarks;
   final List<BiomeId> unlockedBiomeIds;
+  final List<String> recruitedMythicIds;
 
   /// Serializes account meta-progression to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -134,6 +136,7 @@ class AccountMetaSnapshot {
         'unlockedBiomeIds': unlockedBiomeIds
             .map((BiomeId b) => b.name)
             .toList(growable: false),
+        'recruitedMythicIds': List<String>.from(recruitedMythicIds),
       };
 
   /// Parses and clamps account meta-progression from [raw].
@@ -188,6 +191,8 @@ class AccountMetaSnapshot {
       preservedLandmarks:
           List<PreservedLandmarkSnapshot>.unmodifiable(landmarks),
       unlockedBiomeIds: List<BiomeId>.unmodifiable(biomes),
+      recruitedMythicIds:
+          _readStringList(raw['recruitedMythicIds'], maxCount: 64),
     );
   }
 }
@@ -307,6 +312,8 @@ class HeroSaveSnapshot {
     required this.needsHotCocoaFee,
     required this.wasKnockedOut,
     this.rarity = HeroRarity.common,
+    this.heroicQuirkId,
+    this.mythicId,
   });
 
   final String id;
@@ -316,6 +323,8 @@ class HeroSaveSnapshot {
   final HeroClassId? careerGoalClassId;
   final PersonalityTrait trait;
   final HeroRarity rarity;
+  final String? heroicQuirkId;
+  final String? mythicId;
   final int level;
   final int xp;
   final int pocketGold;
@@ -344,6 +353,8 @@ class HeroSaveSnapshot {
         'careerGoalClassId': careerGoalClassId?.name,
         'trait': trait.name,
         'rarity': rarity.name,
+        'heroicQuirkId': heroicQuirkId,
+        'mythicId': mythicId,
         'level': level,
         'xp': xp,
         'pocketGold': pocketGold,
@@ -405,6 +416,8 @@ class HeroSaveSnapshot {
         HeroRarity.values,
         fallback: HeroRarity.common,
       ),
+      heroicQuirkId: _readNullableString(raw['heroicQuirkId']),
+      mythicId: _readNullableString(raw['mythicId']),
       level: _readInt(raw['level'], fallback: 1, min: 1, max: 999),
       xp: _readInt(raw['xp'], fallback: 0, min: 0),
       pocketGold: _readInt(raw['pocketGold'], fallback: 0, min: 0),
@@ -490,6 +503,8 @@ class TavernVisitorSaveSnapshot {
     required this.trait,
     required this.rarity,
     required this.isPinned,
+    this.heroicQuirkId,
+    this.mythicId,
   });
 
   final String id;
@@ -498,6 +513,8 @@ class TavernVisitorSaveSnapshot {
   final PersonalityTrait trait;
   final HeroRarity rarity;
   final bool isPinned;
+  final String? heroicQuirkId;
+  final String? mythicId;
 
   /// Serializes this visitor snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -507,6 +524,8 @@ class TavernVisitorSaveSnapshot {
         'trait': trait.name,
         'rarity': rarity.name,
         'isPinned': isPinned,
+        'heroicQuirkId': heroicQuirkId,
+        'mythicId': mythicId,
       };
 
   /// Parses and sanitizes a visitor snapshot from [raw], or `null` if invalid.
@@ -538,11 +557,13 @@ class TavernVisitorSaveSnapshot {
         fallback: HeroRarity.common,
       ),
       isPinned: _readBool(raw['isPinned'], fallback: false),
+      heroicQuirkId: _readNullableString(raw['heroicQuirkId']),
+      mythicId: _readNullableString(raw['mythicId']),
     );
   }
 }
 
-/// Persisted state of the Inn Tavern Recruitment Board (`schemaVersion: 2`).
+/// Persisted state of the Inn Tavern Recruitment Board (`schemaVersion: 3`).
 class TavernRecruitmentSaveSnapshot {
   /// Creates a Tavern recruitment save snapshot.
   const TavernRecruitmentSaveSnapshot({
@@ -551,6 +572,7 @@ class TavernRecruitmentSaveSnapshot {
     required this.currentRotationDurationSec,
     required this.manualRefreshCount,
     required this.nextVisitorSeq,
+    this.tavernBuzzCount = 0,
   });
 
   final List<TavernVisitorSaveSnapshot> visitors;
@@ -558,6 +580,7 @@ class TavernRecruitmentSaveSnapshot {
   final double currentRotationDurationSec;
   final int manualRefreshCount;
   final int nextVisitorSeq;
+  final int tavernBuzzCount;
 
   /// Serializes this Tavern board snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -568,6 +591,7 @@ class TavernRecruitmentSaveSnapshot {
         'currentRotationDurationSec': currentRotationDurationSec,
         'manualRefreshCount': manualRefreshCount,
         'nextVisitorSeq': nextVisitorSeq,
+        'tavernBuzzCount': tavernBuzzCount,
       };
 
   /// Parses and clamps a Tavern board snapshot from [raw], or `null` if invalid.
@@ -605,6 +629,8 @@ class TavernRecruitmentSaveSnapshot {
           _readInt(raw['manualRefreshCount'], fallback: 0, min: 0, max: 1000),
       nextVisitorSeq:
           _readInt(raw['nextVisitorSeq'], fallback: 1, min: 1),
+      tavernBuzzCount:
+          _readInt(raw['tavernBuzzCount'], fallback: 0, min: 0, max: 100),
     );
   }
 }
@@ -782,7 +808,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 2;
+  static const int currentSchemaVersion = 3;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -947,6 +973,58 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 2` envelope forward to `v3`:
+  /// adds `accountMeta.recruitedMythicIds`, `town.tavern.tavernBuzzCount`,
+  /// and nullable `heroicQuirkId` / `mythicId` fields on heroes and visitors.
+  static Map<String, Object?> migrateV2ToV3(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawMeta = out['accountMeta'];
+    if (rawMeta is Map<Object?, Object?>) {
+      final Map<String, Object?> metaCopy = _normalizeStringKeyMap(rawMeta);
+      metaCopy.putIfAbsent('recruitedMythicIds', () => <String>[]);
+      out['accountMeta'] = metaCopy;
+    }
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      final Object? rawHeroes = townCopy['heroes'];
+      if (rawHeroes is List<Object?>) {
+        final List<Object?> migratedHeroes = <Object?>[];
+        for (final Object? entry in rawHeroes) {
+          if (entry is Map<Object?, Object?>) {
+            final Map<String, Object?> heroCopy = _normalizeStringKeyMap(entry);
+            heroCopy.putIfAbsent('heroicQuirkId', () => null);
+            heroCopy.putIfAbsent('mythicId', () => null);
+            migratedHeroes.add(heroCopy);
+          }
+        }
+        townCopy['heroes'] = migratedHeroes;
+      }
+      final Object? rawTavern = townCopy['tavern'];
+      if (rawTavern is Map<Object?, Object?>) {
+        final Map<String, Object?> tavernCopy = _normalizeStringKeyMap(rawTavern);
+        tavernCopy.putIfAbsent('tavernBuzzCount', () => 0);
+        final Object? rawVisitors = tavernCopy['visitors'];
+        if (rawVisitors is List<Object?>) {
+          final List<Object?> migratedVisitors = <Object?>[];
+          for (final Object? entry in rawVisitors) {
+            if (entry is Map<Object?, Object?>) {
+              final Map<String, Object?> vCopy = _normalizeStringKeyMap(entry);
+              vCopy.putIfAbsent('heroicQuirkId', () => null);
+              vCopy.putIfAbsent('mythicId', () => null);
+              migratedVisitors.add(vCopy);
+            }
+          }
+          tavernCopy['visitors'] = migratedVisitors;
+        }
+        townCopy['tavern'] = tavernCopy;
+      }
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 3;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -959,6 +1037,9 @@ class SaveSnapshot {
         case 1:
           current = migrateV1ToV2(current);
           version = 2;
+        case 2:
+          current = migrateV2ToV3(current);
+          version = 3;
         default:
           return null;
       }

@@ -142,6 +142,7 @@ class SimulationEngine {
       buildings: buildings,
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      excludedMythicIds: activeMythicIds,
     );
 
     for (final MonsterCampConfig c in config.monsterCamps) {
@@ -281,6 +282,11 @@ class SimulationEngine {
     meta.unlockedBiomeBadges
       ..addAll(metaSnap.unlockedBiomeIds)
       ..add(meta.currentBiome.id);
+    for (final String mId in metaSnap.recruitedMythicIds) {
+      if (MythicHeroCatalog.byId(mId) != null) {
+        meta.recruitedMythicIds.add(mId);
+      }
+    }
     return meta;
   }
 
@@ -337,6 +343,9 @@ class SimulationEngine {
     accountMeta.unlockedBiomeBadges
       ..clear()
       ..addAll(nextMeta.unlockedBiomeBadges);
+    accountMeta.recruitedMythicIds
+      ..clear()
+      ..addAll(nextMeta.recruitedMythicIds);
 
     _pendingEvents.clear();
     unlockedItemIds.clear();
@@ -601,6 +610,12 @@ class SimulationEngine {
         rarityXpBonus: config.tavernRecruitment.tierConfig(hs.rarity).xpBonus,
         rarityRentBonus:
             config.tavernRecruitment.tierConfig(hs.rarity).rentBonus,
+        heroicQuirkId: HeroicQuirkCatalog.byId(hs.heroicQuirkId) != null
+            ? hs.heroicQuirkId
+            : null,
+        mythicId: MythicHeroCatalog.byId(hs.mythicId) != null
+            ? hs.mythicId
+            : null,
         classId: validClassId,
       )
         ..careerGoalClassId = validGoal
@@ -734,6 +749,7 @@ class SimulationEngine {
       dungeonPortals.add(portal);
     }
 
+    final Set<String> excludedMythics = activeMythicIds;
     final TavernRecruitmentSaveSnapshot? savedTavern = town.tavern;
     if (savedTavern != null && savedTavern.visitors.isNotEmpty) {
       tavernRecruitment.restoreState(
@@ -746,6 +762,8 @@ class SimulationEngine {
                 trait: vs.trait,
                 rarity: vs.rarity,
                 isPinned: vs.isPinned,
+                heroicQuirkId: vs.heroicQuirkId,
+                mythicId: vs.mythicId,
               ),
             )
             .toList(growable: false),
@@ -753,10 +771,12 @@ class SimulationEngine {
         savedRotationDurationSec: savedTavern.currentRotationDurationSec,
         savedManualRefreshCount: savedTavern.manualRefreshCount,
         savedNextVisitorSeq: savedTavern.nextVisitorSeq,
+        savedTavernBuzzCount: savedTavern.tavernBuzzCount,
         charterStarRank: charterStarRank,
         buildings: buildings,
         classes: config.classes,
         existingHeroNames: heroes.map((HeroEntity h) => h.name),
+        excludedMythicIds: excludedMythics,
       );
     } else {
       tavernRecruitment.rollInitialVisitors(
@@ -764,6 +784,7 @@ class SimulationEngine {
         buildings: buildings,
         classes: config.classes,
         existingHeroNames: heroes.map((HeroEntity h) => h.name),
+        excludedMythicIds: excludedMythics,
       );
     }
 
@@ -856,6 +877,8 @@ class SimulationEngine {
             needsHotCocoaFee: h.needsHotCocoaFee,
             wasKnockedOut: h.isKnockedOut || h.isCarriedByCart,
             rarity: h.rarity,
+            heroicQuirkId: h.heroicQuirkId,
+            mythicId: h.mythicId,
           ),
         )
         .toList(growable: false);
@@ -871,6 +894,8 @@ class SimulationEngine {
               trait: v.trait,
               rarity: v.rarity,
               isPinned: v.isPinned,
+              heroicQuirkId: v.heroicQuirkId,
+              mythicId: v.mythicId,
             ),
           )
           .toList(growable: false),
@@ -881,6 +906,7 @@ class SimulationEngine {
       ),
       manualRefreshCount: math.max(0, tavernRecruitment.manualRefreshCount),
       nextVisitorSeq: math.max(1, tavernRecruitment.nextVisitorSeq),
+      tavernBuzzCount: math.max(0, tavernRecruitment.tavernBuzzCount),
     );
 
     final List<String> sortedItems = unlockedItemIds.toList()..sort();
@@ -909,6 +935,8 @@ class SimulationEngine {
           .toList(growable: false),
       unlockedBiomeIds:
           accountMeta.unlockedBiomeBadges.toList(growable: false),
+      recruitedMythicIds:
+          (accountMeta.recruitedMythicIds.toList()..sort()),
     );
 
     final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
@@ -1306,6 +1334,7 @@ class SimulationEngine {
       buildings: buildings,
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      excludedMythicIds: activeMythicIds,
     );
 
     // 6. Prevent outdoor heroes and monsters from stacking on top of each other.
@@ -2221,6 +2250,8 @@ class SimulationEngine {
         rarityXpBonus: config.tavernRecruitment.tierConfig(p.rarity).xpBonus,
         rarityRentBonus:
             config.tavernRecruitment.tierConfig(p.rarity).rentBonus,
+        heroicQuirkId: p.heroicQuirkId,
+        mythicId: p.mythicId,
         classId: p.classId,
       );
       for (final SkillDefinition skill in p.learnedSkills) {
@@ -2286,6 +2317,7 @@ class SimulationEngine {
       buildings: buildings,
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      excludedMythicIds: activeMythicIds,
     );
 
     monsters.clear();
@@ -2540,8 +2572,8 @@ class SimulationEngine {
     final double wrMult = isWellRested
         ? (1.0 + OfflineCatchUpSystem.wellRestedBonusMultiplier)
         : 1.0;
-    final double goldMult =
-        wrMult * (1.0 + killer.bonusGoldMultiplier + bonuses.lootGoldBonus);
+    final double goldMult = wrMult *
+        (1.0 + killer.effectiveGoldDropBonus + bonuses.lootGoldBonus);
     final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
@@ -2591,9 +2623,25 @@ class SimulationEngine {
     final double mentorshipBonus = killer.isPioneer
         ? 0.0
         : pioneerCount * bonuses.veteranMentorshipPerPioneer;
+    double packXpBonus = killer.quirkPackXpAuraBonus > 0.0 ? 0.05 : 0.0;
+    double maxAllyPackAura = 0.0;
+    for (final HeroEntity ally in heroes) {
+      if (ally.id != killer.id &&
+          !ally.isKnockedOut &&
+          !ally.isInsideBuilding &&
+          ally.quirkPackXpAuraBonus > maxAllyPackAura &&
+          killer.position.distanceTo(ally.position) <= 240.0) {
+        maxAllyPackAura = ally.quirkPackXpAuraBonus;
+      }
+    }
+    packXpBonus += maxAllyPackAura;
     final double xpMult = wrMult *
         killer.effectiveXpMultiplier *
-        (1.0 + bonuses.globalXpBonus + trainingYardXp + mentorshipBonus);
+        (1.0 +
+            bonuses.globalXpBonus +
+            trainingYardXp +
+            mentorshipBonus +
+            packXpBonus);
     final int adjustedXp = (defeated.xpReward * xpMult).round();
     final bool leveledUp = killer.grantXp(adjustedXp);
     if (leveledUp) {
@@ -2774,6 +2822,19 @@ class SimulationEngine {
     }
   }
 
+  /// Returns the set of named Mythic unique hero IDs currently on the active
+  /// roster (enforcing strict uniqueness; retiring returns them to the pool).
+  Set<String> get activeMythicIds {
+    final Set<String> ids = <String>{};
+    for (final HeroEntity h in heroes) {
+      final String? mId = h.mythicId;
+      if (mId != null) {
+        ids.add(mId);
+      }
+    }
+    return ids;
+  }
+
   /// Computes the Treasury gold hiring fee for [visitor] at current roster size.
   int hireCostForVisitor(TavernVisitor visitor) {
     return tavernRecruitment.computeHireCost(
@@ -2862,6 +2923,8 @@ class SimulationEngine {
       rarityStatMultiplier: tier.statMultiplier,
       rarityXpBonus: tier.xpBonus,
       rarityRentBonus: tier.rentBonus,
+      heroicQuirkId: visitor.heroicQuirkId,
+      mythicId: visitor.mythicId,
     )
       ..skillTreePhysicalAtkBonus = bonuses.physicalAtkBonus
       ..skillTreeMagicBonus = bonuses.magicHealBonus
@@ -2870,6 +2933,9 @@ class SimulationEngine {
     recruit.currentHp = recruit.maxHp.toDouble();
     recruit.currentMp = recruit.maxMp.toDouble();
     heroes.add(recruit);
+    if (visitor.mythicId != null) {
+      accountMeta.recruitedMythicIds.add(visitor.mythicId!);
+    }
 
     _pendingEvents.add(
       SimulationEvent(
@@ -2888,11 +2954,12 @@ class SimulationEngine {
     return tavernRecruitment.togglePin(visitorId);
   }
 
-  /// Pays Treasury gold to manually refresh all unpinned Tavern visitors.
-  /// Cost escalates by `refreshCostMultiplier` (`1.5x`) and resets on the next
-  /// natural 45–60s rotation.
+  /// Pays Charter-scaled Treasury gold to manually refresh all unpinned Tavern
+  /// visitors. Cost escalates by `refreshCostMultiplier` (`1.5x`) and resets on
+  /// the next natural 45–60s rotation. Advances the `0/10` Tavern Buzz pity bar.
   bool refreshTavernVisitors() {
-    final int cost = tavernRecruitment.nextManualRefreshCost;
+    final int cost =
+        tavernRecruitment.nextManualRefreshCostForCharter(charterStarRank);
     if (treasuryGold < cost) {
       return false;
     }
@@ -2902,6 +2969,7 @@ class SimulationEngine {
       buildings: buildings,
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      excludedMythicIds: activeMythicIds,
     );
     final Vector2 innPos =
         buildings['inn_cozy_tavern']?.position ?? config.world.townCenter;

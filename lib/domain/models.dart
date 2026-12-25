@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'class_evolution.dart';
+import 'hero_quirks.dart';
 
 export 'class_evolution.dart';
+export 'hero_quirks.dart';
 
 /// Pure-Dart 2D vector used by the headless simulation layer.
 class Vector2 {
@@ -112,6 +114,7 @@ enum HeroRarity {
   rare,
   epic,
   legendary,
+  mythic,
 }
 
 /// Immutable tuning definition for a single [HeroRarity] tier (GDD §4.8, §11.6).
@@ -181,28 +184,40 @@ class HeroRarityCatalog {
     accentColorHex: 0xFF64B5F6,
   );
 
-  /// Epic tier (`+16%` stats, `+10%` XP & rent, `2.8x` hire cost).
+  /// Epic tier (`+16%` stats, `+10%` XP & rent, `3.0x` hire cost).
   static const HeroRarityTierConfig epic = HeroRarityTierConfig(
     rarity: HeroRarity.epic,
     displayName: 'Epic',
     statMultiplier: 1.16,
     xpBonus: 0.10,
     rentBonus: 0.10,
-    hireCostMultiplier: 2.8,
+    hireCostMultiplier: 3.0,
     bonusStartingLevels: 0,
     accentColorHex: 0xFFCE93D8,
   );
 
-  /// Legendary tier (`+25%` stats, `+15%` XP & rent, `+1` starting level, `4.5x` cost).
+  /// Legendary tier (`+25%` stats, `+15%` XP & rent, `+1` starting level, `5.5x` cost).
   static const HeroRarityTierConfig legendary = HeroRarityTierConfig(
     rarity: HeroRarity.legendary,
     displayName: 'Legendary',
     statMultiplier: 1.25,
     xpBonus: 0.15,
     rentBonus: 0.15,
-    hireCostMultiplier: 4.5,
+    hireCostMultiplier: 5.5,
     bonusStartingLevels: 1,
     accentColorHex: 0xFFFFD54F,
+  );
+
+  /// Mythic tier (`+30%` stats, `+20%` XP & rent, `+1` starting level, `9.0x` cost).
+  static const HeroRarityTierConfig mythic = HeroRarityTierConfig(
+    rarity: HeroRarity.mythic,
+    displayName: 'Mythic',
+    statMultiplier: 1.30,
+    xpBonus: 0.20,
+    rentBonus: 0.20,
+    hireCostMultiplier: 9.0,
+    bonusStartingLevels: 1,
+    accentColorHex: 0xFFFF6EC7,
   );
 
   /// Default rarity tier map keyed by [HeroRarity].
@@ -212,6 +227,7 @@ class HeroRarityCatalog {
     HeroRarity.rare: rare,
     HeroRarity.epic: epic,
     HeroRarity.legendary: legendary,
+    HeroRarity.mythic: mythic,
   };
 
   /// Returns the default configuration for [rarity].
@@ -221,6 +237,7 @@ class HeroRarityCatalog {
       HeroRarity.rare => rare,
       HeroRarity.epic => epic,
       HeroRarity.legendary => legendary,
+      HeroRarity.mythic => mythic,
     };
   }
 }
@@ -1281,6 +1298,8 @@ class HeroEntity {
     double? rarityStatMultiplier,
     double? rarityXpBonus,
     double? rarityRentBonus,
+    this.heroicQuirkId,
+    this.mythicId,
     HeroClassId? classId,
   })  : position = position.clone(),
         velocity = Vector2.zero(),
@@ -1622,6 +1641,49 @@ class HeroEntity {
   /// Additive cottage/manor rent bonus fraction granted by [rarity].
   final double rarityRentBonus;
 
+  /// Optional rolled Legendary Heroic Quirk or Mythic Signature Quirk ID.
+  final String? heroicQuirkId;
+
+  /// Optional handcrafted Mythic unique hero ID from [MythicHeroCatalog].
+  final String? mythicId;
+
+  /// Resolved quirk definition for [heroicQuirkId], or `null` if none.
+  HeroicQuirkDefinition? get heroicQuirk =>
+      HeroicQuirkCatalog.byId(heroicQuirkId);
+
+  /// Resolved Mythic unique definition for [mythicId], or `null` if not Mythic.
+  MythicHeroDefinition? get mythicDef => MythicHeroCatalog.byId(mythicId);
+
+  /// Whether this hero is a named Mythic unique legend.
+  bool get isMythic => rarity == HeroRarity.mythic || mythicId != null;
+
+  /// Additive sales tax multiplier granted by this hero's quirk.
+  double get quirkSalesTaxBonusMult => heroicQuirk?.salesTaxBonusMult ?? 0.0;
+
+  /// Additive damage bonus vs Elites & Dungeon/Apex bosses from quirk.
+  double get quirkEliteBossDamageBonus =>
+      heroicQuirk?.eliteBossDamageBonus ?? 0.0;
+
+  /// Additive personal recovery speed bonus from quirk.
+  double get quirkRecoverySpeedBonus => heroicQuirk?.recoverySpeedBonus ?? 0.0;
+
+  /// Recovery speed aura granted to allies recovering at the Inn.
+  double get quirkAllyInnRecoveryAura =>
+      heroicQuirk?.allyInnRecoveryAura ?? 0.0;
+
+  /// XP aura granted to nearby allies (`+5%` self XP when non-zero).
+  double get quirkPackXpAuraBonus => heroicQuirk?.packXpAuraBonus ?? 0.0;
+
+  /// Additive Cozy Bakery pastry haste & duration bonus from quirk.
+  double get quirkPastryPotencyBonus => heroicQuirk?.pastryPotencyBonus ?? 0.0;
+
+  /// Additive Defense multiplier from quirk.
+  double get quirkDefBonus => heroicQuirk?.defBonus ?? 0.0;
+
+  /// Combined monster gold drop multiplier bonus from class evolution & quirk.
+  double get effectiveGoldDropBonus =>
+      bonusGoldMultiplier + (heroicQuirk?.goldDropBonus ?? 0.0);
+
   /// Cumulative lifetime monsters slain across prestige runs.
   int lifetimeKills;
 
@@ -1659,8 +1721,9 @@ class HeroEntity {
   double get effectiveXpMultiplier =>
       pioneerXpMultiplier * (1.0 + rarityXpBonus);
 
-  /// Combined cottage/manor rent bonus fraction from Pioneer Stars & Rarity.
-  double get effectiveRentBonus => pioneerRentBonus + rarityRentBonus;
+  /// Combined cottage/manor rent bonus fraction from Pioneer Stars, Rarity & Quirk.
+  double get effectiveRentBonus =>
+      pioneerRentBonus + rarityRentBonus + (heroicQuirk?.rentBonus ?? 0.0);
 
   double _currentHp = 0.0;
   double _currentMp = 0.0;
@@ -1771,7 +1834,7 @@ class HeroEntity {
   }
 
   /// Effective defense including level growth, armor, class evolution,
-  /// Pioneer Stars, Rarity, and Skill Tree bonuses.
+  /// Pioneer Stars, Rarity, Quirk, and Skill Tree bonuses.
   int get effectiveDef {
     final int raw = baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
     return math.max(
@@ -1780,6 +1843,7 @@ class HeroEntity {
               classDef.defMult *
               pioneerStatMultiplier *
               rarityStatMultiplier *
+              (1.0 + quirkDefBonus) *
               (1.0 + skillTreeHpDefBonus))
           .round(),
     );

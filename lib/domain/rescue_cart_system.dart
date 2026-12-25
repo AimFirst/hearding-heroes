@@ -28,13 +28,17 @@ class RescueCartSystem {
     required BuildingState? innBuilding,
     double housingBonus = 0.0,
     double skillTreeRecoveryBonus = 0.0,
+    double quirkRecoveryBonus = 0.0,
   }) {
     final int safeLevel = math.max(1, heroLevel);
     final double baseSec =
         math.min(300.0, safeLevel * rules.baseNapSecondsPerLevel);
     final double cozyBedsBonus = innBuilding?.totalBonus ?? 0.0;
-    final double divisor =
-        1.0 + cozyBedsBonus + housingBonus + skillTreeRecoveryBonus;
+    final double divisor = 1.0 +
+        cozyBedsBonus +
+        housingBonus +
+        skillTreeRecoveryBonus +
+        quirkRecoveryBonus;
     return baseSec / divisor;
   }
 
@@ -150,6 +154,7 @@ class RescueCartSystem {
         if (targetHero != null) {
           _dropOffAtLodging(
             hero: targetHero,
+            heroes: heroes,
             innBuilding: innBuilding,
             lodging: dropOff,
             getTreasury: getTreasury,
@@ -182,6 +187,7 @@ class RescueCartSystem {
 
   void _dropOffAtLodging({
     required HeroEntity hero,
+    required List<HeroEntity> heroes,
     required BuildingState innBuilding,
     required BuildingState lodging,
     required int Function() getTreasury,
@@ -201,11 +207,23 @@ class RescueCartSystem {
     final double houseBonus = lodging.housingRecoveryBonus;
     hero.housingRecoveryBonus = math.max(hero.housingRecoveryBonus, houseBonus);
 
+    double allyInnAura = 0.0;
+    for (final HeroEntity ally in heroes) {
+      if (ally.id == hero.id || ally.quirkAllyInnRecoveryAura <= 0.0) {
+        continue;
+      }
+      if (ally.state == HeroState.restAtInn) {
+        allyInnAura += ally.quirkAllyInnRecoveryAura;
+      }
+    }
+    allyInnAura = math.min(0.50, allyInnAura);
+
     final double napSec = computeNapDurationSeconds(
       heroLevel: hero.level,
       innBuilding: innBuilding,
       housingBonus: hero.housingRecoveryBonus,
       skillTreeRecoveryBonus: skillTreeRecoveryBonus,
+      quirkRecoveryBonus: hero.quirkRecoverySpeedBonus + allyInnAura,
     );
     hero.recoveryNapTotal = napSec;
     hero.recoveryNapRemaining = napSec;

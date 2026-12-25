@@ -776,10 +776,19 @@ class DungeonSystem {
         onMonsterDefeated: (HeroEntity killer, MonsterEntity defeated) {
           killer.lifetimeKills += 1;
           final double mult = (isWellRested ? 1.25 : 1.0) *
-              (1.0 + killer.bonusGoldMultiplier + skillBonuses.lootGoldBonus);
+              (1.0 + killer.effectiveGoldDropBonus + skillBonuses.lootGoldBonus);
           final int gold = (defeated.goldDrop * mult).round();
+          double packXpBonus = killer.quirkPackXpAuraBonus > 0.0 ? 0.05 : 0.0;
+          double maxAllyAura = 0.0;
+          for (final HeroEntity ally in standing) {
+            if (ally.id != killer.id &&
+                ally.quirkPackXpAuraBonus > maxAllyAura) {
+              maxAllyAura = ally.quirkPackXpAuraBonus;
+            }
+          }
+          packXpBonus += maxAllyAura;
           final double xpMult = (isWellRested ? 1.25 : 1.0) *
-              globalXpMultiplier *
+              (globalXpMultiplier + packXpBonus) *
               killer.effectiveXpMultiplier;
           final int xp = (defeated.xpReward * xpMult).round();
           killer.pocketGold += gold;

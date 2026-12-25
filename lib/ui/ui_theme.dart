@@ -102,6 +102,7 @@ class AppColors {
       HeroRarity.rare => const Color(0xFF1A2938),
       HeroRarity.epic => const Color(0xFF2C1D35),
       HeroRarity.legendary => const Color(0xFF3A2D14),
+      HeroRarity.mythic => const Color(0xFF361938),
     };
   }
 

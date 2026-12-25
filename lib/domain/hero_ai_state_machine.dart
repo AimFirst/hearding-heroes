@@ -250,6 +250,7 @@ class HeroAiStateMachine {
         (1.0 +
             hero.cozyBedsBonus +
             hero.housingRecoveryBonus +
+            hero.quirkRecoverySpeedBonus +
             skillBonuses.potionRecoveryBonus);
     hero.heal(hero.maxHp * regenFactor * dt);
     hero.currentMp = math.min(
@@ -1009,7 +1010,10 @@ class HeroAiStateMachine {
     if (!trigger) {
       return;
     }
-    final List<String> lines = _barkLines[hero.trait] ?? const <String>[];
+    final List<String> lines =
+        (hero.mythicDef != null && hero.mythicDef!.customBarks.isNotEmpty)
+            ? hero.mythicDef!.customBarks
+            : (_barkLines[hero.trait] ?? const <String>[]);
     if (lines.isEmpty) {
       return;
     }

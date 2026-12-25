@@ -138,33 +138,52 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     // Subtle under-foot rarity shimmer ring (Rare+) & orbiting sparkles (Epic+).
     if (hero.rarity != dom.HeroRarity.common && !hero.isKnockedOut) {
       final double shimmer = 0.50 + 0.30 * math.sin(_animTime * 4.5);
-      final Color rarityColor = Color(
-        dom.HeroRarityCatalog.byRarity(hero.rarity).accentColorHex,
-      );
+      final bool isMythic = hero.isMythic;
+      final bool isLegendaryPlus =
+          hero.rarity == dom.HeroRarity.legendary || isMythic;
+      final dom.MythicHeroDefinition? mythicDef = hero.mythicDef;
+      final Color rarityColor = mythicDef != null
+          ? Color(mythicDef.auraColorHex)
+          : Color(dom.HeroRarityCatalog.byRarity(hero.rarity).accentColorHex);
       _rarityRingPaint
-        ..color = rarityColor.withValues(alpha: shimmer)
-        ..strokeWidth = hero.rarity == dom.HeroRarity.legendary ? 2.2 : 1.6;
+        ..color = rarityColor.withValues(alpha: isMythic ? shimmer + 0.1 : shimmer)
+        ..strokeWidth = isMythic ? 2.6 : (isLegendaryPlus ? 2.2 : 1.6);
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(center.dx, size.y - 7.5),
-          width: hero.rarity == dom.HeroRarity.legendary ? 32.0 : 28.0,
-          height: hero.rarity == dom.HeroRarity.legendary ? 11.5 : 10.0,
+          width: isMythic ? 36.0 : (isLegendaryPlus ? 32.0 : 28.0),
+          height: isMythic ? 13.0 : (isLegendaryPlus ? 11.5 : 10.0),
         ),
         _rarityRingPaint,
       );
-      if (hero.rarity == dom.HeroRarity.epic ||
-          hero.rarity == dom.HeroRarity.legendary) {
-        final int sparkCount = hero.rarity == dom.HeroRarity.legendary ? 3 : 2;
-        final double speed = hero.rarity == dom.HeroRarity.legendary ? 2.8 : 2.1;
-        _raritySparklePaint.color = rarityColor.withValues(alpha: 0.85);
+      if (isMythic) {
+        // Outer prismatic companion halo for named Mythic legends.
+        _rarityRingPaint
+          ..color = const Color(0xFFFF6EC7).withValues(alpha: shimmer * 0.75)
+          ..strokeWidth = 1.4;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(center.dx, size.y - 7.5),
+            width: 41.0,
+            height: 15.5,
+          ),
+          _rarityRingPaint,
+        );
+      }
+      if (hero.rarity == dom.HeroRarity.epic || isLegendaryPlus) {
+        final int sparkCount = isMythic ? 4 : (isLegendaryPlus ? 3 : 2);
+        final double speed = isMythic ? 3.4 : (isLegendaryPlus ? 2.8 : 2.1);
         for (int i = 0; i < sparkCount; i++) {
           final double a = _animTime * speed + i * (math.pi * 2.0 / sparkCount);
+          _raritySparklePaint.color = isMythic && i.isOdd
+              ? const Color(0xFFFF6EC7).withValues(alpha: 0.92)
+              : rarityColor.withValues(alpha: 0.88);
           canvas.drawCircle(
             Offset(
-              center.dx + math.cos(a) * 15.0,
-              size.y - 7.5 + math.sin(a) * 5.0 - 2.0 * math.sin(a * 2.0).abs(),
+              center.dx + math.cos(a) * (isMythic ? 17.5 : 15.0),
+              size.y - 7.5 + math.sin(a) * 5.5 - 2.2 * math.sin(a * 2.0).abs(),
             ),
-            hero.rarity == dom.HeroRarity.legendary ? 1.9 : 1.5,
+            isMythic ? 2.2 : (isLegendaryPlus ? 1.9 : 1.5),
             _raritySparklePaint,
           );
         }

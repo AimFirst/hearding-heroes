@@ -5,6 +5,7 @@ export 'config.dart';
 export 'dungeon_system.dart';
 export 'economy_system.dart';
 export 'hero_ai_state_machine.dart';
+export 'hero_quirks.dart';
 export 'models.dart';
 export 'offline_catchup_system.dart';
 export 'prestige_system.dart';

@@ -1285,6 +1285,7 @@ class VfxFactory {
             position: pos + Vector2(0, -40),
             text: event.text,
             color: switch (event.value) {
+              4 => const Color(0xFFFF6EC7),
               3 => const Color(0xFFFFD54F),
               2 => const Color(0xFFCE93D8),
               1 => const Color(0xFF64B5F6),

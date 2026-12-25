@@ -1123,6 +1123,39 @@ class _HeroSheetState extends State<_HeroSheet> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (hero.heroicQuirkName != null) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Container(
+                        key: const Key('hero_sheet_quirk_card'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hero.isMythic
+                              ? const Color(0xFF3A1638)
+                              : const Color(0xFF342812),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.rarityColor(hero.rarity),
+                            width: hero.isMythic ? 1.3 : 1.0,
+                          ),
+                        ),
+                        child: Text(
+                          '${hero.isMythic ? '✦ Signature Quirk' : '★ Heroic Quirk'}: '
+                          '${hero.heroicQuirkName} — ${hero.heroicQuirkSummary ?? ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hero.isMythic
+                                ? const Color(0xFFFFD6F1)
+                                : AppColors.goldHighlight,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

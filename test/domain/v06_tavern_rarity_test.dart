@@ -30,7 +30,11 @@ void main() {
       );
       expect(
         cfg.tavernRecruitment.oddsForCharter(5)[HeroRarity.legendary],
-        closeTo(0.09, 1e-6),
+        closeTo(0.04, 1e-6),
+      );
+      expect(
+        cfg.tavernRecruitment.oddsForCharter(5)[HeroRarity.mythic],
+        closeTo(0.005, 1e-6),
       );
     });
 
@@ -47,49 +51,69 @@ void main() {
       final SimulationEngine engine = SimulationEngine.createDefaultV04();
       final TavernRecruitmentSystem tr = engine.tavernRecruitment;
 
-      // Roster 2 (3rd slot)
+      // Roster 2 (3rd slot) — v0.7 GDD §11.6 multipliers (Epic 3.0x, Legendary 5.5x, Mythic 9.0x)
       expect(tr.computeHireCost(rarity: HeroRarity.common, currentRosterCount: 2), 50);
       expect(tr.computeHireCost(rarity: HeroRarity.rare, currentRosterCount: 2), 80);
-      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 2), 140);
+      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 2), 150);
       expect(
         tr.computeHireCost(rarity: HeroRarity.legendary, currentRosterCount: 2),
-        225,
+        275,
+      );
+      expect(
+        tr.computeHireCost(rarity: HeroRarity.mythic, currentRosterCount: 2),
+        450,
       );
 
       // Roster 4 (5th slot)
       expect(tr.computeHireCost(rarity: HeroRarity.common, currentRosterCount: 4), 65);
       expect(tr.computeHireCost(rarity: HeroRarity.rare, currentRosterCount: 4), 104);
-      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 4), 182);
+      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 4), 195);
       expect(
         tr.computeHireCost(rarity: HeroRarity.legendary, currentRosterCount: 4),
-        293,
+        358,
+      );
+      expect(
+        tr.computeHireCost(rarity: HeroRarity.mythic, currentRosterCount: 4),
+        585,
       );
 
       // Roster 8 (9th slot)
       expect(tr.computeHireCost(rarity: HeroRarity.common, currentRosterCount: 8), 95);
       expect(tr.computeHireCost(rarity: HeroRarity.rare, currentRosterCount: 8), 152);
-      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 8), 266);
+      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 8), 285);
       expect(
         tr.computeHireCost(rarity: HeroRarity.legendary, currentRosterCount: 8),
-        428,
+        523,
+      );
+      expect(
+        tr.computeHireCost(rarity: HeroRarity.mythic, currentRosterCount: 8),
+        855,
       );
 
       // Roster 12 (13th slot)
       expect(tr.computeHireCost(rarity: HeroRarity.common, currentRosterCount: 12), 125);
       expect(tr.computeHireCost(rarity: HeroRarity.rare, currentRosterCount: 12), 200);
-      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 12), 350);
+      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 12), 375);
       expect(
         tr.computeHireCost(rarity: HeroRarity.legendary, currentRosterCount: 12),
-        563,
+        688,
+      );
+      expect(
+        tr.computeHireCost(rarity: HeroRarity.mythic, currentRosterCount: 12),
+        1125,
       );
 
       // Roster 16 (17th slot)
       expect(tr.computeHireCost(rarity: HeroRarity.common, currentRosterCount: 16), 155);
       expect(tr.computeHireCost(rarity: HeroRarity.rare, currentRosterCount: 16), 248);
-      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 16), 434);
+      expect(tr.computeHireCost(rarity: HeroRarity.epic, currentRosterCount: 16), 465);
       expect(
         tr.computeHireCost(rarity: HeroRarity.legendary, currentRosterCount: 16),
-        698,
+        853,
+      );
+      expect(
+        tr.computeHireCost(rarity: HeroRarity.mythic, currentRosterCount: 16),
+        1395,
       );
     });
 
@@ -414,7 +438,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 24, 18, 0, 0),
         deviceId: 'dev-v2',
       );
-      expect(v2.schemaVersion, equals(2));
+      expect(v2.schemaVersion, equals(3));
       final SaveSnapshot? parsedV2 =
           SaveSnapshot.tryFromJsonString(v2.toJsonString(), verifyChecksum: true);
       expect(parsedV2, isNotNull);
@@ -451,7 +475,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v1Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(2));
+      expect(migrated!.schemaVersion, equals(3));
       expect(
         migrated.town.heroes.every((HeroSaveSnapshot h) => h.rarity == HeroRarity.common),
         isTrue,

@@ -45,6 +45,8 @@ class PioneerRecord {
     required this.lifetimeKills,
     this.heirloomAtkBonus = 0,
     this.rarity = HeroRarity.common,
+    this.heroicQuirkId,
+    this.mythicId,
   });
 
   final String id;
@@ -58,6 +60,8 @@ class PioneerRecord {
   final int lifetimeKills;
   final int heirloomAtkBonus;
   final HeroRarity rarity;
+  final String? heroicQuirkId;
+  final String? mythicId;
 }
 
 /// Read-only preview of Crown Seal payouts and next Frontier multipliers before
@@ -141,6 +145,11 @@ class AccountMetaState {
 
   /// Biomes experienced and unlocked as cosmetic account badges.
   final Set<BiomeId> unlockedBiomeBadges = <BiomeId>{BiomeId.sunlitMeadow};
+
+  /// Mythic unique hero IDs ever recruited on this account (history/Codex hook).
+  /// Active-roster uniqueness enforces against current heroes & Pioneers so
+  /// retiring a Mythic returns them to the Tavern pool.
+  final Set<String> recruitedMythicIds = <String>{};
 
   /// Deterministic biome theme for the current [frontierRank].
   BiomeTheme get currentBiome => BiomeCatalog.forFrontierRank(frontierRank);
@@ -317,6 +326,8 @@ class PrestigeSystem {
           lifetimeKills: hero.lifetimeKills,
           heirloomAtkBonus: heirloomAtk,
           rarity: hero.rarity,
+          heroicQuirkId: hero.heroicQuirkId,
+          mythicId: hero.mythicId,
         ),
       );
     }
