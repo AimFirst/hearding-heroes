@@ -76,6 +76,10 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.8;
   final Paint _fillPaint = Paint();
+  final Paint _rarityRingPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.8;
+  final Paint _raritySparklePaint = Paint()..style = PaintingStyle.fill;
 
   @override
   void update(double dt) {
@@ -130,6 +134,42 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       ),
       _shadowPaint,
     );
+
+    // Subtle under-foot rarity shimmer ring (Rare+) & orbiting sparkles (Epic+).
+    if (hero.rarity != dom.HeroRarity.common && !hero.isKnockedOut) {
+      final double shimmer = 0.50 + 0.30 * math.sin(_animTime * 4.5);
+      final Color rarityColor = Color(
+        dom.HeroRarityCatalog.byRarity(hero.rarity).accentColorHex,
+      );
+      _rarityRingPaint
+        ..color = rarityColor.withValues(alpha: shimmer)
+        ..strokeWidth = hero.rarity == dom.HeroRarity.legendary ? 2.2 : 1.6;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, size.y - 7.5),
+          width: hero.rarity == dom.HeroRarity.legendary ? 32.0 : 28.0,
+          height: hero.rarity == dom.HeroRarity.legendary ? 11.5 : 10.0,
+        ),
+        _rarityRingPaint,
+      );
+      if (hero.rarity == dom.HeroRarity.epic ||
+          hero.rarity == dom.HeroRarity.legendary) {
+        final int sparkCount = hero.rarity == dom.HeroRarity.legendary ? 3 : 2;
+        final double speed = hero.rarity == dom.HeroRarity.legendary ? 2.8 : 2.1;
+        _raritySparklePaint.color = rarityColor.withValues(alpha: 0.85);
+        for (int i = 0; i < sparkCount; i++) {
+          final double a = _animTime * speed + i * (math.pi * 2.0 / sparkCount);
+          canvas.drawCircle(
+            Offset(
+              center.dx + math.cos(a) * 15.0,
+              size.y - 7.5 + math.sin(a) * 5.0 - 2.0 * math.sin(a * 2.0).abs(),
+            ),
+            hero.rarity == dom.HeroRarity.legendary ? 1.9 : 1.5,
+            _raritySparklePaint,
+          );
+        }
+      }
+    }
 
     // Barrier Shield azure dome & Aegis Aura rotating cyan rune ring.
     if (hero.hasBarrierShield) {

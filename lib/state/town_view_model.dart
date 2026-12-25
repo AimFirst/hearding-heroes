@@ -625,6 +625,7 @@ class BuildingSnapshot {
     this.requiredWingSkillNodeName,
     this.tier2ClassName,
     this.tier3ClassName,
+    this.tavernBoard,
   });
 
   final String id;
@@ -645,6 +646,7 @@ class BuildingSnapshot {
   final String? requiredWingSkillNodeName;
   final String? tier2ClassName;
   final String? tier3ClassName;
+  final TavernBoardSnapshot? tavernBoard;
   final String upgradeName;
   final String upgradeDescription;
   final int upgradeLevel;
@@ -807,6 +809,13 @@ class HeroSnapshot {
     this.pioneerStars = 0,
     this.lifetimeKills = 0,
     this.heirloomAtkBonus = 0,
+    this.rarity = HeroRarity.common,
+    this.rarityLabel = 'Common',
+    this.rarityStatBonusPercent = 0,
+    this.rarityXpBonusPercent = 0,
+    this.rarityRentBonusPercent = 0,
+    this.canRetire = false,
+    this.retireBlockedReason,
   });
 
   final String id;
@@ -823,6 +832,13 @@ class HeroSnapshot {
   final int pioneerStars;
   final int lifetimeKills;
   final int heirloomAtkBonus;
+  final HeroRarity rarity;
+  final String rarityLabel;
+  final int rarityStatBonusPercent;
+  final int rarityXpBonusPercent;
+  final int rarityRentBonusPercent;
+  final bool canRetire;
+  final String? retireBlockedReason;
   final String traitLabel;
   final int level;
   final int xp;
@@ -847,6 +863,70 @@ class HeroSnapshot {
   final HeroState state;
   final String statusText;
   final String? homeName;
+}
+
+/// Read-only snapshot of a single applicant on the Inn Tavern Visitor Board.
+class TavernVisitorSnapshot {
+  /// Creates a Tavern visitor snapshot.
+  const TavernVisitorSnapshot({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.classLabel,
+    required this.traitLabel,
+    required this.rarity,
+    required this.rarityLabel,
+    required this.startingLevel,
+    required this.hireCost,
+    required this.statBonusPercent,
+    required this.xpBonusPercent,
+    required this.rentBonusPercent,
+    required this.isPinned,
+    required this.canAfford,
+    required this.canHire,
+  });
+
+  final String id;
+  final String name;
+  final HeroRole role;
+  final String classLabel;
+  final String traitLabel;
+  final HeroRarity rarity;
+  final String rarityLabel;
+  final int startingLevel;
+  final int hireCost;
+  final int statBonusPercent;
+  final int xpBonusPercent;
+  final int rentBonusPercent;
+  final bool isPinned;
+  final bool canAfford;
+  final bool canHire;
+}
+
+/// Read-only snapshot of the Inn Tavern Recruitment Board.
+class TavernBoardSnapshot {
+  /// Creates a Tavern board snapshot.
+  const TavernBoardSnapshot({
+    required this.visitors,
+    required this.openSlots,
+    required this.rosterCount,
+    required this.populationCap,
+    required this.refreshTimerSec,
+    required this.manualRefreshCost,
+    required this.canAffordRefresh,
+    required this.manualRefreshCount,
+    required this.hasPinnedVisitor,
+  });
+
+  final List<TavernVisitorSnapshot> visitors;
+  final int openSlots;
+  final int rosterCount;
+  final int populationCap;
+  final double refreshTimerSec;
+  final int manualRefreshCost;
+  final bool canAffordRefresh;
+  final int manualRefreshCount;
+  final bool hasPinnedVisitor;
 }
 
 /// Read-only snapshot of an active Perimeter Wilds monster.
@@ -1087,6 +1167,74 @@ class TownViewModel extends ChangeNotifier {
 
   /// Current hero population cap from the active Town Charter.
   int get populationCap => _engine.currentCharter.populationCap;
+
+  /// Number of open hero recruitment slots available right now.
+  int get openHeroSlots {
+    final int open = populationCap - _engine.heroes.length;
+    return open > 0 ? open : 0;
+  }
+
+  /// Read-only snapshot of the Inn Tavern Visitor Board.
+  TavernBoardSnapshot get tavernBoard {
+    final int open = openHeroSlots;
+    final int refreshCost = _engine.tavernRecruitment.nextManualRefreshCost;
+    final List<TavernVisitorSnapshot> visitors =
+        _engine.tavernRecruitment.visitors.map((TavernVisitor v) {
+      final HeroRarityTierConfig tier =
+          _engine.config.tavernRecruitment.tierConfig(v.rarity);
+      final int cost = _engine.hireCostForVisitor(v);
+      final bool canAfford = _engine.treasuryGold >= cost;
+      return TavernVisitorSnapshot(
+        id: v.id,
+        name: v.name,
+        role: v.role,
+        classLabel: _formatRole(v.role),
+        traitLabel: _formatTrait(v.trait),
+        rarity: v.rarity,
+        rarityLabel: tier.displayName,
+        startingLevel: _engine.startingLevelForVisitor(v),
+        hireCost: cost,
+        statBonusPercent: ((tier.statMultiplier - 1.0) * 100.0).round(),
+        xpBonusPercent: (tier.xpBonus * 100.0).round(),
+        rentBonusPercent: (tier.rentBonus * 100.0).round(),
+        isPinned: v.isPinned,
+        canAfford: canAfford,
+        canHire: open > 0 && canAfford,
+      );
+    }).toList(growable: false);
+
+    return TavernBoardSnapshot(
+      visitors: visitors,
+      openSlots: open,
+      rosterCount: _engine.heroes.length,
+      populationCap: populationCap,
+      refreshTimerSec: _engine.tavernRecruitment.refreshTimerSec,
+      manualRefreshCost: refreshCost,
+      canAffordRefresh: _engine.treasuryGold >= refreshCost,
+      manualRefreshCount: _engine.tavernRecruitment.manualRefreshCount,
+      hasPinnedVisitor:
+          visitors.any((TavernVisitorSnapshot v) => v.isPinned),
+    );
+  }
+
+  /// Highest rarity among affordable Tavern visitors when open population slots
+  /// exist, driving the Top HUD `Heroes` readiness dot (`null` when hidden).
+  HeroRarity? get hudRecruitmentDotRarity {
+    if (openHeroSlots <= 0) {
+      return null;
+    }
+    HeroRarity? best;
+    for (final TavernVisitor v in _engine.tavernRecruitment.visitors) {
+      final int cost = _engine.hireCostForVisitor(v);
+      if (_engine.treasuryGold < cost) {
+        continue;
+      }
+      if (best == null || v.rarity.index > best.index) {
+        best = v.rarity;
+      }
+    }
+    return best;
+  }
 
   /// Total heroes currently in the town roster.
   int get totalHeroCount => _engine.heroes.length;
@@ -1552,6 +1700,7 @@ class TownViewModel extends ChangeNotifier {
       itemTracks: itemTracks,
       skills: skills,
       occupants: occupants,
+      tavernBoard: b.id == 'inn_cozy_tavern' ? tavernBoard : null,
     );
   }
 
@@ -1618,6 +1767,16 @@ class TownViewModel extends ChangeNotifier {
       pioneerStars: hero.pioneerStars,
       lifetimeKills: hero.lifetimeKills,
       heirloomAtkBonus: hero.heirloomAtkBonus,
+      rarity: hero.rarity,
+      rarityLabel: _engine.config.tavernRecruitment
+          .tierConfig(hero.rarity)
+          .displayName,
+      rarityStatBonusPercent:
+          ((hero.rarityStatMultiplier - 1.0) * 100.0).round(),
+      rarityXpBonusPercent: (hero.rarityXpBonus * 100.0).round(),
+      rarityRentBonusPercent: (hero.rarityRentBonus * 100.0).round(),
+      canRetire: _engine.canRetireHero(hero.id),
+      retireBlockedReason: _engine.retireBlockedReason(hero.id),
       traitLabel: _formatTrait(hero.trait),
       level: hero.level,
       xp: hero.xp,
@@ -1759,6 +1918,58 @@ class TownViewModel extends ChangeNotifier {
     _selectionType = SelectionType.heroRoster;
     _selectedId = 'hero_roster';
     notifyListeners();
+  }
+
+  /// Opens the Inn & Cozy Tavern drawer directly to the Tavern Visitor Board.
+  void openTavernRecruitment() {
+    selectBuilding('inn_cozy_tavern');
+  }
+
+  /// Hires [visitorId] from the Inn Visitor Board.
+  bool hireTavernVisitor(String visitorId) {
+    final HeroEntity? hired = _engine.hireTavernVisitor(visitorId);
+    if (hired != null) {
+      _milestoneVersion += 1;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Toggles the 1-slot Pin / Reserve lock on [visitorId].
+  bool togglePinTavernVisitor(String visitorId) {
+    final bool ok = _engine.togglePinTavernVisitor(visitorId);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Spends Treasury gold to refresh all unpinned Tavern visitors.
+  bool refreshTavernVisitors() {
+    final bool ok = _engine.refreshTavernVisitors();
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Gracefully retires [heroId] to the countryside and returns to the Hero
+  /// Roster drawer if they were currently inspected.
+  bool retireHero(String heroId) {
+    final bool ok = _engine.retireHero(heroId);
+    if (ok) {
+      _selectedPioneerIds.remove(heroId);
+      if (_selectionType == SelectionType.hero && _selectedId == heroId) {
+        _selectionType = SelectionType.heroRoster;
+        _selectedId = 'hero_roster';
+      }
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
   }
 
   /// Selects a monster by [monsterId].

@@ -84,6 +84,7 @@ class TopHudBar extends StatelessWidget {
                         restingCount: vm.restingHeroCount,
                         popCap: vm.populationCap,
                         active: vm.selectionType == SelectionType.heroRoster,
+                        recruitDotRarity: vm.hudRecruitmentDotRarity,
                         onTap: vm.openHeroRoster,
                       );
                       final Widget rightControls = Row(
@@ -302,67 +303,90 @@ class _HeroesRosterButton extends StatelessWidget {
     required this.popCap,
     required this.active,
     required this.onTap,
+    this.recruitDotRarity,
   });
 
   final int activeCount;
   final int restingCount;
   final int popCap;
   final bool active;
+  final HeroRarity? recruitDotRarity;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final HeroRarity? dotRarity = recruitDotRarity;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         key: const Key('hud_heroes_button'),
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: active ? const Color(0xFF4F3B12) : const Color(0xFF33281E),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: active ? AppColors.goldHighlight : AppColors.brassBorder,
-              width: active ? 1.5 : 1.1,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: active ? const Color(0xFF4F3B12) : const Color(0xFF33281E),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: active ? AppColors.goldHighlight : AppColors.brassBorder,
+                  width: active ? 1.5 : 1.1,
+                ),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x44000000),
+                    blurRadius: 3,
+                    offset: Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CustomPaint(
+                      painter: HudIconPainter(
+                        emblem: HudEmblem.heroes,
+                        color: AppColors.goldHighlight,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      '$activeCount/$popCap • $restingCount Rest',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x44000000),
-                blurRadius: 3,
-                offset: Offset(0, 1.5),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CustomPaint(
-                  painter: HudIconPainter(
-                    emblem: HudEmblem.heroes,
-                    color: AppColors.goldHighlight,
+            if (dotRarity != null)
+              Positioned(
+                top: -2,
+                right: -2,
+                child: Container(
+                  key: const Key('hud_heroes_recruit_dot'),
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: AppColors.rarityColor(dotRarity),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.panelBg, width: 1.2),
                   ),
                 ),
               ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  '$activeCount/$popCap • $restingCount Rest',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );

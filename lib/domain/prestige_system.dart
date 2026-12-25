@@ -44,6 +44,7 @@ class PioneerRecord {
     required this.learnedSkills,
     required this.lifetimeKills,
     this.heirloomAtkBonus = 0,
+    this.rarity = HeroRarity.common,
   });
 
   final String id;
@@ -56,6 +57,7 @@ class PioneerRecord {
   final List<SkillDefinition> learnedSkills;
   final int lifetimeKills;
   final int heirloomAtkBonus;
+  final HeroRarity rarity;
 }
 
 /// Read-only preview of Crown Seal payouts and next Frontier multipliers before
@@ -314,6 +316,7 @@ class PrestigeSystem {
           learnedSkills: List<SkillDefinition>.from(hero.learnedSkills),
           lifetimeKills: hero.lifetimeKills,
           heirloomAtkBonus: heirloomAtk,
+          rarity: hero.rarity,
         ),
       );
     }

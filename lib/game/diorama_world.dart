@@ -187,6 +187,16 @@ class DioramaWorld extends World {
   }
 
   Future<void> _syncHeroComponents() async {
+    final Set<String> activeIds = <String>{
+      for (final dom.HeroEntity hero in engine.heroes) hero.id,
+    };
+    final List<String> removedIds = _heroComponents.keys
+        .where((String id) => !activeIds.contains(id))
+        .toList(growable: false);
+    for (final String id in removedIds) {
+      _heroComponents.remove(id)?.removeFromParent();
+    }
+
     for (final dom.HeroEntity hero in engine.heroes) {
       if (_heroComponents.containsKey(hero.id)) {
         continue;

@@ -12,5 +12,6 @@ export 'rescue_cart_system.dart';
 export 'save_snapshot.dart';
 export 'simulation_engine.dart';
 export 'skill_tree.dart';
+export 'tavern_recruitment_system.dart';
 export 'town_layout.dart';
 export 'town_navigation.dart';

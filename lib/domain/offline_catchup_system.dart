@@ -78,12 +78,18 @@ class OfflineCatchUpSystem {
     final double innHourlyRate = 20.0 + (inn?.upgradeLevel ?? 0) * 2.0;
 
     double hourlyTribute = inn != null ? innHourlyRate : 0.0;
+    final Map<String, HeroEntity> heroesById = <String, HeroEntity>{
+      for (final HeroEntity h in heroes) h.id: h,
+    };
     for (final BuildingState b in buildings.values) {
       if (b.kind == BuildingKind.residentialLot &&
           b.housingTier != HousingTier.emptyLot) {
         final double tierHourly =
             b.housingTier == HousingTier.manor ? 80.0 : 40.0;
-        hourlyTribute += tierHourly * (1.0 + b.totalBonus);
+        final HeroEntity? owner =
+            b.ownerHeroId != null ? heroesById[b.ownerHeroId!] : null;
+        final double ownerRentMult = 1.0 + (owner?.effectiveRentBonus ?? 0.0);
+        hourlyTribute += tierHourly * (1.0 + b.totalBonus) * ownerRentMult;
       }
     }
     final int tributeGold = (hourlyTribute * hours).floor();

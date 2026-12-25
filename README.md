@@ -58,6 +58,6 @@ GitHub Actions automates verification, web deployment, and multi-platform builds
 ### Cutting a Release
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```

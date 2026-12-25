@@ -105,6 +105,126 @@ enum PersonalityTrait {
   foodie,
 }
 
+/// In-game renown rarity tier rolled for Tavern visitors and carried across
+/// Prestige runs (zero real-money gacha).
+enum HeroRarity {
+  common,
+  rare,
+  epic,
+  legendary,
+}
+
+/// Immutable tuning definition for a single [HeroRarity] tier (GDD §4.8, §11.6).
+class HeroRarityTierConfig {
+  /// Creates a hero rarity tier configuration.
+  const HeroRarityTierConfig({
+    required this.rarity,
+    required this.displayName,
+    required this.statMultiplier,
+    required this.xpBonus,
+    required this.rentBonus,
+    required this.hireCostMultiplier,
+    required this.bonusStartingLevels,
+    required this.accentColorHex,
+  });
+
+  /// Rarity enum value.
+  final HeroRarity rarity;
+
+  /// Human-readable tier label (e.g. `Rare`).
+  final String displayName;
+
+  /// Multiplicative bonus applied to HP, MP, ATK, and DEF.
+  final double statMultiplier;
+
+  /// Additive XP bonus fraction (e.g. `0.10` = `+10%`).
+  final double xpBonus;
+
+  /// Additive cottage/manor rent tribute fraction (e.g. `0.15` = `+15%`).
+  final double rentBonus;
+
+  /// Hiring fee multiplier relative to a Common applicant.
+  final double hireCostMultiplier;
+
+  /// Bonus starting levels awarded when hired from the Tavern board.
+  final int bonusStartingLevels;
+
+  /// Canonical UI/world accent color hex (ARGB).
+  final int accentColorHex;
+}
+
+/// Canonical built-in [HeroRarity] tier metadata matching GDD §4.8 & §11.6.
+class HeroRarityCatalog {
+  HeroRarityCatalog._();
+
+  /// Common baseline tier.
+  static const HeroRarityTierConfig common = HeroRarityTierConfig(
+    rarity: HeroRarity.common,
+    displayName: 'Common',
+    statMultiplier: 1.00,
+    xpBonus: 0.0,
+    rentBonus: 0.0,
+    hireCostMultiplier: 1.0,
+    bonusStartingLevels: 0,
+    accentColorHex: 0xFFCD8A4B,
+  );
+
+  /// Rare tier (`+8%` stats, `+5%` XP, `1.6x` hire cost).
+  static const HeroRarityTierConfig rare = HeroRarityTierConfig(
+    rarity: HeroRarity.rare,
+    displayName: 'Rare',
+    statMultiplier: 1.08,
+    xpBonus: 0.05,
+    rentBonus: 0.0,
+    hireCostMultiplier: 1.6,
+    bonusStartingLevels: 0,
+    accentColorHex: 0xFF64B5F6,
+  );
+
+  /// Epic tier (`+16%` stats, `+10%` XP & rent, `2.8x` hire cost).
+  static const HeroRarityTierConfig epic = HeroRarityTierConfig(
+    rarity: HeroRarity.epic,
+    displayName: 'Epic',
+    statMultiplier: 1.16,
+    xpBonus: 0.10,
+    rentBonus: 0.10,
+    hireCostMultiplier: 2.8,
+    bonusStartingLevels: 0,
+    accentColorHex: 0xFFCE93D8,
+  );
+
+  /// Legendary tier (`+25%` stats, `+15%` XP & rent, `+1` starting level, `4.5x` cost).
+  static const HeroRarityTierConfig legendary = HeroRarityTierConfig(
+    rarity: HeroRarity.legendary,
+    displayName: 'Legendary',
+    statMultiplier: 1.25,
+    xpBonus: 0.15,
+    rentBonus: 0.15,
+    hireCostMultiplier: 4.5,
+    bonusStartingLevels: 1,
+    accentColorHex: 0xFFFFD54F,
+  );
+
+  /// Default rarity tier map keyed by [HeroRarity].
+  static const Map<HeroRarity, HeroRarityTierConfig> defaults =
+      <HeroRarity, HeroRarityTierConfig>{
+    HeroRarity.common: common,
+    HeroRarity.rare: rare,
+    HeroRarity.epic: epic,
+    HeroRarity.legendary: legendary,
+  };
+
+  /// Returns the default configuration for [rarity].
+  static HeroRarityTierConfig byRarity(HeroRarity rarity) {
+    return switch (rarity) {
+      HeroRarity.common => common,
+      HeroRarity.rare => rare,
+      HeroRarity.epic => epic,
+      HeroRarity.legendary => legendary,
+    };
+  }
+}
+
 /// Item category in the town shop catalog.
 enum ItemType {
   consumable,
@@ -217,6 +337,9 @@ enum SimulationEventType {
   skillNodeUnlocked,
   charterFounded,
   caravanTariffArrived,
+  heroHired,
+  heroRetired,
+  tavernRefreshed,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -1154,9 +1277,19 @@ class HeroEntity {
     this.lifetimeKills = 0,
     this.heirloomAtkBonus = 0,
     this.highestWeaponAtkThisRun = 0,
+    this.rarity = HeroRarity.common,
+    double? rarityStatMultiplier,
+    double? rarityXpBonus,
+    double? rarityRentBonus,
     HeroClassId? classId,
   })  : position = position.clone(),
         velocity = Vector2.zero(),
+        rarityStatMultiplier = rarityStatMultiplier ??
+            HeroRarityCatalog.byRarity(rarity).statMultiplier,
+        rarityXpBonus =
+            rarityXpBonus ?? HeroRarityCatalog.byRarity(rarity).xpBonus,
+        rarityRentBonus =
+            rarityRentBonus ?? HeroRarityCatalog.byRarity(rarity).rentBonus,
         classId = classId ?? ClassEvolutionCatalog.starterForRole(role).id {
     _currentHp = maxHp.toDouble();
     _currentMp = maxMp.toDouble();
@@ -1477,6 +1610,18 @@ class HeroEntity {
   /// Permanent Pioneer Caravan rank (`0..5` stars).
   int pioneerStars;
 
+  /// In-game renown rarity tier persisted across Prestiges.
+  final HeroRarity rarity;
+
+  /// Multiplicative HP/MP/ATK/DEF bonus granted by [rarity].
+  final double rarityStatMultiplier;
+
+  /// Additive XP bonus fraction granted by [rarity].
+  final double rarityXpBonus;
+
+  /// Additive cottage/manor rent bonus fraction granted by [rarity].
+  final double rarityRentBonus;
+
   /// Cumulative lifetime monsters slain across prestige runs.
   int lifetimeKills;
 
@@ -1509,6 +1654,13 @@ class HeroEntity {
 
   /// Bonus cottage rent tribute percentage (`+5%` per Pioneer Star).
   double get pioneerRentBonus => pioneerStars.clamp(0, 5) * 0.05;
+
+  /// Combined XP multiplier from Pioneer Stars and Hero Rarity (GDD §11.6).
+  double get effectiveXpMultiplier =>
+      pioneerXpMultiplier * (1.0 + rarityXpBonus);
+
+  /// Combined cottage/manor rent bonus fraction from Pioneer Stars & Rarity.
+  double get effectiveRentBonus => pioneerRentBonus + rarityRentBonus;
 
   double _currentHp = 0.0;
   double _currentMp = 0.0;
@@ -1568,12 +1720,13 @@ class HeroEntity {
               classDef.hpMult *
               (1.0 + cozyBedsBonus) *
               pioneerStatMultiplier *
+              rarityStatMultiplier *
               (1.0 + skillTreeHpDefBonus))
           .round(),
     );
   }
 
-  /// Effective maximum MP including level growth, armor, class tier & Cozy Beds.
+  /// Effective maximum MP including level growth, armor, class tier, Rarity & Cozy Beds.
   int get maxMp {
     final int perLevel = switch (role) {
       HeroRole.squire => 3,
@@ -1584,12 +1737,13 @@ class HeroEntity {
     final int raw = baseMp + (level - 1) * perLevel + (equippedArmor?.mpBonus ?? 0);
     return math.max(
       1,
-      (raw * classDef.mpMult * (1.0 + cozyBedsBonus)).round(),
+      (raw * classDef.mpMult * (1.0 + cozyBedsBonus) * rarityStatMultiplier)
+          .round(),
     );
   }
 
   /// Effective attack power including level growth, weapon, Heirloom charm,
-  /// class evolution, Pioneer Stars, and Skill Tree bonuses.
+  /// class evolution, Pioneer Stars, Rarity, and Skill Tree bonuses.
   int get effectiveAtk {
     final int perLevel = switch (role) {
       HeroRole.squire => 2,
@@ -1607,13 +1761,17 @@ class HeroEntity {
             : skillTreeMagicBonus;
     return math.max(
       1,
-      (raw * classDef.atkMult * pioneerStatMultiplier * (1.0 + treeAtkBonus))
+      (raw *
+              classDef.atkMult *
+              pioneerStatMultiplier *
+              rarityStatMultiplier *
+              (1.0 + treeAtkBonus))
           .round(),
     );
   }
 
   /// Effective defense including level growth, armor, class evolution,
-  /// Pioneer Stars, and Skill Tree bonuses.
+  /// Pioneer Stars, Rarity, and Skill Tree bonuses.
   int get effectiveDef {
     final int raw = baseDef + (level - 1) + (equippedArmor?.defBonus ?? 0);
     return math.max(
@@ -1621,6 +1779,7 @@ class HeroEntity {
       (raw *
               classDef.defMult *
               pioneerStatMultiplier *
+              rarityStatMultiplier *
               (1.0 + skillTreeHpDefBonus))
           .round(),
     );

@@ -916,6 +916,7 @@ class StartingHeroConfig {
     required this.level,
     required this.pocketGold,
     required this.trait,
+    this.rarity = HeroRarity.common,
   });
 
   final String id;
@@ -924,6 +925,120 @@ class StartingHeroConfig {
   final int level;
   final int pocketGold;
   final PersonalityTrait trait;
+  final HeroRarity rarity;
+}
+
+/// Data-driven tuning configuration for the Inn Tavern Recruitment Board and
+/// Hero Rarity odds/multipliers (GDD §4.8 & §11.6).
+class TavernRecruitmentConfig {
+  /// Creates a Tavern recruitment configuration.
+  const TavernRecruitmentConfig({
+    required this.visitorSlots,
+    required this.maxPinnedVisitors,
+    required this.rotationMinSec,
+    required this.rotationMaxSec,
+    required this.baseHireCost,
+    required this.rosterSizeCostStep,
+    required this.starterRosterFloor,
+    required this.baseRefreshCost,
+    required this.refreshCostMultiplier,
+    required this.rarities,
+    required this.charterOdds,
+  });
+
+  /// Canonical GDD §4.8 / §11.6 defaults with `25g` base & `1.5x` manual refresh.
+  const TavernRecruitmentConfig.defaults()
+      : visitorSlots = 3,
+        maxPinnedVisitors = 1,
+        rotationMinSec = 45.0,
+        rotationMaxSec = 60.0,
+        baseHireCost = 50,
+        rosterSizeCostStep = 0.15,
+        starterRosterFloor = 2,
+        baseRefreshCost = 25,
+        refreshCostMultiplier = 1.5,
+        rarities = HeroRarityCatalog.defaults,
+        charterOdds = defaultCharterOdds;
+
+  /// Default Charter-scaled rarity probability table (`1★` through `5★`).
+  static const Map<int, Map<HeroRarity, double>> defaultCharterOdds =
+      <int, Map<HeroRarity, double>>{
+    1: <HeroRarity, double>{
+      HeroRarity.common: 0.88,
+      HeroRarity.rare: 0.11,
+      HeroRarity.epic: 0.01,
+      HeroRarity.legendary: 0.0,
+    },
+    2: <HeroRarity, double>{
+      HeroRarity.common: 0.76,
+      HeroRarity.rare: 0.19,
+      HeroRarity.epic: 0.045,
+      HeroRarity.legendary: 0.005,
+    },
+    3: <HeroRarity, double>{
+      HeroRarity.common: 0.62,
+      HeroRarity.rare: 0.26,
+      HeroRarity.epic: 0.10,
+      HeroRarity.legendary: 0.02,
+    },
+    4: <HeroRarity, double>{
+      HeroRarity.common: 0.48,
+      HeroRarity.rare: 0.32,
+      HeroRarity.epic: 0.15,
+      HeroRarity.legendary: 0.05,
+    },
+    5: <HeroRarity, double>{
+      HeroRarity.common: 0.35,
+      HeroRarity.rare: 0.35,
+      HeroRarity.epic: 0.21,
+      HeroRarity.legendary: 0.09,
+    },
+  };
+
+  /// Number of concurrent prospective applicants shown at the Inn.
+  final int visitorSlots;
+
+  /// Maximum applicants the player may pin across refreshes.
+  final int maxPinnedVisitors;
+
+  /// Minimum natural rotation timer in seconds.
+  final double rotationMinSec;
+
+  /// Maximum natural rotation timer in seconds.
+  final double rotationMaxSec;
+
+  /// Base hiring cost in Treasury gold for a Common 3rd hero.
+  final int baseHireCost;
+
+  /// Roster-size scaling step per hero above [starterRosterFloor].
+  final double rosterSizeCostStep;
+
+  /// Minimum starter hero count guaranteed at run start & prestige padding.
+  final int starterRosterFloor;
+
+  /// Base Treasury gold cost for a manual Tavern refresh.
+  final int baseRefreshCost;
+
+  /// Exponential multiplier applied to consecutive manual refreshes.
+  final double refreshCostMultiplier;
+
+  /// Per-tier rarity stat, XP, rent, cost, and starting-level tuning.
+  final Map<HeroRarity, HeroRarityTierConfig> rarities;
+
+  /// Rarity roll probabilities keyed by Town Charter Star Rank (`1..5`).
+  final Map<int, Map<HeroRarity, double>> charterOdds;
+
+  /// Returns the tier config for [rarity], falling back to canonical defaults.
+  HeroRarityTierConfig tierConfig(HeroRarity rarity) =>
+      rarities[rarity] ?? HeroRarityCatalog.byRarity(rarity);
+
+  /// Returns rarity odds for [charterStarRank] clamped to `1..5`.
+  Map<HeroRarity, double> oddsForCharter(int charterStarRank) {
+    final int clamped = charterStarRank.clamp(1, 5);
+    return charterOdds[clamped] ??
+        defaultCharterOdds[clamped] ??
+        defaultCharterOdds[1]!;
+  }
 }
 
 /// Monster archetype definition loaded from config JSON.
@@ -1007,6 +1122,7 @@ class GameConfig {
     this.charterTiers = CharterTierConfig.defaultTiers,
     this.buildableCatalog = BuildingBlueprintConfig.defaultV02Catalog,
     this.dungeons = const <DungeonConfig>[],
+    this.tavernRecruitment = const TavernRecruitmentConfig.defaults(),
   });
 
   final String version;
@@ -1022,6 +1138,7 @@ class GameConfig {
   final List<CharterTierConfig> charterTiers;
   final List<BuildingBlueprintConfig> buildableCatalog;
   final List<DungeonConfig> dungeons;
+  final TavernRecruitmentConfig tavernRecruitment;
 
   /// Parses and validates a JSON string from `assets/data/v01_config.json`.
   factory GameConfig.fromJsonString(String rawJson) {
@@ -1114,6 +1231,9 @@ class GameConfig {
         level: _reqInt(m, 'level', min: 1, max: 99),
         pocketGold: _reqInt(m, 'pocketGold', min: 0),
         trait: _parseTrait(_reqString(m, 'trait')),
+        rarity: m['rarity'] is String
+            ? _parseHeroRarity(m['rarity'] as String)
+            : HeroRarity.common,
       );
     }).toList(growable: false);
 
@@ -1211,6 +1331,13 @@ class GameConfig {
             .toList(growable: false)
         : const <DungeonConfig>[];
 
+    final TavernRecruitmentConfig tavernRecruitment =
+        json['tavernRecruitment'] is Map<String, Object?>
+            ? _parseTavernRecruitment(
+                json['tavernRecruitment'] as Map<String, Object?>,
+              )
+            : const TavernRecruitmentConfig.defaults();
+
     return GameConfig(
       version: version,
       simulation: simulation,
@@ -1225,6 +1352,7 @@ class GameConfig {
       charterTiers: charterTiers,
       buildableCatalog: buildableCatalog,
       dungeons: dungeons,
+      tavernRecruitment: tavernRecruitment,
     );
   }
 
@@ -1394,7 +1522,24 @@ class GameConfig {
       world: base.world,
       buildings: base.buildings,
       classes: base.classes,
-      startingHeroes: base.startingHeroes,
+      startingHeroes: const <StartingHeroConfig>[
+        StartingHeroConfig(
+          id: 'hero_1',
+          name: 'Gerald the Bold',
+          heroClass: HeroRole.squire,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.overconfident,
+        ),
+        StartingHeroConfig(
+          id: 'hero_2',
+          name: 'Pippa Sparkwhistle',
+          heroClass: HeroRole.apprentice,
+          level: 1,
+          pocketGold: 45,
+          trait: PersonalityTrait.dramaQueen,
+        ),
+      ],
       items: base.items,
       skills: base.skills,
       monsters: v04Monsters,
@@ -1402,6 +1547,7 @@ class GameConfig {
       charterTiers: base.charterTiers,
       buildableCatalog: BuildingBlueprintConfig.defaultV04Catalog,
       dungeons: defaultV04Dungeons,
+      tavernRecruitment: const TavernRecruitmentConfig.defaults(),
     );
   }
 
@@ -2979,6 +3125,166 @@ class GameConfig {
       'foodie' => PersonalityTrait.foodie,
       _ => throw FormatException('Unknown PersonalityTrait "$raw".'),
     };
+  }
+
+  static HeroRarity _parseHeroRarity(String raw) {
+    return switch (raw) {
+      'common' => HeroRarity.common,
+      'rare' => HeroRarity.rare,
+      'epic' => HeroRarity.epic,
+      'legendary' => HeroRarity.legendary,
+      _ => throw FormatException('Unknown HeroRarity "$raw".'),
+    };
+  }
+
+  static TavernRecruitmentConfig _parseTavernRecruitment(
+    Map<String, Object?> m,
+  ) {
+    final double rotMin = _optDouble(
+      m,
+      'rotationMinSec',
+      defaultValue: 45.0,
+      min: 5.0,
+      max: 600.0,
+    );
+    final double rotMax = _optDouble(
+      m,
+      'rotationMaxSec',
+      defaultValue: 60.0,
+      min: rotMin,
+      max: 600.0,
+    );
+
+    final Map<HeroRarity, HeroRarityTierConfig> rarities =
+        Map<HeroRarity, HeroRarityTierConfig>.from(HeroRarityCatalog.defaults);
+    final Object? rawRarities = m['rarities'];
+    if (rawRarities is Map<String, Object?>) {
+      for (final MapEntry<String, Object?> entry in rawRarities.entries) {
+        final HeroRarity rarity = _parseHeroRarity(entry.key);
+        final HeroRarityTierConfig fallback = HeroRarityCatalog.byRarity(rarity);
+        final Map<String, Object?> rm =
+            _asMap(entry.value, 'tavernRecruitment.rarities.${entry.key}');
+        final String displayName = rm['displayName'] is String &&
+                (rm['displayName'] as String).isNotEmpty
+            ? rm['displayName'] as String
+            : fallback.displayName;
+        rarities[rarity] = HeroRarityTierConfig(
+          rarity: rarity,
+          displayName: displayName,
+          statMultiplier: _optDouble(
+            rm,
+            'statMultiplier',
+            defaultValue: fallback.statMultiplier,
+            min: 0.5,
+            max: 5.0,
+          ),
+          xpBonus: _optDouble(
+            rm,
+            'xpBonus',
+            defaultValue: fallback.xpBonus,
+            min: 0.0,
+            max: 5.0,
+          ),
+          rentBonus: _optDouble(
+            rm,
+            'rentBonus',
+            defaultValue: fallback.rentBonus,
+            min: 0.0,
+            max: 5.0,
+          ),
+          hireCostMultiplier: _optDouble(
+            rm,
+            'hireCostMultiplier',
+            defaultValue: fallback.hireCostMultiplier,
+            min: 0.1,
+            max: 20.0,
+          ),
+          bonusStartingLevels: _optInt(
+            rm,
+            'bonusStartingLevels',
+            defaultValue: fallback.bonusStartingLevels,
+            min: 0,
+          ).clamp(0, 10),
+          accentColorHex: _optInt(
+            rm,
+            'accentColorHex',
+            defaultValue: fallback.accentColorHex,
+            min: 0,
+          ),
+        );
+      }
+    }
+
+    final Map<int, Map<HeroRarity, double>> charterOdds =
+        <int, Map<HeroRarity, double>>{
+      for (final MapEntry<int, Map<HeroRarity, double>> e
+          in TavernRecruitmentConfig.defaultCharterOdds.entries)
+        e.key: Map<HeroRarity, double>.from(e.value),
+    };
+    final Object? rawOdds = m['charterOdds'];
+    if (rawOdds is Map<String, Object?>) {
+      for (final MapEntry<String, Object?> entry in rawOdds.entries) {
+        final int? star = int.tryParse(entry.key);
+        if (star == null || star < 1 || star > 5) {
+          continue;
+        }
+        final Map<String, Object?> om =
+            _asMap(entry.value, 'tavernRecruitment.charterOdds.${entry.key}');
+        final Map<HeroRarity, double> parsed = <HeroRarity, double>{};
+        double total = 0.0;
+        for (final HeroRarity r in HeroRarity.values) {
+          final double w = _optDouble(
+            om,
+            r.name,
+            defaultValue: 0.0,
+            min: 0.0,
+            max: 100.0,
+          );
+          parsed[r] = w;
+          total += w;
+        }
+        if (total > 0.0) {
+          charterOdds[star] = <HeroRarity, double>{
+            for (final HeroRarity r in HeroRarity.values)
+              r: (parsed[r] ?? 0.0) / total,
+          };
+        }
+      }
+    }
+
+    return TavernRecruitmentConfig(
+      visitorSlots: _optInt(m, 'visitorSlots', defaultValue: 3, min: 1).clamp(1, 6),
+      maxPinnedVisitors:
+          _optInt(m, 'maxPinnedVisitors', defaultValue: 1, min: 0).clamp(0, 3),
+      rotationMinSec: rotMin,
+      rotationMaxSec: rotMax,
+      baseHireCost: _optInt(m, 'baseHireCost', defaultValue: 50, min: 0),
+      rosterSizeCostStep: _optDouble(
+        m,
+        'rosterSizeCostStep',
+        defaultValue: 0.15,
+        min: 0.0,
+        max: 2.0,
+      ),
+      starterRosterFloor:
+          _optInt(m, 'starterRosterFloor', defaultValue: 2, min: 1).clamp(1, 4),
+      baseRefreshCost: _optInt(m, 'baseRefreshCost', defaultValue: 25, min: 0),
+      refreshCostMultiplier: _optDouble(
+        m,
+        'refreshCostMultiplier',
+        defaultValue: 1.5,
+        min: 1.0,
+        max: 5.0,
+      ),
+      rarities: Map<HeroRarity, HeroRarityTierConfig>.unmodifiable(rarities),
+      charterOdds: Map<int, Map<HeroRarity, double>>.unmodifiable(
+        <int, Map<HeroRarity, double>>{
+          for (final MapEntry<int, Map<HeroRarity, double>> e
+              in charterOdds.entries)
+            e.key: Map<HeroRarity, double>.unmodifiable(e.value),
+        },
+      ),
+    );
   }
 
   static ItemType _parseItemType(String raw) {

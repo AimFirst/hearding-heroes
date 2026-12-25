@@ -12,6 +12,7 @@ import 'prestige_system.dart';
 import 'rescue_cart_system.dart';
 import 'save_snapshot.dart';
 import 'skill_tree.dart';
+import 'tavern_recruitment_system.dart';
 import 'town_layout.dart';
 import 'town_navigation.dart';
 
@@ -72,6 +73,10 @@ class SimulationEngine {
       config: config,
       combat: combat,
     );
+    tavernRecruitment = TavernRecruitmentSystem(
+      config: config.tavernRecruitment,
+      random: random,
+    );
 
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
@@ -122,9 +127,22 @@ class SimulationEngine {
           insideBuildingId: inn?.id,
           buildingVisitRemaining: 0.8 + i * 0.4,
           barkCooldown: 3.0 + i * 2.5,
+          rarity: sh.rarity,
+          rarityStatMultiplier:
+              config.tavernRecruitment.tierConfig(sh.rarity).statMultiplier,
+          rarityXpBonus: config.tavernRecruitment.tierConfig(sh.rarity).xpBonus,
+          rarityRentBonus:
+              config.tavernRecruitment.tierConfig(sh.rarity).rentBonus,
         ),
       );
     }
+
+    tavernRecruitment.rollInitialVisitors(
+      charterStarRank: charterStarRank,
+      buildings: buildings,
+      classes: config.classes,
+      existingHeroNames: heroes.map((HeroEntity h) => h.name),
+    );
 
     for (final MonsterCampConfig c in config.monsterCamps) {
       final bool unlocked = c.requiredCharterStar <= charterStarRank;
@@ -290,6 +308,10 @@ class SimulationEngine {
     dungeonSystem = DungeonSystem(
       config: config,
       combat: combat,
+    );
+    tavernRecruitment = TavernRecruitmentSystem(
+      config: config.tavernRecruitment,
+      random: random,
     );
     rescueCart = RescueCartEntity(
       innPosition: config.world.townCenter,
@@ -573,6 +595,12 @@ class SimulationEngine {
           math.max(0, hs.highestWeaponAtkThisRun),
           weapon?.atkBonus ?? 0,
         ),
+        rarity: hs.rarity,
+        rarityStatMultiplier:
+            config.tavernRecruitment.tierConfig(hs.rarity).statMultiplier,
+        rarityXpBonus: config.tavernRecruitment.tierConfig(hs.rarity).xpBonus,
+        rarityRentBonus:
+            config.tavernRecruitment.tierConfig(hs.rarity).rentBonus,
         classId: validClassId,
       )
         ..careerGoalClassId = validGoal
@@ -706,6 +734,39 @@ class SimulationEngine {
       dungeonPortals.add(portal);
     }
 
+    final TavernRecruitmentSaveSnapshot? savedTavern = town.tavern;
+    if (savedTavern != null && savedTavern.visitors.isNotEmpty) {
+      tavernRecruitment.restoreState(
+        restoredVisitors: savedTavern.visitors
+            .map(
+              (TavernVisitorSaveSnapshot vs) => TavernVisitor(
+                id: vs.id,
+                name: vs.name,
+                role: vs.role,
+                trait: vs.trait,
+                rarity: vs.rarity,
+                isPinned: vs.isPinned,
+              ),
+            )
+            .toList(growable: false),
+        savedRefreshTimerSec: savedTavern.refreshTimerSec,
+        savedRotationDurationSec: savedTavern.currentRotationDurationSec,
+        savedManualRefreshCount: savedTavern.manualRefreshCount,
+        savedNextVisitorSeq: savedTavern.nextVisitorSeq,
+        charterStarRank: charterStarRank,
+        buildings: buildings,
+        classes: config.classes,
+        existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      );
+    } else {
+      tavernRecruitment.rollInitialVisitors(
+        charterStarRank: charterStarRank,
+        buildings: buildings,
+        classes: config.classes,
+        existingHeroNames: heroes.map((HeroEntity h) => h.name),
+      );
+    }
+
     _ensureCampsOutsideWalls();
     for (final MonsterCamp camp in camps) {
       if (camp.isUnlocked) {
@@ -794,9 +855,33 @@ class SimulationEngine {
             recoveryNapTotal: math.max(0.0, h.recoveryNapTotal),
             needsHotCocoaFee: h.needsHotCocoaFee,
             wasKnockedOut: h.isKnockedOut || h.isCarriedByCart,
+            rarity: h.rarity,
           ),
         )
         .toList(growable: false);
+
+    final TavernRecruitmentSaveSnapshot tavernSnapshot =
+        TavernRecruitmentSaveSnapshot(
+      visitors: tavernRecruitment.visitors
+          .map(
+            (TavernVisitor v) => TavernVisitorSaveSnapshot(
+              id: v.id,
+              name: v.name,
+              role: v.role,
+              trait: v.trait,
+              rarity: v.rarity,
+              isPinned: v.isPinned,
+            ),
+          )
+          .toList(growable: false),
+      refreshTimerSec: math.max(0.0, tavernRecruitment.refreshTimerSec),
+      currentRotationDurationSec: math.max(
+        1.0,
+        tavernRecruitment.currentRotationDurationSec,
+      ),
+      manualRefreshCount: math.max(0, tavernRecruitment.manualRefreshCount),
+      nextVisitorSeq: math.max(1, tavernRecruitment.nextVisitorSeq),
+    );
 
     final List<String> sortedItems = unlockedItemIds.toList()..sort();
     final List<String> sortedSkills = researchedSkillIds.toList()..sort();
@@ -847,6 +932,7 @@ class SimulationEngine {
       buildings: buildingSnapshots,
       heroes: heroSnapshots,
       dungeonPortals: portalSnapshots,
+      tavern: tavernSnapshot,
     );
 
     return SaveSnapshot(
@@ -913,6 +999,9 @@ class SimulationEngine {
 
   /// Set-Piece Dungeon raid coordinator.
   late final DungeonSystem dungeonSystem;
+
+  /// Inn Tavern Recruitment Board managing rotating Tier-1 visitors & rarity.
+  late final TavernRecruitmentSystem tavernRecruitment;
 
   /// Player's Town Treasury gold (`>= 0`).
   int treasuryGold;
@@ -982,7 +1071,6 @@ class SimulationEngine {
   int _nextMonsterSeq = 1;
   int _nextBuildingSeq = 1;
   int _nextHeroSeq = 100;
-  double _recruitTimerSec = 18.0;
   double _landmarkTributeTimerSec = 10.0;
   double _caravanTariffTimerSec = 90.0;
 
@@ -1208,7 +1296,13 @@ class SimulationEngine {
       }
     }
     _tickBuildingPassiveIncome(dt);
-    _tickHeroRecruitment(dt);
+    tavernRecruitment.tick(
+      dt: dt,
+      charterStarRank: charterStarRank,
+      buildings: buildings,
+      classes: config.classes,
+      existingHeroNames: heroes.map((HeroEntity h) => h.name),
+    );
 
     // 6. Prevent outdoor heroes and monsters from stacking on top of each other.
     _resolveEntitySeparation(dt);
@@ -2060,7 +2154,6 @@ class SimulationEngine {
     _nextMonsterSeq = 1;
     _nextBuildingSeq = 1;
     _nextHeroSeq = 100;
-    _recruitTimerSec = 18.0;
     _landmarkTributeTimerSec = 10.0;
     _caravanTariffTimerSec = 90.0;
 
@@ -2118,6 +2211,12 @@ class SimulationEngine {
         pioneerStars: p.pioneerStars,
         lifetimeKills: p.lifetimeKills,
         heirloomAtkBonus: p.heirloomAtkBonus,
+        rarity: p.rarity,
+        rarityStatMultiplier:
+            config.tavernRecruitment.tierConfig(p.rarity).statMultiplier,
+        rarityXpBonus: config.tavernRecruitment.tierConfig(p.rarity).xpBonus,
+        rarityRentBonus:
+            config.tavernRecruitment.tierConfig(p.rarity).rentBonus,
         classId: p.classId,
       );
       for (final SkillDefinition skill in p.learnedSkills) {
@@ -2128,8 +2227,12 @@ class SimulationEngine {
       heroes.add(migrated);
     }
 
-    final int targetInitialCount = config.startingHeroes.length;
-    for (int i = 0; heroes.length < targetInitialCount && i < config.startingHeroes.length; i++) {
+    // Pad with Level-1 starters only if fewer than starterRosterFloor Pioneers
+    // migrated so the settlement is never soft-locked at launch (GDD §4.8).
+    final int targetInitialCount = config.tavernRecruitment.starterRosterFloor;
+    for (int i = 0;
+        heroes.length < targetInitialCount && i < config.startingHeroes.length;
+        i++) {
       final StartingHeroConfig sh = config.startingHeroes[i];
       final HeroClassConfig? cls = config.classes[sh.heroClass];
       if (cls == null) {
@@ -2164,9 +2267,22 @@ class SimulationEngine {
           insideBuildingId: inn?.id,
           buildingVisitRemaining: 0.8 + idx * 0.4,
           barkCooldown: 3.0 + idx * 2.5,
+          rarity: sh.rarity,
+          rarityStatMultiplier:
+              config.tavernRecruitment.tierConfig(sh.rarity).statMultiplier,
+          rarityXpBonus: config.tavernRecruitment.tierConfig(sh.rarity).xpBonus,
+          rarityRentBonus:
+              config.tavernRecruitment.tierConfig(sh.rarity).rentBonus,
         ),
       );
     }
+
+    tavernRecruitment.rollInitialVisitors(
+      charterStarRank: charterStarRank,
+      buildings: buildings,
+      classes: config.classes,
+      existingHeroNames: heroes.map((HeroEntity h) => h.name),
+    );
 
     monsters.clear();
     camps.clear();
@@ -2472,7 +2588,7 @@ class SimulationEngine {
         ? 0.0
         : pioneerCount * bonuses.veteranMentorshipPerPioneer;
     final double xpMult = wrMult *
-        killer.pioneerXpMultiplier *
+        killer.effectiveXpMultiplier *
         (1.0 + bonuses.globalXpBonus + trainingYardXp + mentorshipBonus);
     final int adjustedXp = (defeated.xpReward * xpMult).round();
     final bool leveledUp = killer.grantXp(adjustedXp);
@@ -2595,7 +2711,7 @@ class SimulationEngine {
         if (b.kind == BuildingKind.residentialLot && b.ownerHeroId != null) {
           for (final HeroEntity h in heroes) {
             if (h.id == b.ownerHeroId) {
-              pioneerRentScale += h.pioneerRentBonus;
+              pioneerRentScale += h.effectiveRentBonus;
               break;
             }
           }
@@ -2654,70 +2770,72 @@ class SimulationEngine {
     }
   }
 
-  void _tickHeroRecruitment(double dt) {
-    final int popCap = currentCharter.populationCap;
-    if (heroes.length >= popCap) {
-      _recruitTimerSec = 15.0;
-      return;
-    }
-    _recruitTimerSec -= dt;
-    if (_recruitTimerSec > 0.0) {
-      return;
-    }
-    _recruitTimerSec = 15.0;
+  /// Computes the Treasury gold hiring fee for [visitor] at current roster size.
+  int hireCostForVisitor(TavernVisitor visitor) {
+    return tavernRecruitment.computeHireCost(
+      rarity: visitor.rarity,
+      currentRosterCount: heroes.length,
+    );
+  }
 
-    final List<HeroRole> roleRotation = <HeroRole>[
-      if (config.classes.containsKey(HeroRole.squire)) HeroRole.squire,
-      if (config.classes.containsKey(HeroRole.apprentice)) HeroRole.apprentice,
-      if (config.classes.containsKey(HeroRole.scout)) HeroRole.scout,
-      if (config.classes.containsKey(HeroRole.acolyte)) HeroRole.acolyte,
-    ];
-    if (roleRotation.isEmpty) {
-      return;
+  /// Computes the starting level of [visitor] (Training Yard Lv. 5 + rarity bonus).
+  int startingLevelForVisitor(TavernVisitor visitor) {
+    return tavernRecruitment.startingLevelFor(
+      visitor.rarity,
+      charterStarRank: charterStarRank,
+      hasTrainingYard: buildings.containsKey('guild_training_yard'),
+    );
+  }
+
+  /// Returns `true` when [visitorId] can be hired immediately.
+  bool canHireVisitor(String visitorId) {
+    if (heroes.length >= currentCharter.populationCap) {
+      return false;
     }
-    final HeroRole chosenRole = roleRotation[heroes.length % roleRotation.length];
-    final HeroClassConfig? cls = config.classes[chosenRole];
+    final TavernVisitor? visitor = tavernRecruitment.findById(visitorId);
+    if (visitor == null) {
+      return false;
+    }
+    return treasuryGold >= hireCostForVisitor(visitor);
+  }
+
+  /// Hires [visitorId] from the Inn Visitor Board into the town roster.
+  /// Returns the newly spawned [HeroEntity], or `null` if blocked/unaffordable.
+  HeroEntity? hireTavernVisitor(String visitorId) {
+    if (heroes.length >= currentCharter.populationCap) {
+      return null;
+    }
+    final TavernVisitor? visitor = tavernRecruitment.findById(visitorId);
+    if (visitor == null) {
+      return null;
+    }
+    final HeroClassConfig? cls = config.classes[visitor.role];
     if (cls == null) {
-      return;
+      return null;
+    }
+    final int cost = hireCostForVisitor(visitor);
+    if (treasuryGold < cost) {
+      return null;
     }
 
-    const List<String> names = <String>[
-      'Alden Hearth',
-      'Lyra Windstep',
-      'Cedric Ironwood',
-      'Mira Dawnbloom',
-      'Garrick Stone',
-      'Elena Brightbow',
-      'Tomas Sunwarden',
-      'Nora Frostweave',
-      'Bram Oakshield',
-      'Sylvia Starling',
-      'Oren Emberhand',
-      'Faye Meadowbrook',
-      'Dorian Silverleaf',
-      'Tessa Goldcrest',
-      'Corin Mossfoot',
-      'Evelyn Highwater',
-    ];
+    treasuryGold = math.max(0, treasuryGold - cost);
+    tavernRecruitment.takeVisitor(visitorId);
+
     final int seq = _nextHeroSeq++;
-    final String heroName = names[seq % names.length];
-    final PersonalityTrait trait =
-        PersonalityTrait.values[seq % PersonalityTrait.values.length];
     final BuildingState? inn = buildings['inn_cozy_tavern'];
     final Vector2 innPos = inn?.position ?? config.world.townCenter;
-    final int recruitLevel =
-        (charterStarRank >= 3 && buildings.containsKey('guild_training_yard'))
-            ? 5
-            : 1;
+    final int startLevel = startingLevelForVisitor(visitor);
+    final HeroRarityTierConfig tier =
+        config.tavernRecruitment.tierConfig(visitor.rarity);
     final SkillTreeBonuses bonuses = skillBonuses;
 
     final HeroEntity recruit = HeroEntity(
       id: 'hero_recruit_$seq',
-      name: heroName,
-      role: chosenRole,
+      name: visitor.name,
+      role: visitor.role,
       aiRole: cls.aiRole,
-      trait: trait,
-      level: recruitLevel,
+      trait: visitor.trait,
+      level: startLevel,
       baseHp: cls.baseHp,
       baseMp: cls.baseMp,
       baseAtk: cls.baseAtk,
@@ -2736,6 +2854,10 @@ class SimulationEngine {
       insideBuildingId: inn?.id,
       buildingVisitRemaining: 1.5,
       cozyBedsBonus: inn?.totalBonus ?? 0.0,
+      rarity: visitor.rarity,
+      rarityStatMultiplier: tier.statMultiplier,
+      rarityXpBonus: tier.xpBonus,
+      rarityRentBonus: tier.rentBonus,
     )
       ..skillTreePhysicalAtkBonus = bonuses.physicalAtkBonus
       ..skillTreeMagicBonus = bonuses.magicHealBonus
@@ -2744,6 +2866,140 @@ class SimulationEngine {
     recruit.currentHp = recruit.maxHp.toDouble();
     recruit.currentMp = recruit.maxMp.toDouble();
     heroes.add(recruit);
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.heroHired,
+        position: innPos.clone(),
+        value: visitor.rarity.index,
+        text: 'Welcome, ${recruit.name}!',
+        entityId: recruit.id,
+      ),
+    );
+    return recruit;
+  }
+
+  /// Toggles the 1-slot Pin / Reserve Room lock on [visitorId].
+  bool togglePinTavernVisitor(String visitorId) {
+    return tavernRecruitment.togglePin(visitorId);
+  }
+
+  /// Pays Treasury gold to manually refresh all unpinned Tavern visitors.
+  /// Cost escalates by `refreshCostMultiplier` (`1.5x`) and resets on the next
+  /// natural 45–60s rotation.
+  bool refreshTavernVisitors() {
+    final int cost = tavernRecruitment.nextManualRefreshCost;
+    if (treasuryGold < cost) {
+      return false;
+    }
+    treasuryGold = math.max(0, treasuryGold - cost);
+    tavernRecruitment.manualRefresh(
+      charterStarRank: charterStarRank,
+      buildings: buildings,
+      classes: config.classes,
+      existingHeroNames: heroes.map((HeroEntity h) => h.name),
+    );
+    final Vector2 innPos =
+        buildings['inn_cozy_tavern']?.position ?? config.world.townCenter;
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.tavernRefreshed,
+        position: innPos.clone(),
+        value: cost,
+        text: 'New visitors arrived!',
+      ),
+    );
+    return true;
+  }
+
+  /// Returns a user-facing reason if [heroId] cannot currently be retired, or
+  /// `null` when cozy retirement is permitted.
+  String? retireBlockedReason(String heroId) {
+    HeroEntity? hero;
+    for (final HeroEntity h in heroes) {
+      if (h.id == heroId) {
+        hero = h;
+        break;
+      }
+    }
+    if (hero == null) {
+      return 'Hero not found';
+    }
+    if (heroes.length <= 1) {
+      return 'Last hero in town';
+    }
+    if (hero.activeDungeonId != null ||
+        hero.state == HeroState.dungeonMuster ||
+        hero.state == HeroState.dungeonCombat) {
+      return 'On a Dungeon raid';
+    }
+    return null;
+  }
+
+  /// Returns `true` when [heroId] may safely retire to the countryside.
+  bool canRetireHero(String heroId) => retireBlockedReason(heroId) == null;
+
+  /// Gracefully retires [heroId], freeing their population slot, vacating any
+  /// owned Cottage/Manor back to an empty lot, clearing monster aggro, and
+  /// removing them from the Inn Rescue Cart queue.
+  bool retireHero(String heroId) {
+    if (!canRetireHero(heroId)) {
+      return false;
+    }
+    final int idx = heroes.indexWhere((HeroEntity h) => h.id == heroId);
+    if (idx < 0) {
+      return false;
+    }
+    final HeroEntity hero = heroes.removeAt(idx);
+    final Vector2 farewellPos = hero.isInsideBuilding
+        ? (buildings[hero.insideBuildingId]?.position ?? hero.position)
+        : hero.position;
+
+    // Vacate owned Cottage or Manor cleanly.
+    bool vacatedHome = false;
+    for (final BuildingState b in buildings.values) {
+      if (b.kind == BuildingKind.residentialLot && b.ownerHeroId == heroId) {
+        b.housingTier = HousingTier.emptyLot;
+        b.ownerHeroId = null;
+        b.name = 'Hero Residential Lot';
+        b.rentTimerSec = 60.0;
+        vacatedHome = true;
+      }
+    }
+    if (vacatedHome) {
+      layoutVersion += 1;
+    }
+
+    // Clear any monster aggro locked onto the departing hero.
+    for (final MonsterEntity m in monsters) {
+      if (m.targetHeroId == heroId) {
+        m.clearAggro();
+      }
+    }
+
+    // Clean up any pending or active Rescue Cart dispatch for this hero.
+    rescueCart.queue.removeWhere((String id) => id == heroId);
+    if (rescueCart.targetHeroId == heroId) {
+      rescueCart.targetHeroId = null;
+      if (rescueCart.state == RescueCartState.dispatchedToHero ||
+          rescueCart.state == RescueCartState.returningToInn) {
+        final Vector2 innPos =
+            buildings['inn_cozy_tavern']?.position ?? config.world.townCenter;
+        rescueCart.state = rescueCart.position.distanceTo(innPos) <= 12.0
+            ? RescueCartState.idleAtInn
+            : RescueCartState.returningToInn;
+      }
+    }
+
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.heroRetired,
+        position: farewellPos.clone(),
+        text: 'Happy trails from ${hero.name.split(' ').first}!',
+        entityId: hero.id,
+      ),
+    );
+    return true;
   }
 
   void _spawnCampWave(MonsterCamp camp) {

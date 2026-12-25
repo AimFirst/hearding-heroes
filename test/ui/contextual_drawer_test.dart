@@ -344,6 +344,9 @@ void main() {
     expect(engine.treasuryGold, equals(4760));
 
     // Promote to 2-Star Charter -> Iron Greatsword (next tier) can now be unlocked.
+    if (engine.heroes.length < 3) {
+      engine.heroes.add(HeroEntity.createScout(id: 'test_scout_drawer'));
+    }
     for (int i = 0; i < 3; i++) {
       engine.heroes[i].level = 5;
     }

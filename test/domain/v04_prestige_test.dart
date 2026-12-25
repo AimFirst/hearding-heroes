@@ -9,6 +9,12 @@ void main() {
       engine.charterStarRank = 5;
       engine.activeTownGridSize = 24;
       engine.treasuryGold = 50000;
+      if (!engine.heroes.any((HeroEntity h) => h.role == HeroRole.scout)) {
+        engine.heroes.add(HeroEntity.createScout(id: 'test_scout_roster'));
+      }
+      if (!engine.heroes.any((HeroEntity h) => h.role == HeroRole.acolyte)) {
+        engine.heroes.add(HeroEntity.createAcolyte(id: 'test_acolyte_roster'));
+      }
       for (final HeroEntity h in engine.heroes) {
         h.level = 30;
         h.potions = h.maxPotions;

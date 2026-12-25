@@ -1275,6 +1275,42 @@ class VfxFactory {
             duration: 1.3,
           ),
         );
+      case dom.SimulationEventType.heroHired:
+        final bool isRarePlus = event.value >= dom.HeroRarity.rare.index;
+        if (isRarePlus) {
+          world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        }
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: switch (event.value) {
+              3 => const Color(0xFFFFD54F),
+              2 => const Color(0xFFCE93D8),
+              1 => const Color(0xFF64B5F6),
+              _ => const Color(0xFFFFF8E1),
+            },
+            fontSize: isRarePlus ? 13.0 : 11.5,
+            duration: 1.4,
+          ),
+        );
+      case dom.SimulationEventType.heroRetired:
+        world.add(
+          FloatingBarkComponent(
+            position: pos + Vector2(0, -44),
+            text: event.text,
+          ),
+        );
+      case dom.SimulationEventType.tavernRefreshed:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -36),
+            text: event.text,
+            color: const Color(0xFFFFE082),
+            fontSize: 11.0,
+            duration: 1.0,
+          ),
+        );
     }
   }
 }

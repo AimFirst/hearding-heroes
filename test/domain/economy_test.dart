@@ -285,6 +285,9 @@ void main() {
     expect(squire.equippedWeapon?.id, equals('wpn_bronze_sword'));
 
     // 6. Promoting to 2* Charter enforces sequential tier unlocks and host building gates.
+    if (engine.heroes.length < 3) {
+      engine.heroes.add(HeroEntity.createScout(id: 'test_scout_econ'));
+    }
     for (int i = 0; i < 3; i++) {
       engine.heroes[i].level = 5;
     }

@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import '../domain/domain.dart';
+
 /// Shared color palette for Herding Heroes cozy dark-oak & warm-brass UI.
 class AppColors {
   AppColors._();
@@ -86,6 +88,26 @@ class AppColors {
       5 => 'V',
       _ => '$tierIndex',
     };
+  }
+
+  /// Returns canonical border/badge color for a [HeroRarity] tier.
+  static Color rarityColor(HeroRarity rarity) {
+    return Color(HeroRarityCatalog.byRarity(rarity).accentColorHex);
+  }
+
+  /// Returns soft tinted surface fill for a [HeroRarity] card or pill.
+  static Color rarityBgColor(HeroRarity rarity) {
+    return switch (rarity) {
+      HeroRarity.common => const Color(0xFF2D231B),
+      HeroRarity.rare => const Color(0xFF1A2938),
+      HeroRarity.epic => const Color(0xFF2C1D35),
+      HeroRarity.legendary => const Color(0xFF3A2D14),
+    };
+  }
+
+  /// Returns display label for a [HeroRarity] tier.
+  static String rarityLabel(HeroRarity rarity) {
+    return HeroRarityCatalog.byRarity(rarity).displayName;
   }
 }
 

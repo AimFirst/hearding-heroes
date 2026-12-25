@@ -157,7 +157,7 @@ void main() {
     expect(find.text('150k'), findsOneWidget);
     expect(find.text('25◆'), findsOneWidget);
     expect(find.text('999♛'), findsOneWidget);
-    expect(find.text('4/4 • 0 Rest'), findsOneWidget);
+    expect(find.text('2/4 • 0 Rest'), findsOneWidget);
     expect(find.text('FR 2 • Autumn Highlands'), findsOneWidget);
     expect(find.byKey(const Key('hud_build_badge')), findsOneWidget);
     expect(find.text('Skills'), findsOneWidget);

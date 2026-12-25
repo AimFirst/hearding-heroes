@@ -306,6 +306,7 @@ class HeroSaveSnapshot {
     required this.recoveryNapTotal,
     required this.needsHotCocoaFee,
     required this.wasKnockedOut,
+    this.rarity = HeroRarity.common,
   });
 
   final String id;
@@ -314,6 +315,7 @@ class HeroSaveSnapshot {
   final HeroClassId classId;
   final HeroClassId? careerGoalClassId;
   final PersonalityTrait trait;
+  final HeroRarity rarity;
   final int level;
   final int xp;
   final int pocketGold;
@@ -341,6 +343,7 @@ class HeroSaveSnapshot {
         'classId': classId.name,
         'careerGoalClassId': careerGoalClassId?.name,
         'trait': trait.name,
+        'rarity': rarity.name,
         'level': level,
         'xp': xp,
         'pocketGold': pocketGold,
@@ -396,6 +399,11 @@ class HeroSaveSnapshot {
         raw['trait'],
         PersonalityTrait.values,
         fallback: PersonalityTrait.overconfident,
+      ),
+      rarity: _readEnum<HeroRarity>(
+        raw['rarity'],
+        HeroRarity.values,
+        fallback: HeroRarity.common,
       ),
       level: _readInt(raw['level'], fallback: 1, min: 1, max: 999),
       xp: _readInt(raw['xp'], fallback: 0, min: 0),
@@ -472,6 +480,135 @@ class DungeonPortalSaveSnapshot {
   }
 }
 
+/// Persisted state for a single applicant on the Inn Tavern Visitor Board.
+class TavernVisitorSaveSnapshot {
+  /// Creates a Tavern visitor save snapshot.
+  const TavernVisitorSaveSnapshot({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.trait,
+    required this.rarity,
+    required this.isPinned,
+  });
+
+  final String id;
+  final String name;
+  final HeroRole role;
+  final PersonalityTrait trait;
+  final HeroRarity rarity;
+  final bool isPinned;
+
+  /// Serializes this visitor snapshot to a JSON-compatible map.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'name': name,
+        'role': role.name,
+        'trait': trait.name,
+        'rarity': rarity.name,
+        'isPinned': isPinned,
+      };
+
+  /// Parses and sanitizes a visitor snapshot from [raw], or `null` if invalid.
+  static TavernVisitorSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final String id = _readString(raw['id']);
+    if (id.isEmpty) {
+      return null;
+    }
+    final String name = _readString(raw['name'], fallback: 'Adventurer');
+    return TavernVisitorSaveSnapshot(
+      id: id,
+      name: name.isEmpty ? 'Adventurer' : name,
+      role: _readEnum<HeroRole>(
+        raw['role'],
+        HeroRole.values,
+        fallback: HeroRole.squire,
+      ),
+      trait: _readEnum<PersonalityTrait>(
+        raw['trait'],
+        PersonalityTrait.values,
+        fallback: PersonalityTrait.overconfident,
+      ),
+      rarity: _readEnum<HeroRarity>(
+        raw['rarity'],
+        HeroRarity.values,
+        fallback: HeroRarity.common,
+      ),
+      isPinned: _readBool(raw['isPinned'], fallback: false),
+    );
+  }
+}
+
+/// Persisted state of the Inn Tavern Recruitment Board (`schemaVersion: 2`).
+class TavernRecruitmentSaveSnapshot {
+  /// Creates a Tavern recruitment save snapshot.
+  const TavernRecruitmentSaveSnapshot({
+    required this.visitors,
+    required this.refreshTimerSec,
+    required this.currentRotationDurationSec,
+    required this.manualRefreshCount,
+    required this.nextVisitorSeq,
+  });
+
+  final List<TavernVisitorSaveSnapshot> visitors;
+  final double refreshTimerSec;
+  final double currentRotationDurationSec;
+  final int manualRefreshCount;
+  final int nextVisitorSeq;
+
+  /// Serializes this Tavern board snapshot to a JSON-compatible map.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'visitors': visitors
+            .map((TavernVisitorSaveSnapshot v) => v.toJson())
+            .toList(growable: false),
+        'refreshTimerSec': refreshTimerSec,
+        'currentRotationDurationSec': currentRotationDurationSec,
+        'manualRefreshCount': manualRefreshCount,
+        'nextVisitorSeq': nextVisitorSeq,
+      };
+
+  /// Parses and clamps a Tavern board snapshot from [raw], or `null` if invalid.
+  static TavernRecruitmentSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final List<TavernVisitorSaveSnapshot> visitors =
+        <TavernVisitorSaveSnapshot>[];
+    final Object? rawVisitors = raw['visitors'];
+    if (rawVisitors is List<Object?>) {
+      for (final Object? entry in rawVisitors) {
+        final TavernVisitorSaveSnapshot? parsed =
+            TavernVisitorSaveSnapshot.tryFromJson(entry);
+        if (parsed != null) {
+          visitors.add(parsed);
+        }
+      }
+    }
+    return TavernRecruitmentSaveSnapshot(
+      visitors: List<TavernVisitorSaveSnapshot>.unmodifiable(visitors),
+      refreshTimerSec: _readDouble(
+        raw['refreshTimerSec'],
+        fallback: 45.0,
+        min: 0.0,
+        max: 600.0,
+      ),
+      currentRotationDurationSec: _readDouble(
+        raw['currentRotationDurationSec'],
+        fallback: 45.0,
+        min: 1.0,
+        max: 600.0,
+      ),
+      manualRefreshCount:
+          _readInt(raw['manualRefreshCount'], fallback: 0, min: 0, max: 1000),
+      nextVisitorSeq:
+          _readInt(raw['nextVisitorSeq'], fallback: 1, min: 1),
+    );
+  }
+}
+
 /// Persisted run-scoped town economy, Charter, building, hero, and portal state.
 class TownSaveSnapshot {
   /// Creates a town state snapshot.
@@ -493,6 +630,7 @@ class TownSaveSnapshot {
     required this.buildings,
     required this.heroes,
     required this.dungeonPortals,
+    this.tavern,
   });
 
   final int treasuryGold;
@@ -512,6 +650,7 @@ class TownSaveSnapshot {
   final List<BuildingSaveSnapshot> buildings;
   final List<HeroSaveSnapshot> heroes;
   final List<DungeonPortalSaveSnapshot> dungeonPortals;
+  final TavernRecruitmentSaveSnapshot? tavern;
 
   /// Serializes this town snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -538,6 +677,7 @@ class TownSaveSnapshot {
         'dungeonPortals': dungeonPortals
             .map((DungeonPortalSaveSnapshot p) => p.toJson())
             .toList(growable: false),
+        'tavern': tavern?.toJson(),
       };
 
   /// Parses and clamps a town state snapshot from [raw].
@@ -610,6 +750,7 @@ class TownSaveSnapshot {
       buildings: List<BuildingSaveSnapshot>.unmodifiable(buildings),
       heroes: List<HeroSaveSnapshot>.unmodifiable(heroes),
       dungeonPortals: List<DungeonPortalSaveSnapshot>.unmodifiable(portals),
+      tavern: TavernRecruitmentSaveSnapshot.tryFromJson(raw['tavern']),
     );
   }
 }
@@ -641,7 +782,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -768,10 +909,42 @@ class SaveSnapshot {
       accountMeta: AccountMetaSnapshot.fromJson(rawMeta),
       town: TownSaveSnapshot.fromJson(rawTown),
       preferences: preferences,
-      checksum: rawChecksum is String && rawChecksum.isNotEmpty
+      checksum: rawVersion == currentSchemaVersion &&
+              rawChecksum is String &&
+              rawChecksum.isNotEmpty
           ? rawChecksum
           : null,
     );
+  }
+
+  /// Migrates a validated `schemaVersion: 1` envelope forward to `v2`:
+  /// defaults every legacy hero's `rarity` to `'common'` and initializes
+  /// `town.tavern` to `null` (so hydration rolls 3 fresh Tavern visitors).
+  static Map<String, Object?> migrateV1ToV2(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      final Object? rawHeroes = townCopy['heroes'];
+      if (rawHeroes is List<Object?>) {
+        final List<Object?> migratedHeroes = <Object?>[];
+        for (final Object? entry in rawHeroes) {
+          if (entry is Map<Object?, Object?>) {
+            final Map<String, Object?> heroCopy = _normalizeStringKeyMap(entry);
+            final Object? existingRarity = heroCopy['rarity'];
+            if (existingRarity is! String || existingRarity.isEmpty) {
+              heroCopy['rarity'] = HeroRarity.common.name;
+            }
+            migratedHeroes.add(heroCopy);
+          }
+        }
+        townCopy['heroes'] = migratedHeroes;
+      }
+      townCopy.putIfAbsent('tavern', () => null);
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 2;
+    return out;
   }
 
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
@@ -779,10 +952,13 @@ class SaveSnapshot {
     Map<String, Object?> envelope,
     int fromVersion,
   ) {
-    final Map<String, Object?> current = envelope;
-    final int version = fromVersion;
+    Map<String, Object?> current = envelope;
+    int version = fromVersion;
     while (version < currentSchemaVersion) {
       switch (version) {
+        case 1:
+          current = migrateV1ToV2(current);
+          version = 2;
         default:
           return null;
       }

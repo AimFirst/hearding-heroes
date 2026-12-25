@@ -210,6 +210,15 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.charterFounded:
       case dom.SimulationEventType.skillNodeUnlocked:
         _playSfx('sfx_promotion_fanfare.wav', volume: 0.65, minIntervalMs: 250);
+      case dom.SimulationEventType.heroHired:
+        if (event.value >= dom.HeroRarity.epic.index) {
+          _playSfx('sfx_promotion_fanfare.wav', volume: 0.55, minIntervalMs: 200);
+        } else {
+          _playSfx('sfx_coin_chime.wav', volume: 0.42, minIntervalMs: 140);
+        }
+      case dom.SimulationEventType.heroRetired:
+      case dom.SimulationEventType.tavernRefreshed:
+        _playSfx('sfx_ui_click.wav', volume: 0.35, minIntervalMs: 100);
       case dom.SimulationEventType.dungeonHornSounded:
         _playSfx('sfx_expedition_horn.wav', volume: 0.65, minIntervalMs: 300);
       case dom.SimulationEventType.dungeonCleared:

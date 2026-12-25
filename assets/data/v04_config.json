@@ -675,7 +675,8 @@
       "heroClass": "squire",
       "level": 1,
       "pocketGold": 45,
-      "trait": "overconfident"
+      "trait": "overconfident",
+      "rarity": "common"
     },
     {
       "id": "hero_2",
@@ -683,25 +684,91 @@
       "heroClass": "apprentice",
       "level": 1,
       "pocketGold": 45,
-      "trait": "dramaQueen"
-    },
-    {
-      "id": "hero_3",
-      "name": "Rowan Swiftarrow",
-      "heroClass": "scout",
-      "level": 1,
-      "pocketGold": 45,
-      "trait": "pennyPincher"
-    },
-    {
-      "id": "hero_4",
-      "name": "Clara Sunveil",
-      "heroClass": "acolyte",
-      "level": 1,
-      "pocketGold": 45,
-      "trait": "foodie"
+      "trait": "dramaQueen",
+      "rarity": "common"
     }
   ],
+  "tavernRecruitment": {
+    "visitorSlots": 3,
+    "maxPinnedVisitors": 1,
+    "rotationMinSec": 45.0,
+    "rotationMaxSec": 60.0,
+    "baseHireCost": 50,
+    "rosterSizeCostStep": 0.15,
+    "starterRosterFloor": 2,
+    "baseRefreshCost": 25,
+    "refreshCostMultiplier": 1.5,
+    "rarities": {
+      "common": {
+        "displayName": "Common",
+        "statMultiplier": 1.0,
+        "xpBonus": 0.0,
+        "rentBonus": 0.0,
+        "hireCostMultiplier": 1.0,
+        "bonusStartingLevels": 0,
+        "accentColorHex": 4291660363
+      },
+      "rare": {
+        "displayName": "Rare",
+        "statMultiplier": 1.08,
+        "xpBonus": 0.05,
+        "rentBonus": 0.0,
+        "hireCostMultiplier": 1.6,
+        "bonusStartingLevels": 0,
+        "accentColorHex": 4284790262
+      },
+      "epic": {
+        "displayName": "Epic",
+        "statMultiplier": 1.16,
+        "xpBonus": 0.1,
+        "rentBonus": 0.1,
+        "hireCostMultiplier": 2.8,
+        "bonusStartingLevels": 0,
+        "accentColorHex": 4291728344
+      },
+      "legendary": {
+        "displayName": "Legendary",
+        "statMultiplier": 1.25,
+        "xpBonus": 0.15,
+        "rentBonus": 0.15,
+        "hireCostMultiplier": 4.5,
+        "bonusStartingLevels": 1,
+        "accentColorHex": 4294956367
+      }
+    },
+    "charterOdds": {
+      "1": {
+        "common": 0.88,
+        "rare": 0.11,
+        "epic": 0.01,
+        "legendary": 0.0
+      },
+      "2": {
+        "common": 0.76,
+        "rare": 0.19,
+        "epic": 0.045,
+        "legendary": 0.005
+      },
+      "3": {
+        "common": 0.62,
+        "rare": 0.26,
+        "epic": 0.1,
+        "legendary": 0.02
+      },
+      "4": {
+        "common": 0.48,
+        "rare": 0.32,
+        "epic": 0.15,
+        "legendary": 0.05
+      },
+      "5": {
+        "common": 0.35,
+        "rare": 0.35,
+        "epic": 0.21,
+        "legendary": 0.09
+      }
+    }
+  },
   "items": [
     {
       "id": "potion_minor_hp",

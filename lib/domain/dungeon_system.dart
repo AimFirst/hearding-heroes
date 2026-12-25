@@ -780,7 +780,7 @@ class DungeonSystem {
           final int gold = (defeated.goldDrop * mult).round();
           final double xpMult = (isWellRested ? 1.25 : 1.0) *
               globalXpMultiplier *
-              killer.pioneerXpMultiplier;
+              killer.effectiveXpMultiplier;
           final int xp = (defeated.xpReward * xpMult).round();
           killer.pocketGold += gold;
           final bool leveledUp = killer.grantXp(xp);
