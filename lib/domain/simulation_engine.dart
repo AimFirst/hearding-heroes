@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'biome_theme.dart';
 import 'combat_system.dart';
 import 'config.dart';
+import 'curio_wagon_system.dart';
 import 'dungeon_system.dart';
 import 'economy_system.dart';
 import 'golden_wilds_system.dart';
@@ -79,6 +80,7 @@ class SimulationEngine {
       random: random,
     );
     goldenWilds = GoldenWildsSystem(random: random);
+    curioWagon = CurioWagonSystem(random: random);
 
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
@@ -147,6 +149,7 @@ class SimulationEngine {
       excludedMythicIds: activeMythicIds,
     );
     goldenWilds.resetForNewCharter();
+    curioWagon.resetForNewCharter();
 
     for (final MonsterCampConfig c in config.monsterCamps) {
       final bool unlocked = c.requiredCharterStar <= charterStarRank;
@@ -291,6 +294,11 @@ class SimulationEngine {
       }
     }
     meta.starlightPolish = math.max(0, metaSnap.starlightPolish);
+    meta.relicVault.replaceState(
+      copies: metaSnap.relicVaultCopies,
+      activeIds: metaSnap.activeRelicIds,
+      maxSlots: meta.skillTree.computeBonuses().relicPedestalCapacity,
+    );
     return meta;
   }
 
@@ -324,6 +332,7 @@ class SimulationEngine {
       random: random,
     );
     goldenWilds = GoldenWildsSystem(random: random);
+    curioWagon = CurioWagonSystem(random: random);
     rescueCart = RescueCartEntity(
       innPosition: config.world.townCenter,
       speed: config.simulation.rescueCartSpeedPxPerSec,
@@ -352,7 +361,13 @@ class SimulationEngine {
       ..clear()
       ..addAll(nextMeta.recruitedMythicIds);
     accountMeta.starlightPolish = nextMeta.starlightPolish;
+    accountMeta.relicVault.replaceState(
+      copies: nextMeta.relicVault.copiesByRelicId,
+      activeIds: nextMeta.relicVault.activeRelicIds,
+      maxSlots: nextMeta.skillTree.computeBonuses().relicPedestalCapacity,
+    );
     goldenWilds.resetForNewCharter();
+    curioWagon.resetForNewCharter();
 
     _pendingEvents.clear();
     unlockedItemIds.clear();
@@ -799,6 +814,29 @@ class SimulationEngine {
       );
     }
 
+    final CurioWagonSaveSnapshot? savedCurio = town.curioWagon;
+    if (savedCurio != null) {
+      curioWagon.restoreState(
+        savedIsVisiting: savedCurio.isVisiting,
+        savedTimerSec: savedCurio.timerSec,
+        savedManualSummonCount: savedCurio.manualSummonCount,
+        savedNextOfferSeq: savedCurio.nextOfferSeq,
+        savedOffers: savedCurio.offers
+            .map(
+              (CurioOfferSaveSnapshot o) => CurioOffer(
+                id: o.id,
+                relicId: o.relicId,
+                price: o.price,
+                isPinned: o.isPinned,
+                isPurchased: o.isPurchased,
+              ),
+            )
+            .toList(growable: false),
+      );
+    } else {
+      curioWagon.resetForNewCharter();
+    }
+
     _ensureCampsOutsideWalls();
     for (final MonsterCamp camp in camps) {
       if (camp.isUnlocked) {
@@ -953,6 +991,28 @@ class SimulationEngine {
       recruitedMythicIds:
           (accountMeta.recruitedMythicIds.toList()..sort()),
       starlightPolish: math.max(0, accountMeta.starlightPolish),
+      relicVaultCopies:
+          Map<String, int>.from(accountMeta.relicVault.copiesByRelicId),
+      activeRelicIds:
+          List<String>.from(accountMeta.relicVault.activeRelicIds),
+    );
+
+    final CurioWagonSaveSnapshot curioSnapshot = CurioWagonSaveSnapshot(
+      isVisiting: curioWagon.isVisiting,
+      timerSec: math.max(0.0, curioWagon.timerSec),
+      manualSummonCount: math.max(0, curioWagon.manualSummonCount),
+      nextOfferSeq: math.max(1, curioWagon.nextOfferSeq),
+      offers: curioWagon.offers
+          .map(
+            (CurioOffer o) => CurioOfferSaveSnapshot(
+              id: o.id,
+              relicId: o.relicId,
+              price: math.max(0, o.price),
+              isPinned: o.isPinned,
+              isPurchased: o.isPurchased,
+            ),
+          )
+          .toList(growable: false),
     );
 
     final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
@@ -977,6 +1037,7 @@ class SimulationEngine {
       heroes: heroSnapshots,
       dungeonPortals: portalSnapshots,
       tavern: tavernSnapshot,
+      curioWagon: curioSnapshot,
     );
 
     return SaveSnapshot(
@@ -1049,6 +1110,16 @@ class SimulationEngine {
 
   /// Periodic Golden Wilds rare sightings rewarding Starlight Polish.
   late final GoldenWildsSystem goldenWilds;
+
+  /// Periodic Traveling Curio Wagon parked at the Plaza selling Town Relics.
+  late final CurioWagonSystem curioWagon;
+
+  /// Aggregated bonuses from all currently equipped active Town Relics.
+  TownRelicBonuses get activeRelicBonuses =>
+      accountMeta.relicVault.computeActiveBonuses();
+
+  /// Maximum active Relic Pedestal slots (`2` base + `3` Skill Tree = `5`).
+  int get relicPedestalCapacity => skillBonuses.relicPedestalCapacity;
 
   /// Account-persistent Starlight Polish currency (`>= 0`).
   int get starlightPolish => accountMeta.starlightPolish;
@@ -1252,7 +1323,28 @@ class SimulationEngine {
     }
 
     // 1. Advance all heroes' daily FSMs and combat actions.
-    final SkillTreeBonuses bonuses = skillBonuses;
+    final SkillTreeBonuses baseBonuses = skillBonuses;
+    final TownRelicBonuses rBonuses = activeRelicBonuses;
+    final SkillTreeBonuses bonuses = SkillTreeBonuses(
+      physicalAtkBonus: baseBonuses.physicalAtkBonus,
+      hpDefBonus: baseBonuses.hpDefBonus,
+      speedBonus: baseBonuses.speedBonus,
+      martialSkillPotencyBonus: baseBonuses.martialSkillPotencyBonus,
+      magicHealBonus: baseBonuses.magicHealBonus,
+      cooldownReduction: baseBonuses.cooldownReduction,
+      potionRecoveryBonus:
+          baseBonuses.potionRecoveryBonus + rBonuses.recoverySpeedBonus,
+      mysticSkillPotencyBonus: baseBonuses.mysticSkillPotencyBonus,
+      seedCapitalGold: baseBonuses.seedCapitalGold,
+      salesTaxBonus: baseBonuses.salesTaxBonus + rBonuses.salesTaxBonus,
+      globalXpBonus: baseBonuses.globalXpBonus + rBonuses.xpBonus,
+      microUpgradeCostDiscount: baseBonuses.microUpgradeCostDiscount,
+      lootGoldBonus: baseBonuses.lootGoldBonus + rBonuses.goldDropBonus,
+      caravanSlotCapacity: baseBonuses.caravanSlotCapacity,
+      relicPedestalCapacity: baseBonuses.relicPedestalCapacity,
+      veteranMentorshipPerPioneer: baseBonuses.veteranMentorshipPerPioneer,
+      heirloomEnchantUnlocked: baseBonuses.heirloomEnchantUnlocked,
+    );
     for (final HeroEntity hero in heroes) {
       heroAi.tickHero(
         hero: hero,
@@ -1320,6 +1412,7 @@ class SimulationEngine {
             abyssalClearsThisRun += 1;
             accountMeta.totalAbyssalClears += 1;
           }
+          _handleDungeonRelicDrop(clearedConfig);
         },
       );
     }
@@ -1382,6 +1475,12 @@ class SimulationEngine {
       classes: config.classes,
       existingHeroNames: heroes.map((HeroEntity h) => h.name),
       excludedMythicIds: activeMythicIds,
+    );
+    curioWagon.tick(
+      dt: dt,
+      charterStarRank: charterStarRank,
+      plazaPos: config.world.townCenter,
+      events: _pendingEvents,
     );
 
     // 6. Prevent outdoor heroes and monsters from stacking on top of each other.
@@ -2371,6 +2470,7 @@ class SimulationEngine {
       excludedMythicIds: activeMythicIds,
     );
     goldenWilds.resetForNewCharter();
+    curioWagon.resetForNewCharter();
 
     monsters.clear();
     camps.clear();
@@ -2428,16 +2528,134 @@ class SimulationEngine {
 
   void _syncHeroSkillBonuses() {
     final SkillTreeBonuses b = skillBonuses;
+    final TownRelicBonuses r = activeRelicBonuses;
     for (final HeroEntity h in heroes) {
       final int prevMaxHp = h.maxHp;
       h.skillTreePhysicalAtkBonus = b.physicalAtkBonus;
       h.skillTreeMagicBonus = b.magicHealBonus;
       h.skillTreeHpDefBonus = b.hpDefBonus;
       h.skillTreeSpeedBonus = b.speedBonus;
+      h.relicAtkBonus = r.heroAtkBonus;
+      h.relicHpDefBonus = r.heroDefHpBonus;
+      h.relicBossDamageBonus = r.bossDamageBonus;
       if (h.maxHp > prevMaxHp && !h.isKnockedOut && !h.isDungeonDowned) {
         h.currentHp += (h.maxHp - prevMaxHp).toDouble();
+      } else if (h.currentHp > h.maxHp) {
+        h.currentHp = h.maxHp.toDouble();
       }
     }
+  }
+
+  void _handleDungeonRelicDrop(DungeonConfig clearedConfig) {
+    final TownRelicDefinition? relic =
+        TownRelicCatalog.forDungeon(clearedConfig.id);
+    if (relic == null) {
+      return;
+    }
+    final bool owned = accountMeta.relicVault.ownsRelic(relic.id);
+    if (owned && _random.nextDouble() >= 0.30) {
+      return;
+    }
+    final RelicAcquireResult res =
+        accountMeta.relicVault.addRelicCopy(relic.id);
+    if (res.isOverflow) {
+      treasuryGold += res.overflowGold;
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.relicUpgraded,
+          position: clearedConfig.position.clone(),
+          value: res.overflowGold,
+          text: 'Max Relic! +${res.overflowGold}g',
+          entityId: relic.id,
+        ),
+      );
+      return;
+    }
+    _syncHeroSkillBonuses();
+    _pendingEvents.add(
+      SimulationEvent(
+        type: res.isNewDiscovery
+            ? SimulationEventType.relicDiscovered
+            : SimulationEventType.relicUpgraded,
+        position: clearedConfig.position.clone(),
+        value: res.newStar,
+        text: res.isNewDiscovery
+            ? 'Relic: ${relic.name}!'
+            : (res.leveledStar
+                ? '${relic.name} ★${res.newStar}!'
+                : '+1 ${relic.name} Copy'),
+        entityId: relic.id,
+      ),
+    );
+  }
+
+  /// Hot-swaps [relicId] onto or off an active Relic Pedestal (`2..5` slots).
+  bool toggleEquipRelic(String relicId) {
+    final bool ok = accountMeta.relicVault
+        .toggleEquipRelic(relicId, relicPedestalCapacity);
+    if (ok) {
+      _syncHeroSkillBonuses();
+    }
+    return ok;
+  }
+
+  /// Purchases [offerId] from the Traveling Curio Wagon using Treasury gold.
+  RelicAcquireResult? buyCurioOffer(String offerId) {
+    if (!curioWagon.isVisiting) {
+      return null;
+    }
+    final CurioOffer? offer = curioWagon.findOffer(offerId);
+    if (offer == null || treasuryGold < offer.price) {
+      return null;
+    }
+    final TownRelicDefinition? relic = TownRelicCatalog.byId(offer.relicId);
+    if (relic == null) {
+      return null;
+    }
+    treasuryGold -= offer.price;
+    curioWagon.markPurchased(offerId);
+    final RelicAcquireResult res =
+        accountMeta.relicVault.addRelicCopy(relic.id);
+    if (res.isOverflow) {
+      treasuryGold += res.overflowGold;
+    }
+    _syncHeroSkillBonuses();
+    _pendingEvents.add(
+      SimulationEvent(
+        type: res.isNewDiscovery
+            ? SimulationEventType.relicDiscovered
+            : SimulationEventType.relicUpgraded,
+        position: config.world.townCenter.clone(),
+        value: res.isOverflow ? res.overflowGold : res.newStar,
+        text: res.isOverflow
+            ? 'Max Relic! +${res.overflowGold}g'
+            : (res.isNewDiscovery
+                ? 'Acquired ${relic.name}!'
+                : '${relic.name} (${res.totalCopies}/12)'),
+        entityId: relic.id,
+      ),
+    );
+    return res;
+  }
+
+  /// Toggles the 1-slot Pin lock on [offerId] in the Traveling Curio Wagon.
+  bool togglePinCurioOffer(String offerId) {
+    return curioWagon.togglePin(offerId);
+  }
+
+  /// Pays Charter-scaled Treasury gold to summon or refresh the Curio Wagon.
+  bool summonOrRefreshCurioWagon() {
+    final int cost = curioWagon.nextSummonOrRefreshCost(charterStarRank);
+    if (treasuryGold < cost) {
+      return false;
+    }
+    treasuryGold -= cost;
+    curioWagon.summonOrRefresh(
+      charterStarRank: charterStarRank,
+      plazaPos: config.world.townCenter,
+      events: _pendingEvents,
+    );
+    return true;
   }
 
   /// Cancels an active dungeon muster before entry and refunds incentive gold.
@@ -2625,7 +2843,10 @@ class SimulationEngine {
         ? (1.0 + OfflineCatchUpSystem.wellRestedBonusMultiplier)
         : 1.0;
     final double goldMult = wrMult *
-        (1.0 + killer.effectiveGoldDropBonus + bonuses.lootGoldBonus);
+        (1.0 +
+            killer.effectiveGoldDropBonus +
+            bonuses.lootGoldBonus +
+            activeRelicBonuses.goldDropBonus);
     final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
@@ -2717,6 +2938,7 @@ class SimulationEngine {
         killer.effectiveXpMultiplier *
         (1.0 +
             bonuses.globalXpBonus +
+            activeRelicBonuses.xpBonus +
             trainingYardXp +
             mentorshipBonus +
             packXpBonus);
@@ -2829,6 +3051,7 @@ class SimulationEngine {
   }
 
   void _tickBuildingPassiveIncome(double dt) {
+    final TownRelicBonuses rBonuses = activeRelicBonuses;
     for (final BuildingState b in buildings.values) {
       final double perMin = b.effectivePassiveGoldPerMin;
       if (perMin <= 0.0) {
@@ -2837,8 +3060,9 @@ class SimulationEngine {
       b.passiveIncomeTimerSec -= dt;
       if (b.passiveIncomeTimerSec <= 0.0) {
         b.passiveIncomeTimerSec = 10.0;
-        double pioneerRentScale = 1.0;
+        double pioneerRentScale = 1.0 + rBonuses.passiveGoldBonus;
         if (b.kind == BuildingKind.residentialLot && b.ownerHeroId != null) {
+          pioneerRentScale += rBonuses.rentBonus;
           for (final HeroEntity h in heroes) {
             if (h.id == b.ownerHeroId) {
               pioneerRentScale += h.effectiveRentBonus;

@@ -152,6 +152,20 @@ class TopHudBar extends StatelessWidget {
                         borderColor: AppColors.wellBorder,
                         textColor: AppColors.textSecondary,
                       ),
+                      _HudActionPill(
+                        key: const Key('hud_relics_button'),
+                        text:
+                            'Relics ${vm.activeRelicCount}/${vm.relicPedestalCapacity}',
+                        borderColor: AppColors.brassBorder,
+                        textColor: AppColors.textPrimary,
+                        onTap: vm.openRelicVault,
+                      ),
+                      if (vm.isCurioWagonVisiting)
+                        _CurioWagonPill(
+                          secondsRemaining:
+                              vm.curioWagonSnapshot.secondsRemaining,
+                          onTap: vm.openCurioWagon,
+                        ),
                       if (vm.starlightPolish > 0)
                         _StatusTag(
                           key: const Key('hud_starlight_polish_tag'),
@@ -906,6 +920,86 @@ class _WellRestedBadge extends StatelessWidget {
           color: Color(0xFFB9F6CA),
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _HudActionPill extends StatelessWidget {
+  const _HudActionPill({
+    required this.text,
+    required this.borderColor,
+    required this.textColor,
+    required this.onTap,
+    super.key,
+  });
+
+  final String text;
+  final Color borderColor;
+  final Color textColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: const Color(0xCC241C16),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor, width: 1.0),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurioWagonPill extends StatelessWidget {
+  const _CurioWagonPill({
+    required this.secondsRemaining,
+    required this.onTap,
+  });
+
+  final int secondsRemaining;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const Key('hud_curio_wagon_pill'),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: <Color>[Color(0xE6341C47), Color(0xE65E2D6D)],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFCE93D8), width: 1.2),
+          ),
+          child: Text(
+            '✦ Curio Wagon • ${secondsRemaining}s',
+            style: const TextStyle(
+              color: Color(0xFFF3E5F5),
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
         ),
       ),
     );

@@ -1758,7 +1758,9 @@ class CombatSystem {
     final double critMult = isCrit ? 1.5 : 1.0;
     final double markMult = target.isMarked ? (1.0 + target.markedDamageAmp) : 1.0;
     final double eliteMult = target.isElite
-        ? (1.0 + attacker.quirkEliteBossDamageBonus)
+        ? (1.0 +
+            attacker.quirkEliteBossDamageBonus +
+            attacker.relicBossDamageBonus)
         : 1.0;
     final double mitigated = math.max(
       1.0,

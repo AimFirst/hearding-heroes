@@ -532,7 +532,7 @@ Town Relics give the entire settlement a permanent, strategic loadout system tha
   * Kingdoms begin with **2 base active Relic Pedestal slots** available during Run 1.
   * Slots **3, 4, and 5** unlock permanently via the Radial Royal Guild Skill Tree (`C3_RELIC_PEDESTAL_3`, `P3_RELIC_PEDESTAL_4`, and `P5_RELIC_PEDESTAL_5`).
   * **Hot-Swappable Anytime:** Players may freely swap active Relics in and out of unlocked pedestals at any point during a run—enabling immediate satisfaction upon unlocking a drop and tactical shifts (e.g., economy/XP Relics early in a run → combat/boss Relics before Apex raids).
-* **Duplicate Star Polish Meter (`★1 → ★5`):** Duplicate copies never feel wasted; each extra copy fills that Relic's Star Polish meter to amplify its effect. Copies earned after reaching `★5` convert cleanly into bonus **Treasury Gold** or **Crown Seals**.
+* **Duplicate Star Polish Meter (`★1 → ★5`):** Duplicate copies never feel wasted; each extra copy fills that Relic's Star Polish meter to amplify its effect. Copies earned after reaching `★5` convert cleanly into bonus **Treasury Gold** (`500g`) so low-tier dungeons cannot be farmed for Crown Seals.
 
 | Relic Star Rank | Total Copies Required | Effect Multiplier | Overflow Behavior |
 | :---- | :---- | :---- | :---- |
@@ -540,7 +540,7 @@ Town Relics give the entire settlement a permanent, strategic loadout system tha
 | **★2** | `2` copies total | `1.25x` | — |
 | **★3** | `4` copies total | `1.50x` | — |
 | **★4** | `7` copies total | `1.80x` | — |
-| **★5** | `12` copies total | `2.15x` | Future duplicates convert to Treasury Gold / Crown Seals |
+| **★5** | `12` copies total | `2.15x` | Future duplicates convert to **Treasury Gold** (`500g`) |
 
 * **Dual Acquisition Sources:**
   * **Dungeon Boss Relics:** Every Set-Piece, Apex, and Abyssal boss guarantees its signature `★1` Relic on first-ever defeat, with a **30% drop chance** on repeat clears to fuel Star Polish upgrades.

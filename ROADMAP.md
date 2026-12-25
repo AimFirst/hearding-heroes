@@ -139,13 +139,13 @@ This file tracks implemented features against the **v0.1 Prototype Specification
 
 ---
 
-## Milestone v0.9 — Town Relics Vault, Boss Trophies & Traveling Curio Wagon (Planned)
-- [ ] Permanent **Royal Relic Vault** domain model, catalog config, and hot-swappable **Active Pedestal Slots** (`2` base + `3` Radial Skill Tree keystones `C3_RELIC_PEDESTAL_3`, `P3_RELIC_PEDESTAL_4`, `P5_RELIC_PEDESTAL_5` = `5` max) — `docs/GDD.md §8.5.1 & §8.6`
-- [ ] **Star Polish** duplicate upgrade meter (`★1`–`★5` at `1 / 2 / 4 / 7 / 12` total copies, `1.00x`–`2.15x` scaling) with overflow conversion to Treasury Gold / Crown Seals — `docs/GDD.md §8.6`
-- [ ] Dual Relic acquisition sources: guaranteed first-clear + `30%` repeat **Signature Boss Relic** drops from Set-Piece/Apex/Abyssal bosses, and periodic Town Plaza **Traveling Curio Wagon** (5–8 min cadence, 90s stay, 3 rotating Town/Economy Relics, 1 Pin slot, optional gold refresh/summon) — `docs/GDD.md §7.2 & §8.6`
-- [ ] Save Snapshot `schemaVersion: 5` (`migrateV4ToV5`) persisting `relicVault`, `activeRelicIds` (clamped to unlocked slots), and Curio Wagon timer/pin state — `docs/GDD.md §12.2`
-- [ ] Relic Vault drawer UI, hot-swap pedestal picker, Curio Wagon diorama prop & drawer sheet, and Radial Skill Tree expansion (`38` → `41` nodes) — `docs/GDD.md §8.5.1 & §8.6`
-- [ ] Headless domain & widget tests verifying slot unlock gating, hot-swap effect recalculation, Star Polish duplicate math & overflow, boss drop rules, Curio Wagon pin/refresh, and `v4 -> v5` migration — `test/domain/` & `test/ui/`
+## Milestone v0.9 — Town Relics Vault, Boss Trophies & Traveling Curio Wagon (Completed)
+- [x] Permanent **Royal Relic Vault** domain model, catalog config (`12` Relics: `6` Boss + `6` Curio Wagon), and hot-swappable **Active Pedestal Slots** (`2` base + `3` Radial Skill Tree keystones `C3_RELIC_PEDESTAL_3`, `P3_RELIC_PEDESTAL_4`, `P5_RELIC_PEDESTAL_5` = `5` max) — `lib/domain/town_relics.dart`, `lib/domain/skill_tree.dart`, `lib/domain/prestige_system.dart`, `lib/domain/simulation_engine.dart`, & `test/domain/v09_town_relics_curio_test.dart`
+- [x] **Star Polish** duplicate upgrade meter (`★1`–`★5` at `1 / 2 / 4 / 7 / 12` total copies, `1.00x`–`2.15x` scaling) with overflow conversion to Treasury Gold (`500g`, no Crown Seals) — `lib/domain/town_relics.dart`, `lib/domain/simulation_engine.dart`, & `test/domain/v09_town_relics_curio_test.dart`
+- [x] Dual Relic acquisition sources: guaranteed first-clear + `30%` repeat **Signature Boss Relic** drops from Set-Piece/Apex/Abyssal bosses, and periodic Town Plaza **Traveling Curio Wagon** (5–8 min cadence, 90s stay, 3 rotating Town/Economy Relics, 1 Pin slot, optional Charter-scaled gold refresh/summon) — `lib/domain/curio_wagon_system.dart`, `lib/domain/simulation_engine.dart`, & `test/domain/v09_town_relics_curio_test.dart`
+- [x] Save Snapshot `schemaVersion: 5` (`migrateV4ToV5`, preserving `v1 -> v2 -> v3 -> v4 -> v5`) persisting `relicVaultCopies`, `activeRelicIds` (clamped to unlocked slots), and Curio Wagon timer/pin state — `lib/domain/save_snapshot.dart`, `lib/domain/simulation_engine.dart`, `test/domain/v06_tavern_rarity_test.dart`, `test/domain/v07_tavern_quirks_mythic_test.dart`, `test/domain/v08_golden_wilds_mastery_test.dart`, & `test/domain/v09_town_relics_curio_test.dart`
+- [x] Relic Vault drawer UI, hot-swap pedestal picker, Curio Wagon Plaza diorama prop & drawer sheet, Top HUD Relics/Curio pills, VFX/audio, and Radial Skill Tree expansion (`38` → `41` nodes) — `lib/state/town_view_model.dart`, `lib/ui/top_hud_bar.dart`, `lib/ui/contextual_drawer.dart`, `lib/game/diorama_world.dart`, `lib/game/vfx_factory.dart`, `lib/game/audio_service.dart`, `test/domain/v04_skill_tree_test.dart`, & `test/ui/v09_town_relics_curio_ui_test.dart`
+- [x] Headless domain & widget tests verifying slot unlock gating, hot-swap effect recalculation, Star Polish duplicate math & overflow, Curio Wagon pin/refresh/buy, Prestige persistence, and `v4 -> v5` migration — `test/domain/v09_town_relics_curio_test.dart` & `test/ui/v09_town_relics_curio_ui_test.dart`
 
 ---
 

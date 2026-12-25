@@ -1357,6 +1357,38 @@ class VfxFactory {
             duration: 1.4,
           ),
         );
+      case dom.SimulationEventType.relicDiscovered:
+      case dom.SimulationEventType.relicUpgraded:
+        world.add(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -44),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.5,
+            duration: 1.7,
+          ),
+        );
+      case dom.SimulationEventType.curioWagonArrived:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -40),
+            text: event.text,
+            color: const Color(0xFFE1BEE7),
+            fontSize: 12.5,
+            duration: 1.6,
+          ),
+        );
+      case dom.SimulationEventType.curioWagonDeparted:
+        world.add(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -32),
+            text: event.text,
+            color: const Color(0xFFBCAAA4),
+            fontSize: 11.0,
+            duration: 1.2,
+          ),
+        );
     }
   }
 }

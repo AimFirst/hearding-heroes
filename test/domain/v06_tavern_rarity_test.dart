@@ -438,7 +438,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 24, 18, 0, 0),
         deviceId: 'dev-v2',
       );
-      expect(v2.schemaVersion, equals(4));
+      expect(v2.schemaVersion, equals(5));
       final SaveSnapshot? parsedV2 =
           SaveSnapshot.tryFromJsonString(v2.toJsonString(), verifyChecksum: true);
       expect(parsedV2, isNotNull);
@@ -475,7 +475,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v1Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(4));
+      expect(migrated!.schemaVersion, equals(5));
       expect(
         migrated.town.heroes.every((HeroSaveSnapshot h) => h.rarity == HeroRarity.common),
         isTrue,

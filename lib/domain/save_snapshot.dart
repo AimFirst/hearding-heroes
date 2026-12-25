@@ -111,6 +111,8 @@ class AccountMetaSnapshot {
     required this.unlockedBiomeIds,
     this.recruitedMythicIds = const <String>[],
     this.starlightPolish = 0,
+    this.relicVaultCopies = const <String, int>{},
+    this.activeRelicIds = const <String>[],
   });
 
   final int frontierRank;
@@ -123,6 +125,8 @@ class AccountMetaSnapshot {
   final List<BiomeId> unlockedBiomeIds;
   final List<String> recruitedMythicIds;
   final int starlightPolish;
+  final Map<String, int> relicVaultCopies;
+  final List<String> activeRelicIds;
 
   /// Serializes account meta-progression to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -140,6 +144,8 @@ class AccountMetaSnapshot {
             .toList(growable: false),
         'recruitedMythicIds': List<String>.from(recruitedMythicIds),
         'starlightPolish': starlightPolish,
+        'relicVaultCopies': Map<String, int>.from(relicVaultCopies),
+        'activeRelicIds': List<String>.from(activeRelicIds),
       };
 
   /// Parses and clamps account meta-progression from [raw].
@@ -181,6 +187,22 @@ class AccountMetaSnapshot {
       }
     }
 
+    final Map<String, int> relicCopies = <String, int>{};
+    final Object? rawCopies = raw['relicVaultCopies'];
+    if (rawCopies is Map<Object?, Object?>) {
+      for (final MapEntry<Object?, Object?> entry in rawCopies.entries) {
+        final Object? key = entry.key;
+        if (key is String && key.isNotEmpty) {
+          relicCopies[key] = _readInt(
+            entry.value,
+            fallback: 0,
+            min: 0,
+            max: TownRelicCatalog.maxCopies,
+          );
+        }
+      }
+    }
+
     return AccountMetaSnapshot(
       frontierRank: _readInt(raw['frontierRank'], fallback: 1, min: 1),
       crownSeals: _readInt(raw['crownSeals'], fallback: 0, min: 0),
@@ -198,6 +220,8 @@ class AccountMetaSnapshot {
           _readStringList(raw['recruitedMythicIds'], maxCount: 64),
       starlightPolish:
           _readInt(raw['starlightPolish'], fallback: 0, min: 0),
+      relicVaultCopies: Map<String, int>.unmodifiable(relicCopies),
+      activeRelicIds: _readStringList(raw['activeRelicIds'], maxCount: 5),
     );
   }
 }
@@ -658,6 +682,108 @@ class TavernRecruitmentSaveSnapshot {
   }
 }
 
+/// Persisted single offer inside the Traveling Curio Wagon (`schemaVersion: 5`).
+class CurioOfferSaveSnapshot {
+  /// Creates a Curio offer snapshot.
+  const CurioOfferSaveSnapshot({
+    required this.id,
+    required this.relicId,
+    required this.price,
+    required this.isPinned,
+    required this.isPurchased,
+  });
+
+  final String id;
+  final String relicId;
+  final int price;
+  final bool isPinned;
+  final bool isPurchased;
+
+  /// Serializes this offer to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'relicId': relicId,
+        'price': price,
+        'isPinned': isPinned,
+        'isPurchased': isPurchased,
+      };
+
+  /// Parses an offer safely from [raw], or returns `null`.
+  static CurioOfferSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final String id = _readString(raw['id']);
+    final String relicId = _readString(raw['relicId']);
+    if (id.isEmpty || relicId.isEmpty) {
+      return null;
+    }
+    return CurioOfferSaveSnapshot(
+      id: id,
+      relicId: relicId,
+      price: _readInt(raw['price'], fallback: 300, min: 0),
+      isPinned: _readBool(raw['isPinned'], fallback: false),
+      isPurchased: _readBool(raw['isPurchased'], fallback: false),
+    );
+  }
+}
+
+/// Persisted Traveling Curio Wagon state (`schemaVersion: 5`).
+class CurioWagonSaveSnapshot {
+  /// Creates a Curio Wagon snapshot.
+  const CurioWagonSaveSnapshot({
+    required this.isVisiting,
+    required this.timerSec,
+    required this.manualSummonCount,
+    required this.nextOfferSeq,
+    required this.offers,
+  });
+
+  final bool isVisiting;
+  final double timerSec;
+  final int manualSummonCount;
+  final int nextOfferSeq;
+  final List<CurioOfferSaveSnapshot> offers;
+
+  /// Serializes wagon state to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'isVisiting': isVisiting,
+        'timerSec': timerSec,
+        'manualSummonCount': manualSummonCount,
+        'nextOfferSeq': nextOfferSeq,
+        'offers': offers
+            .map((CurioOfferSaveSnapshot o) => o.toJson())
+            .toList(growable: false),
+      };
+
+  /// Parses wagon state safely from [raw], or returns `null`.
+  static CurioWagonSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final List<CurioOfferSaveSnapshot> offers = <CurioOfferSaveSnapshot>[];
+    final Object? rawOffers = raw['offers'];
+    if (rawOffers is List<Object?>) {
+      for (final Object? entry in rawOffers) {
+        final CurioOfferSaveSnapshot? parsed =
+            CurioOfferSaveSnapshot.tryFromJson(entry);
+        if (parsed != null) {
+          offers.add(parsed);
+        }
+      }
+    }
+    return CurioWagonSaveSnapshot(
+      isVisiting: _readBool(raw['isVisiting'], fallback: false),
+      timerSec:
+          _readDouble(raw['timerSec'], fallback: 360.0, min: 0.0, max: 600.0),
+      manualSummonCount:
+          _readInt(raw['manualSummonCount'], fallback: 0, min: 0, max: 1000),
+      nextOfferSeq: _readInt(raw['nextOfferSeq'], fallback: 1, min: 1),
+      offers: List<CurioOfferSaveSnapshot>.unmodifiable(offers),
+    );
+  }
+}
+
 /// Persisted run-scoped town economy, Charter, building, hero, and portal state.
 class TownSaveSnapshot {
   /// Creates a town state snapshot.
@@ -680,6 +806,7 @@ class TownSaveSnapshot {
     required this.heroes,
     required this.dungeonPortals,
     this.tavern,
+    this.curioWagon,
   });
 
   final int treasuryGold;
@@ -700,6 +827,7 @@ class TownSaveSnapshot {
   final List<HeroSaveSnapshot> heroes;
   final List<DungeonPortalSaveSnapshot> dungeonPortals;
   final TavernRecruitmentSaveSnapshot? tavern;
+  final CurioWagonSaveSnapshot? curioWagon;
 
   /// Serializes this town snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -727,6 +855,7 @@ class TownSaveSnapshot {
             .map((DungeonPortalSaveSnapshot p) => p.toJson())
             .toList(growable: false),
         'tavern': tavern?.toJson(),
+        'curioWagon': curioWagon?.toJson(),
       };
 
   /// Parses and clamps a town state snapshot from [raw].
@@ -800,6 +929,7 @@ class TownSaveSnapshot {
       heroes: List<HeroSaveSnapshot>.unmodifiable(heroes),
       dungeonPortals: List<DungeonPortalSaveSnapshot>.unmodifiable(portals),
       tavern: TavernRecruitmentSaveSnapshot.tryFromJson(raw['tavern']),
+      curioWagon: CurioWagonSaveSnapshot.tryFromJson(raw['curioWagon']),
     );
   }
 }
@@ -831,7 +961,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 4;
+  static const int currentSchemaVersion = 5;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -1081,6 +1211,28 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 4` envelope forward to `v5`:
+  /// adds `accountMeta.relicVaultCopies`, `accountMeta.activeRelicIds`, and
+  /// nullable `town.curioWagon`.
+  static Map<String, Object?> migrateV4ToV5(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawMeta = out['accountMeta'];
+    if (rawMeta is Map<Object?, Object?>) {
+      final Map<String, Object?> metaCopy = _normalizeStringKeyMap(rawMeta);
+      metaCopy.putIfAbsent('relicVaultCopies', () => <String, int>{});
+      metaCopy.putIfAbsent('activeRelicIds', () => <String>[]);
+      out['accountMeta'] = metaCopy;
+    }
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      townCopy.putIfAbsent('curioWagon', () => null);
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 5;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -1099,6 +1251,9 @@ class SaveSnapshot {
         case 3:
           current = migrateV3ToV4(current);
           version = 4;
+        case 4:
+          current = migrateV4ToV5(current);
+          version = 5;
         default:
           return null;
       }

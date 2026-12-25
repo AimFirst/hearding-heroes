@@ -79,6 +79,14 @@ class DioramaWorld extends World {
       ),
     );
 
+    // Add Traveling Curio Wagon parked beside the Plaza whenever visiting.
+    await add(
+      _CurioWagonComponent(
+        engine: engine,
+        viewModel: viewModel,
+      ),
+    );
+
     // Curated scenic plot highlight overlay during build or rearrange mode.
     await add(_TownPlotOverlayComponent(
       engine: engine,
@@ -3056,4 +3064,105 @@ class _ExteriorProp {
   final _ExteriorPropKind kind;
   final Offset base;
   final double scale;
+}
+
+/// Clickable Traveling Curio Wagon prop parked beside the central Plaza while
+/// `engine.curioWagon.isVisiting` is `true` (zero per-frame allocations).
+class _CurioWagonComponent extends PositionComponent with TapCallbacks {
+  _CurioWagonComponent({
+    required this.engine,
+    required this.viewModel,
+  }) : super(
+          position: Vector2(
+            engine.config.world.townCenter.x + 62.0,
+            engine.config.world.townCenter.y + 8.0,
+          ),
+          size: Vector2(46.0, 38.0),
+          anchor: Anchor.center,
+          priority: 36,
+        );
+
+  final dom.SimulationEngine engine;
+  final TownViewModel viewModel;
+
+  double _animTime = 0.0;
+
+  final Paint _shadowPaint = Paint()..color = const Color(0x55000000);
+  final Paint _woodPaint = Paint()..color = const Color(0xFF6D4C41);
+  final Paint _wheelPaint = Paint()..color = const Color(0xFF3E2723);
+  final Paint _awningPaint = Paint()..color = const Color(0xFF7B1FA2);
+  final Paint _stripePaint = Paint()..color = const Color(0xFFFFD54F);
+  final Paint _lanternPaint = Paint()..color = const Color(0xFFFFF59D);
+  final Paint _outlinePaint = Paint()
+    ..color = const Color(0xFF2B1D12)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _animTime += dt;
+  }
+
+  @override
+  void render(Canvas canvas) {
+    if (!engine.curioWagon.isVisiting) {
+      return;
+    }
+    final double bob = math.sin(_animTime * 2.8) * 1.2;
+    canvas.drawOval(
+      const Rect.fromLTWH(4.0, 29.0, 38.0, 8.0),
+      _shadowPaint,
+    );
+
+    canvas.save();
+    canvas.translate(0.0, bob);
+
+    // Wagon body.
+    final RRect body = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(6.0, 14.0, 34.0, 14.0),
+      const Radius.circular(3.0),
+    );
+    canvas.drawRRect(body, _woodPaint);
+    canvas.drawRRect(body, _outlinePaint);
+
+    // Striped amethyst & gold canopy.
+    final Path canopy = Path()
+      ..moveTo(3.0, 15.0)
+      ..quadraticBezierTo(23.0, 0.0, 43.0, 15.0)
+      ..close();
+    canvas.drawPath(canopy, _awningPaint);
+    canvas.drawRect(const Rect.fromLTWH(16.0, 7.0, 5.0, 8.0), _stripePaint);
+    canvas.drawRect(const Rect.fromLTWH(27.0, 7.0, 5.0, 8.0), _stripePaint);
+    canvas.drawPath(canopy, _outlinePaint);
+
+    // Wooden wheels.
+    canvas.drawCircle(const Offset(13.0, 29.0), 5.5, _wheelPaint);
+    canvas.drawCircle(const Offset(13.0, 29.0), 5.5, _outlinePaint);
+    canvas.drawCircle(const Offset(33.0, 29.0), 5.5, _wheelPaint);
+    canvas.drawCircle(const Offset(33.0, 29.0), 5.5, _outlinePaint);
+
+    // Glowing lantern pulse.
+    final double glow = 0.65 + 0.30 * math.sin(_animTime * 6.0);
+    _lanternPaint.color = const Color(0xFFFFF59D).withValues(alpha: glow);
+    canvas.drawCircle(const Offset(40.0, 17.0), 3.2, _lanternPaint);
+    canvas.restore();
+  }
+
+  @override
+  bool containsLocalPoint(Vector2 point) {
+    if (!engine.curioWagon.isVisiting) {
+      return false;
+    }
+    return super.containsLocalPoint(point);
+  }
+
+  @override
+  void onTapUp(TapUpEvent event) {
+    if (!engine.curioWagon.isVisiting) {
+      return;
+    }
+    event.handled = true;
+    viewModel.openCurioWagon();
+  }
 }

@@ -3,9 +3,9 @@ import 'package:herding_heroes/domain/domain.dart';
 
 void main() {
   group('v0.4 Radial Royal Guild Skill Tree', () {
-    test('catalog contains 38 valid nodes across root and 4 quadrants', () {
+    test('catalog contains 41 valid nodes across root and 4 quadrants', () {
       expect(SkillTreeCatalog.allNodes.length, greaterThanOrEqualTo(36));
-      expect(SkillTreeCatalog.allNodes.length, equals(38));
+      expect(SkillTreeCatalog.allNodes.length, equals(41));
 
       final Set<String> allIds =
           SkillTreeCatalog.allNodes.map((SkillNodeDefinition n) => n.id).toSet();

@@ -7,6 +7,7 @@ import 'hero_quirks.dart';
 export 'class_evolution.dart';
 export 'gear_mastery.dart';
 export 'hero_quirks.dart';
+export 'town_relics.dart';
 
 /// Pure-Dart 2D vector used by the headless simulation layer.
 class Vector2 {
@@ -363,6 +364,10 @@ enum SimulationEventType {
   goldenSightingDefeated,
   goldenSightingEscaped,
   masteryUpgraded,
+  relicDiscovered,
+  relicUpgraded,
+  curioWagonArrived,
+  curioWagonDeparted,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -1746,6 +1751,15 @@ class HeroEntity {
   /// Synced Royal Guild Skill Tree Move & Attack Speed bonus (`M2_SWIFT_STRIDE`).
   double skillTreeSpeedBonus = 0.0;
 
+  /// Synced Town Relic attack multiplier bonus.
+  double relicAtkBonus = 0.0;
+
+  /// Synced Town Relic Max HP & Defense multiplier bonus.
+  double relicHpDefBonus = 0.0;
+
+  /// Synced Town Relic damage bonus vs Elites & Bosses.
+  double relicBossDamageBonus = 0.0;
+
   /// Whether this hero is a veteran Pioneer Caravan migrant.
   bool get isPioneer => pioneerStars > 0;
 
@@ -1825,7 +1839,7 @@ class HeroEntity {
               (1.0 + cozyBedsBonus) *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + skillTreeHpDefBonus))
+              (1.0 + skillTreeHpDefBonus + relicHpDefBonus))
           .round(),
     );
   }
@@ -1869,7 +1883,7 @@ class HeroEntity {
               classDef.atkMult *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + treeAtkBonus))
+              (1.0 + treeAtkBonus + relicAtkBonus))
           .round(),
     );
   }
@@ -1885,7 +1899,7 @@ class HeroEntity {
               pioneerStatMultiplier *
               rarityStatMultiplier *
               (1.0 + quirkDefBonus) *
-              (1.0 + skillTreeHpDefBonus))
+              (1.0 + skillTreeHpDefBonus + relicHpDefBonus))
           .round(),
     );
   }

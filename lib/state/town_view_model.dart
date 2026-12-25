@@ -14,6 +14,108 @@ enum SelectionType {
   dungeon,
   dungeonList,
   prestige,
+  relicVault,
+  curioWagon,
+}
+
+/// Read-only snapshot of a single Town Relic inside the Royal Relic Vault.
+class RelicItemSnapshot {
+  /// Creates a relic item snapshot.
+  const RelicItemSnapshot({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.source,
+    required this.accentColorHex,
+    required this.copies,
+    required this.nextStarCopies,
+    required this.starRank,
+    required this.effectMultiplier,
+    required this.isOwned,
+    required this.isEquipped,
+    required this.canEquip,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final RelicSource source;
+  final int accentColorHex;
+  final int copies;
+  final int? nextStarCopies;
+  final int starRank;
+  final double effectMultiplier;
+  final bool isOwned;
+  final bool isEquipped;
+  final bool canEquip;
+}
+
+/// Read-only snapshot of the account-persistent Royal Relic Vault.
+class RelicVaultSnapshot {
+  /// Creates a relic vault snapshot.
+  const RelicVaultSnapshot({
+    required this.relics,
+    required this.activeCount,
+    required this.maxSlots,
+    required this.ownedCount,
+    required this.totalCount,
+    required this.isCurioVisiting,
+  });
+
+  final List<RelicItemSnapshot> relics;
+  final int activeCount;
+  final int maxSlots;
+  final int ownedCount;
+  final int totalCount;
+  final bool isCurioVisiting;
+}
+
+/// Read-only snapshot of a single offer inside the Traveling Curio Wagon.
+class CurioOfferSnapshot {
+  /// Creates a curio offer snapshot.
+  const CurioOfferSnapshot({
+    required this.id,
+    required this.relicId,
+    required this.name,
+    required this.description,
+    required this.accentColorHex,
+    required this.price,
+    required this.ownedCopies,
+    required this.currentStar,
+    required this.isPinned,
+    required this.isPurchased,
+    required this.canAfford,
+  });
+
+  final String id;
+  final String relicId;
+  final String name;
+  final String description;
+  final int accentColorHex;
+  final int price;
+  final int ownedCopies;
+  final int currentStar;
+  final bool isPinned;
+  final bool isPurchased;
+  final bool canAfford;
+}
+
+/// Read-only snapshot of the Traveling Curio Wagon at the Plaza.
+class CurioWagonSnapshot {
+  /// Creates a curio wagon snapshot.
+  const CurioWagonSnapshot({
+    required this.isVisiting,
+    required this.secondsRemaining,
+    required this.summonOrRefreshCost,
+    required this.canAffordSummonOrRefresh,
+    required this.offers,
+  });
+
+  final bool isVisiting;
+  final int secondsRemaining;
+  final int summonOrRefreshCost;
+  final bool canAffordSummonOrRefresh;
+  final List<CurioOfferSnapshot> offers;
 }
 
 /// Bulk building micro-upgrade selector mode.
@@ -1135,6 +1237,151 @@ class TownViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the Traveling Curio Wagon is currently parked at the Town Plaza.
+  bool get isCurioWagonVisiting => _engine.curioWagon.isVisiting;
+
+  /// Active equipped relic count (`0..5`).
+  int get activeRelicCount => _engine.accountMeta.relicVault.activeRelicIds.length;
+
+  /// Maximum unlocked Relic Pedestal slots (`2..5`).
+  int get relicPedestalCapacity => _engine.relicPedestalCapacity;
+
+  /// Read-only snapshot of the permanent Royal Relic Vault.
+  RelicVaultSnapshot get relicVaultSnapshot {
+    final RelicVaultState vault = _engine.accountMeta.relicVault;
+    final int maxSlots = _engine.relicPedestalCapacity;
+    final int activeCount = vault.activeRelicIds.length;
+    int ownedCount = 0;
+    final List<RelicItemSnapshot> items =
+        TownRelicCatalog.all.map((TownRelicDefinition def) {
+      final int copies = vault.copiesOf(def.id);
+      final int star = TownRelicCatalog.starForCopies(copies);
+      final bool isOwned = copies > 0;
+      if (isOwned) {
+        ownedCount += 1;
+      }
+      final bool isEquipped = vault.isEquipped(def.id);
+      return RelicItemSnapshot(
+        id: def.id,
+        name: def.name,
+        description: def.description,
+        source: def.source,
+        accentColorHex: def.accentColorHex,
+        copies: copies,
+        nextStarCopies: TownRelicCatalog.copiesForNextStar(copies),
+        starRank: star,
+        effectMultiplier: TownRelicCatalog.multiplierForStar(star),
+        isOwned: isOwned,
+        isEquipped: isEquipped,
+        canEquip: isOwned && (isEquipped || activeCount < maxSlots),
+      );
+    }).toList(growable: false);
+    return RelicVaultSnapshot(
+      relics: items,
+      activeCount: activeCount,
+      maxSlots: maxSlots,
+      ownedCount: ownedCount,
+      totalCount: TownRelicCatalog.all.length,
+      isCurioVisiting: _engine.curioWagon.isVisiting,
+    );
+  }
+
+  /// Read-only snapshot of the Traveling Curio Wagon.
+  CurioWagonSnapshot get curioWagonSnapshot {
+    final CurioWagonSystem wagon = _engine.curioWagon;
+    final RelicVaultState vault = _engine.accountMeta.relicVault;
+    final int cost = wagon.nextSummonOrRefreshCost(_engine.charterStarRank);
+    final List<CurioOfferSnapshot> offers =
+        wagon.offers.map((CurioOffer o) {
+      final TownRelicDefinition? def = TownRelicCatalog.byId(o.relicId);
+      final int copies = vault.copiesOf(o.relicId);
+      return CurioOfferSnapshot(
+        id: o.id,
+        relicId: o.relicId,
+        name: def?.name ?? o.relicId,
+        description: def?.description ?? '',
+        accentColorHex: def?.accentColorHex ?? 0xFFFFD54F,
+        price: o.price,
+        ownedCopies: copies,
+        currentStar: TownRelicCatalog.starForCopies(copies),
+        isPinned: o.isPinned,
+        isPurchased: o.isPurchased,
+        canAfford: !o.isPurchased && wagon.isVisiting && _engine.treasuryGold >= o.price,
+      );
+    }).toList(growable: false);
+    return CurioWagonSnapshot(
+      isVisiting: wagon.isVisiting,
+      secondsRemaining: wagon.timerSec.ceil().clamp(0, 600),
+      summonOrRefreshCost: cost,
+      canAffordSummonOrRefresh: _engine.treasuryGold >= cost,
+      offers: offers,
+    );
+  }
+
+  /// Opens the permanent Royal Relic Vault drawer.
+  void openRelicVault() {
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.relicVault;
+    _selectedId = 'relic_vault';
+    notifyListeners();
+  }
+
+  /// Opens the Traveling Curio Wagon drawer (and focuses the Plaza).
+  void openCurioWagon() {
+    _isSettingsOpen = false;
+    _isRearrangeMode = false;
+    _movingBuildingId = null;
+    _pendingBuildBlueprintId = null;
+    _selectionType = SelectionType.curioWagon;
+    _selectedId = 'curio_wagon';
+    _cameraFocusTarget = _engine.config.world.townCenter.clone();
+    _cameraFocusSeq += 1;
+    notifyListeners();
+  }
+
+  /// Hot-swaps [relicId] on or off an active Relic Pedestal.
+  bool toggleEquipRelic(String relicId) {
+    final bool ok = _engine.toggleEquipRelic(relicId);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Purchases [offerId] from the Traveling Curio Wagon.
+  bool buyCurioOffer(String offerId) {
+    final RelicAcquireResult? res = _engine.buyCurioOffer(offerId);
+    if (res != null) {
+      _milestoneVersion += 1;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Toggles the 1-slot Pin lock on [offerId] inside the Curio Wagon.
+  bool togglePinCurioOffer(String offerId) {
+    final bool ok = _engine.togglePinCurioOffer(offerId);
+    if (ok) {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Pays Treasury gold to summon or refresh the Curio Wagon.
+  bool summonOrRefreshCurioWagon() {
+    final bool ok = _engine.summonOrRefreshCurioWagon();
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
   /// Spends Starlight Polish to upgrade [heroId]'s permanent [slot] mastery.
   bool upgradeHeroMastery(String heroId, MasterySlot slot) {
     final bool ok = _engine.upgradeHeroMastery(heroId, slot);
@@ -1231,7 +1478,7 @@ class TownViewModel extends ChangeNotifier {
             _engine.skillTree.canUpgrade(n.id, _engine.crownSeals),
       );
 
-  /// Read-only list of all 38 Radial Royal Guild Skill Tree nodes.
+  /// Read-only list of all 41 Radial Royal Guild Skill Tree nodes.
   List<SkillNodeSnapshot> get skillTreeNodes {
     return SkillTreeCatalog.allNodes.map((SkillNodeDefinition node) {
       final int rank = _engine.skillTree.rankOf(node.id);

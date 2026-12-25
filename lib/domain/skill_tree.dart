@@ -106,6 +106,7 @@ class SkillTreeBonuses {
     this.microUpgradeCostDiscount = 0.0,
     this.lootGoldBonus = 0.0,
     this.caravanSlotCapacity = 2,
+    this.relicPedestalCapacity = 2,
     this.veteranMentorshipPerPioneer = 0.0,
     this.heirloomEnchantUnlocked = false,
   });
@@ -124,15 +125,16 @@ class SkillTreeBonuses {
   final double microUpgradeCostDiscount;
   final double lootGoldBonus;
   final int caravanSlotCapacity;
+  final int relicPedestalCapacity;
   final double veteranMentorshipPerPioneer;
   final bool heirloomEnchantUnlocked;
 }
 
-/// Complete GDD §8.5.1 Radial Royal Guild Skill Tree catalog (38 nodes).
+/// Complete GDD §8.5.1 Radial Royal Guild Skill Tree catalog (41 nodes).
 class SkillTreeCatalog {
   SkillTreeCatalog._();
 
-  /// Canonical 38-node constellation graph across root + 4 quadrants.
+  /// Canonical 41-node constellation graph across root + 4 quadrants.
   static const List<SkillNodeDefinition> allNodes = <SkillNodeDefinition>[
     // ---------------- Central Root ----------------
     SkillNodeDefinition(
@@ -519,6 +521,18 @@ class SkillTreeCatalog {
       radius: 400.0,
     ),
     SkillNodeDefinition(
+      id: 'C3_RELIC_PEDESTAL_3',
+      name: '3rd Relic Pedestal',
+      description: 'Increases active Town Relic Pedestal slots from 2 to 3.',
+      quadrant: SkillTreeQuadrant.civicCommerce,
+      maxRank: 1,
+      rankCosts: <int>[70],
+      requiredAllNodeIds: <String>['C2_MARKET_SAVVY'],
+      angleDeg: 34.0,
+      radius: 315.0,
+      isKeystone: true,
+    ),
+    SkillNodeDefinition(
       id: 'C5_ROYAL_TAX_OFFICE',
       name: 'Royal Tax Office Blueprint',
       description: 'Unlocks Royal Tax Office at 4-Star Charter.',
@@ -580,6 +594,18 @@ class SkillTreeCatalog {
       isKeystone: true,
     ),
     SkillNodeDefinition(
+      id: 'P3_RELIC_PEDESTAL_4',
+      name: '4th Relic Pedestal',
+      description: 'Increases active Town Relic Pedestal slots from 3 to 4.',
+      quadrant: SkillTreeQuadrant.pioneerSovereign,
+      maxRank: 1,
+      rankCosts: <int>[110],
+      requiredAllNodeIds: <String>['P2_CARAVAN_SLOT_3'],
+      angleDeg: 122.0,
+      radius: 315.0,
+      isKeystone: true,
+    ),
+    SkillNodeDefinition(
       id: 'P4_HEIRLOOM_ENCHANT',
       name: 'Heirloom Enchantments',
       description:
@@ -602,6 +628,21 @@ class SkillTreeCatalog {
       requiredAllNodeIds: <String>['P4_HEIRLOOM_ENCHANT', 'C5_ROYAL_TAX_OFFICE'],
       angleDeg: 54.0,
       radius: 465.0,
+      isKeystone: true,
+    ),
+    SkillNodeDefinition(
+      id: 'P5_RELIC_PEDESTAL_5',
+      name: '5th Relic Pedestal',
+      description: 'Increases active Town Relic Pedestal slots to maximum 5.',
+      quadrant: SkillTreeQuadrant.pioneerSovereign,
+      maxRank: 1,
+      rankCosts: <int>[220],
+      requiredAllNodeIds: <String>[
+        'P3_RELIC_PEDESTAL_4',
+        'C4_THRIFTY_ARCHITECT',
+      ],
+      angleDeg: 34.0,
+      radius: 470.0,
       isKeystone: true,
     ),
   ];
@@ -725,6 +766,9 @@ class RoyalSkillTreeState {
     final int slotBonus = (hasUnlockedNode('P2_CARAVAN_SLOT_3') ? 1 : 0) +
         (hasUnlockedNode('P3_CARAVAN_SLOT_4') ? 1 : 0) +
         (hasUnlockedNode('P5_CARAVAN_SLOT_5') ? 1 : 0);
+    final int relicSlotBonus = (hasUnlockedNode('C3_RELIC_PEDESTAL_3') ? 1 : 0) +
+        (hasUnlockedNode('P3_RELIC_PEDESTAL_4') ? 1 : 0) +
+        (hasUnlockedNode('P5_RELIC_PEDESTAL_5') ? 1 : 0);
     return SkillTreeBonuses(
       physicalAtkBonus: rankOf('M1_WEAPON_DRILLS') * 0.04,
       hpDefBonus: rankOf('M2_IRON_STANCE') * 0.05,
@@ -740,6 +784,7 @@ class RoyalSkillTreeState {
       microUpgradeCostDiscount: rankOf('C4_THRIFTY_ARCHITECT') * 0.05,
       lootGoldBonus: rankOf('P1_WAYFARER_BOOTS') * 0.05,
       caravanSlotCapacity: (2 + slotBonus).clamp(2, 5),
+      relicPedestalCapacity: (2 + relicSlotBonus).clamp(2, 5),
       veteranMentorshipPerPioneer: rankOf('P2_VETERAN_MENTORSHIP') * 0.05,
       heirloomEnchantUnlocked: hasUnlockedNode('P4_HEIRLOOM_ENCHANT'),
     );

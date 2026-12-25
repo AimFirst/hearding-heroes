@@ -146,6 +146,9 @@ class AccountMetaState {
   /// Account-wide Radial Royal Guild Skill Tree progression.
   final RoyalSkillTreeState skillTree;
 
+  /// Account-persistent Royal Relic Vault & hot-swappable active pedestals.
+  final RelicVaultState relicVault = RelicVaultState();
+
   /// Completed 5-Star Charter towns preserved as tribute-yielding landmarks.
   final List<PreservedCharterLandmark> preservedLandmarks =
       <PreservedCharterLandmark>[];

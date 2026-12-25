@@ -104,6 +104,25 @@ class ContextualDrawer extends StatelessWidget {
                 onClose: vm.clearSelection,
               ),
             ),
+          SelectionType.relicVault => _DrawerCard(
+              child: _RelicVaultSheet(
+                vault: vm.relicVaultSnapshot,
+                onToggleEquip: vm.toggleEquipRelic,
+                onOpenCurioWagon: vm.openCurioWagon,
+                onOpenSkillTree: vm.openSkillTree,
+                onClose: vm.clearSelection,
+              ),
+            ),
+          SelectionType.curioWagon => _DrawerCard(
+              child: _CurioWagonSheet(
+                wagon: vm.curioWagonSnapshot,
+                onBuy: vm.buyCurioOffer,
+                onTogglePin: vm.togglePinCurioOffer,
+                onSummonOrRefresh: vm.summonOrRefreshCurioWagon,
+                onOpenVault: vm.openRelicVault,
+                onClose: vm.clearSelection,
+              ),
+            ),
           SelectionType.dungeonList => _DrawerCard(
               child: _DungeonListSheet(
                 dungeons: vm.dungeonPortals,
@@ -3887,6 +3906,438 @@ class _PioneerCandidateChip extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RelicVaultSheet extends StatelessWidget {
+  const _RelicVaultSheet({
+    required this.vault,
+    required this.onToggleEquip,
+    required this.onOpenCurioWagon,
+    required this.onOpenSkillTree,
+    required this.onClose,
+  });
+
+  final RelicVaultSnapshot vault;
+  final bool Function(String relicId) onToggleEquip;
+  final VoidCallback onOpenCurioWagon;
+  final VoidCallback onOpenSkillTree;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('relic_vault_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DrawerHeaderBar(
+          avatar: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFF3E2D12),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.goldHighlight, width: 1.5),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: HudEmblem.charter,
+                    color: AppColors.goldHighlight,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          title: 'Royal Relic Vault',
+          subtitle:
+              'Pedestals: ${vault.activeCount}/${vault.maxSlots} Active • '
+              '${vault.ownedCount}/${vault.totalCount} Discovered',
+          onClose: onClose,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: GameActionButton(
+                key: const Key('relic_open_curio_button'),
+                label: vault.isCurioVisiting
+                    ? '✦ Curio Wagon Here!'
+                    : 'Curio Wagon',
+                compact: true,
+                enabled: true,
+                activeColor: vault.isCurioVisiting
+                    ? const Color(0xFF7B1FA2)
+                    : AppColors.sapphire,
+                activeTextColor: const Color(0xFFFFFFFF),
+                onTap: onOpenCurioWagon,
+              ),
+            ),
+            if (vault.maxSlots < 5) ...<Widget>[
+              const SizedBox(width: 6),
+              GameActionButton(
+                label: 'More Slots (Skills)',
+                compact: true,
+                enabled: true,
+                activeColor: AppColors.wellBg,
+                activeTextColor: AppColors.goldHighlight,
+                onTap: onOpenSkillTree,
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 280),
+          child: ScrollableSheetBody(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < vault.relics.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 6),
+                  _RelicCard(
+                    relic: vault.relics[i],
+                    onToggleEquip: () => onToggleEquip(vault.relics[i].id),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RelicCard extends StatelessWidget {
+  const _RelicCard({
+    required this.relic,
+    required this.onToggleEquip,
+  });
+
+  final RelicItemSnapshot relic;
+  final VoidCallback onToggleEquip;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = Color(relic.accentColorHex);
+    final String starText =
+        relic.isOwned ? '★' * relic.starRank : 'Undiscovered';
+    final String copyText = relic.nextStarCopies != null
+        ? '${relic.copies}/${relic.nextStarCopies}'
+        : 'MAX';
+    final String sourceLabel =
+        relic.source == RelicSource.dungeonBoss ? 'Boss Drop' : 'Curio Wagon';
+
+    return Container(
+      key: Key('relic_card_${relic.id}'),
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: relic.isEquipped
+            ? const Color(0xFF332714)
+            : (relic.isOwned ? AppColors.cardBg : AppColors.wellBg),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: relic.isEquipped
+              ? AppColors.goldHighlight
+              : (relic.isOwned ? accent.withValues(alpha: 0.7) : AppColors.wellBorder),
+          width: relic.isEquipped ? 1.5 : 1.0,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '${relic.name} ($starText)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: relic.isOwned ? accent : AppColors.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  relic.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: relic.isOwned
+                        ? AppColors.textSecondary
+                        : AppColors.textMuted,
+                    fontSize: 9.2,
+                  ),
+                ),
+                Text(
+                  relic.isOwned
+                      ? 'Power: ${(relic.effectMultiplier * 100).round()}% • Copies: $copyText • $sourceLabel'
+                      : 'Source: $sourceLabel',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 8.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          GameActionButton(
+            key: Key('relic_toggle_${relic.id}'),
+            label: !relic.isOwned
+                ? 'Locked'
+                : (relic.isEquipped ? 'Unequip' : 'Equip'),
+            compact: true,
+            enabled: relic.canEquip,
+            activeColor: relic.isEquipped
+                ? const Color(0xFF5D4037)
+                : AppColors.amberFill,
+            activeTextColor:
+                relic.isEquipped ? AppColors.textPrimary : AppColors.amberText,
+            onTap: onToggleEquip,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CurioWagonSheet extends StatelessWidget {
+  const _CurioWagonSheet({
+    required this.wagon,
+    required this.onBuy,
+    required this.onTogglePin,
+    required this.onSummonOrRefresh,
+    required this.onOpenVault,
+    required this.onClose,
+  });
+
+  final CurioWagonSnapshot wagon;
+  final bool Function(String offerId) onBuy;
+  final bool Function(String offerId) onTogglePin;
+  final bool Function() onSummonOrRefresh;
+  final VoidCallback onOpenVault;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final String status = wagon.isVisiting
+        ? 'Departing in ${wagon.secondsRemaining}s'
+        : 'Next visit in ${wagon.secondsRemaining}s';
+    final String actionLabel = wagon.isVisiting
+        ? 'Refresh (${AppFormatters.goldLabel(wagon.summonOrRefreshCost)})'
+        : 'Summon (${AppFormatters.goldLabel(wagon.summonOrRefreshCost)})';
+
+    return Column(
+      key: const Key('curio_wagon_sheet'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DrawerHeaderBar(
+          avatar: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFF341C47),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.amethyst, width: 1.5),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CustomPaint(
+                  painter: HudIconPainter(
+                    emblem: HudEmblem.prestige,
+                    color: Color(0xFFE1BEE7),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          title: 'Traveling Curio Wagon',
+          subtitle: status,
+          onClose: onClose,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: GameActionButton(
+                key: const Key('curio_refresh_button'),
+                label: actionLabel,
+                compact: true,
+                enabled: wagon.canAffordSummonOrRefresh,
+                activeColor: const Color(0xFF7B1FA2),
+                activeTextColor: const Color(0xFFFFFFFF),
+                onTap: onSummonOrRefresh,
+              ),
+            ),
+            const SizedBox(width: 6),
+            GameActionButton(
+              label: 'Relic Vault',
+              compact: true,
+              enabled: true,
+              activeColor: AppColors.wellBg,
+              activeTextColor: AppColors.goldHighlight,
+              onTap: onOpenVault,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (wagon.offers.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              'The Curio Wagon is on the road! Summon it early or check back soon.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 10.5),
+            ),
+          )
+        else
+          for (int i = 0; i < wagon.offers.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 6),
+            _CurioOfferCard(
+              offer: wagon.offers[i],
+              onBuy: () => onBuy(wagon.offers[i].id),
+              onTogglePin: () => onTogglePin(wagon.offers[i].id),
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+class _CurioOfferCard extends StatelessWidget {
+  const _CurioOfferCard({
+    required this.offer,
+    required this.onBuy,
+    required this.onTogglePin,
+  });
+
+  final CurioOfferSnapshot offer;
+  final VoidCallback onBuy;
+  final VoidCallback onTogglePin;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = Color(offer.accentColorHex);
+    return Container(
+      key: Key('curio_offer_${offer.id}'),
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: offer.isPinned ? AppColors.goldHighlight : accent.withValues(alpha: 0.75),
+          width: offer.isPinned ? 1.5 : 1.0,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  offer.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  offer.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 9.2,
+                  ),
+                ),
+                Text(
+                  offer.ownedCopies > 0
+                      ? 'Owned: ★${offer.currentStar} (${offer.ownedCopies}/12 copies)'
+                      : 'New Discovery!',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 8.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              GameActionButton(
+                key: Key('curio_buy_${offer.id}'),
+                label: offer.isPurchased
+                    ? 'Sold'
+                    : 'Buy (${AppFormatters.goldLabel(offer.price)})',
+                compact: true,
+                enabled: offer.canAfford,
+                activeColor: AppColors.amberFill,
+                activeTextColor: AppColors.amberText,
+                onTap: onBuy,
+              ),
+              if (!offer.isPurchased) ...<Widget>[
+                const SizedBox(height: 4),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: Key('curio_pin_${offer.id}'),
+                    onTap: onTogglePin,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: offer.isPinned
+                            ? const Color(0xFF4F3B12)
+                            : AppColors.wellBg,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: offer.isPinned
+                              ? AppColors.goldHighlight
+                              : AppColors.wellBorder,
+                        ),
+                      ),
+                      child: Text(
+                        offer.isPinned ? 'Pinned ★' : 'Pin',
+                        style: TextStyle(
+                          color: offer.isPinned
+                              ? AppColors.goldHighlight
+                              : AppColors.textSecondary,
+                          fontSize: 8.8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
