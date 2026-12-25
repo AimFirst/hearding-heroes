@@ -30,6 +30,8 @@ class HeroAiStateMachine {
 
   final math.Random _random;
 
+  static const double _doorwayArrivalRadius = 20.0;
+
   static const Map<PersonalityTrait, List<String>> _barkLines =
       <PersonalityTrait, List<String>>{
     PersonalityTrait.pennyPincher: <String>[
@@ -220,7 +222,7 @@ class HeroAiStateMachine {
     if (lodging != null &&
         door != null &&
         hero.insideBuildingId != lodging.id &&
-        hero.position.distanceTo(door) > 16.0) {
+        hero.position.distanceTo(door) > _doorwayArrivalRadius) {
       hero.insideBuildingId = null;
       _moveWithTownGates(hero, door, gridSize, dt);
       hero.statusText = 'Heading to ${lodging.name}';
@@ -333,7 +335,7 @@ class HeroAiStateMachine {
           apothecary != null &&
           economy.needsPotions(hero, potionItem)) {
         final Vector2 door = _doorwayFor(apothecary);
-        if (hero.position.distanceTo(door) > 18.0) {
+        if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
           _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Visiting Apothecary';
           return;
@@ -389,7 +391,7 @@ class HeroAiStateMachine {
         hero.shopSubStep = 2;
       } else if (upgrade != null && smithy != null) {
         final Vector2 door = _doorwayFor(smithy);
-        if (hero.position.distanceTo(door) > 18.0) {
+        if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
           _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Shopping at Smithy';
           return;
@@ -443,7 +445,7 @@ class HeroAiStateMachine {
       _exitBuilding(hero, bakery);
     } else if (pastry != null && bakery != null) {
       final Vector2 door = _doorwayFor(bakery);
-      if (hero.position.distanceTo(door) > 18.0) {
+      if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
         _moveWithTownGates(hero, door, gridSize, dt);
         hero.statusText = 'Visiting Cozy Bakery';
         return;
@@ -579,7 +581,7 @@ class HeroAiStateMachine {
         _exitBuilding(hero, specHall);
       } else if (specHall != null) {
         final Vector2 door = _doorwayFor(specHall);
-        if (hero.position.distanceTo(door) > 18.0) {
+        if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
           _moveWithTownGates(hero, door, gridSize, dt);
           hero.statusText = 'Heading to ${specHall.name}';
           return;
@@ -631,7 +633,7 @@ class HeroAiStateMachine {
       _exitBuilding(hero, skillHall);
     } else if (skill != null && skillHall != null) {
       final Vector2 door = _doorwayFor(skillHall);
-      if (hero.position.distanceTo(door) > 18.0) {
+      if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
         _moveWithTownGates(hero, door, gridSize, dt);
         hero.statusText = 'Heading to ${skillHall.name}';
         return;
@@ -874,7 +876,7 @@ class HeroAiStateMachine {
     hero.statusText = lodging != null && lodging.kind == BuildingKind.residentialLot
         ? 'Returning home'
         : 'Returning to Inn';
-    if (hero.position.distanceTo(dest) <= 16.0) {
+    if (hero.position.distanceTo(dest) <= _doorwayArrivalRadius) {
       if (lodging != null) {
         _enterBuilding(hero, lodging);
       } else {

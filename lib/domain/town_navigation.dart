@@ -511,9 +511,16 @@ class TownNavigation {
       return to.clone();
     }
     int nextIdx = 1;
-    while (nextIdx < route.length - 1 &&
-        from.distanceTo(graphNodes[route[nextIdx]]) < 10.0) {
-      nextIdx += 1;
+    while (nextIdx < route.length - 1) {
+      final Vector2 node = graphNodes[route[nextIdx]];
+      final Vector2 nextNode = graphNodes[route[nextIdx + 1]];
+      final double dist = from.distanceTo(node);
+      if (dist < 10.0 ||
+          (dist < 24.0 && !_hitsPlazaWell(from, nextNode, c))) {
+        nextIdx += 1;
+      } else {
+        break;
+      }
     }
     return graphNodes[route[nextIdx]];
   }

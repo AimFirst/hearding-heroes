@@ -523,4 +523,257 @@ void main() {
       }
     }
   });
+
+  SimulationEngine createTwoStarTownWithEightHeroes() {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.treasuryGold = 100000;
+    engine.bossShards = 10;
+
+    void fillRosterTo(int targetCount) {
+      int guard = 0;
+      while (engine.heroes.length < targetCount && guard < 20) {
+        guard += 1;
+        if (engine.tavernRecruitment.visitors.isEmpty) {
+          engine.refreshTavernVisitors();
+        }
+        final List<TavernVisitor> visitors =
+            List<TavernVisitor>.from(engine.tavernRecruitment.visitors);
+        for (final TavernVisitor v in visitors) {
+          if (engine.heroes.length >= targetCount) {
+            break;
+          }
+          engine.hireTavernVisitor(v.id);
+        }
+      }
+    }
+
+    fillRosterTo(4);
+    for (final HeroEntity h in engine.heroes) {
+      h.level = 5;
+    }
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.activeTownGridSize, equals(12));
+    fillRosterTo(8);
+    expect(engine.heroes.length, equals(8));
+    return engine;
+  }
+
+  test('2-star 4-way intersection crowd clears without deadlocking at 60 FPS',
+      () {
+    final SimulationEngine engine = createTwoStarTownWithEightHeroes();
+    final WorldConfig w = engine.config.world;
+    final int grid = engine.activeTownGridSize;
+    final double cx = w.townCenter.x;
+    final double cy = w.townCenter.y;
+
+    // Disable wild monsters so this test isolates town intersection traffic.
+    engine.monsters.clear();
+    for (final MonsterCamp camp in engine.camps) {
+      camp.respawnTimer = 9999.0;
+    }
+
+    // Build Cottage Lane homes on both sides of South Main Avenue.
+    final List<String> plotIds = <String>[
+      'plot_2_cot_sw1',
+      'plot_2_cot_se1',
+      'plot_2_cot_sw2',
+      'plot_2_cot_se2',
+      'plot_2_cot_sw3',
+      'plot_2_cot_se3',
+    ];
+    final List<BuildingState> cottages = <BuildingState>[];
+    for (final String pid in plotIds) {
+      final BuildingState? lot =
+          engine.constructBuildingOnPlot('hero_residential_lot', pid);
+      expect(lot, isNotNull, reason: 'Failed to build lot on $pid');
+      cottages.add(lot!);
+    }
+
+    final List<Vector2> starts = <Vector2>[
+      Vector2(cx + 196.0, cy + 202.0), // E -> SW1
+      Vector2(cx - 196.0, cy + 202.0), // W -> SE1
+      Vector2(cx, cy + 310.0), // S -> Inn
+      Vector2(cx, cy + 90.0), // N -> SW2
+      Vector2(cx - 120.0, cy + 202.0), // W -> SE2
+      Vector2(cx + 4.0, cy + 330.0), // S -> Inn
+      Vector2(cx + 120.0, cy + 202.0), // E -> SW3
+      Vector2(cx - 4.0, cy + 120.0), // N -> SE3
+    ];
+    final List<BuildingState?> homes = <BuildingState?>[
+      cottages[0],
+      cottages[1],
+      null,
+      cottages[2],
+      cottages[3],
+      null,
+      cottages[4],
+      cottages[5],
+    ];
+
+    final Map<String, bool> wasInsideTown = <String, bool>{};
+    final Map<String, bool> reachedHome = <String, bool>{};
+
+    for (int i = 0; i < engine.heroes.length; i++) {
+      final HeroEntity h = engine.heroes[i];
+      h.insideBuildingId = null;
+      h.currentHp = h.maxHp.toDouble();
+      h.currentMp = h.maxMp.toDouble();
+      h.recoveryNapRemaining = 0.0;
+      h.buildingVisitRemaining = 0.0;
+      h.position = starts[i].clone();
+      h.velocity = Vector2.zero();
+      h.state = HeroState.returnTown;
+      if (homes[i] != null) {
+        h.pocketGold = 500;
+        expect(
+          engine.economy.claimResidentialLot(
+            hero: h,
+            lot: homes[i]!,
+            smithy: engine.buildings['weapon_smithy'],
+            getTreasury: () => engine.treasuryGold,
+            setTreasury: (int val) => engine.treasuryGold = val,
+          ),
+          isTrue,
+        );
+      }
+      wasInsideTown[h.id] = w.isInsideTownForGrid(h.position, grid);
+      reachedHome[h.id] = false;
+    }
+
+    const double dt = 1.0 / 60.0;
+    for (int tick = 0; tick < 60 * 12; tick++) {
+      engine.tick(dt);
+      for (final HeroEntity h in engine.heroes) {
+        final bool isInside = w.isInsideTownForGrid(h.position, grid);
+        if (wasInsideTown[h.id]! != isInside) {
+          final bool inNsGate = (h.position.x - cx).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          final bool inEwGate = (h.position.y - cy).abs() <=
+              TownNavigation.gatePassHalfWidth + 1.0;
+          expect(inNsGate || inEwGate, isTrue);
+        }
+        wasInsideTown[h.id] = isInside;
+        if (isInside && !h.isInsideBuilding) {
+          final bool inWell =
+              (h.position.x - cx).abs() < 22.0 && (h.position.y - cy).abs() < 22.0;
+          expect(
+            inWell,
+            isFalse,
+            reason: '${h.name} pushed into Plaza Well at ${h.position}',
+          );
+        }
+        if (h.insideBuildingId != null || h.state != HeroState.returnTown) {
+          reachedHome[h.id] = true;
+        }
+      }
+      if (reachedHome.values.every((bool done) => done)) {
+        break;
+      }
+    }
+
+    for (final HeroEntity h in engine.heroes) {
+      expect(
+        reachedHome[h.id],
+        isTrue,
+        reason:
+            '${h.name} failed to clear 4-way hub; ended at ${h.position} (${h.state})',
+      );
+    }
+  });
+
+  test('2-star Settled Village 8-hero live simulation has zero outdoor stalls at 60 FPS',
+      () {
+    final SimulationEngine engine = createTwoStarTownWithEightHeroes();
+    engine.unlockItem('potion_minor_hp');
+    engine.unlockItem('wpn_bronze_sword');
+    engine.unlockItem('wpn_oak_staff');
+    engine.unlockItem('arm_bronze_buckler');
+
+    for (final String pid in <String>[
+      'plot_2_cot_sw1',
+      'plot_2_cot_sw2',
+      'plot_2_cot_sw3',
+      'plot_2_cot_sw4',
+      'plot_2_cot_se1',
+      'plot_2_cot_se2',
+    ]) {
+      engine.constructBuildingOnPlot('hero_residential_lot', pid);
+    }
+    for (final HeroEntity h in engine.heroes) {
+      h.pocketGold = 250;
+    }
+
+    const double dt = 1.0 / 60.0;
+    final Map<String, Vector2> lastSample = <String, Vector2>{};
+    final Map<String, int> stallSamples = <String, int>{};
+
+    for (int tick = 0; tick < 60 * 120; tick++) {
+      engine.tick(dt);
+      expect(engine.treasuryGold, greaterThanOrEqualTo(0));
+      if (tick % 30 == 0) {
+        for (final HeroEntity h in engine.heroes) {
+          expect(h.pocketGold, greaterThanOrEqualTo(0));
+          expect(h.currentHp, greaterThanOrEqualTo(0.0));
+          final bool isWalkingState = h.state == HeroState.returnTown ||
+              h.state == HeroState.shopTown ||
+              h.state == HeroState.trainGuild ||
+              h.state == HeroState.restAtInn;
+          if (h.isInsideBuilding ||
+              h.isKnockedOut ||
+              h.isCarriedByCart ||
+              h.isInDungeon ||
+              !isWalkingState) {
+            stallSamples[h.id] = 0;
+            lastSample[h.id] = h.position.clone();
+            continue;
+          }
+          final Vector2? prev = lastSample[h.id];
+          if (prev != null && prev.distanceTo(h.position) < 18.0) {
+            final int count = (stallSamples[h.id] ?? 0) + 1;
+            stallSamples[h.id] = count;
+            expect(
+              count,
+              lessThan(4),
+              reason:
+                  '${h.name} stalled in ${h.state} near ${h.position} at t=${(tick * dt).toStringAsFixed(1)}s (${h.statusText})',
+            );
+          } else {
+            stallSamples[h.id] = 0;
+          }
+          lastSample[h.id] = h.position.clone();
+        }
+      }
+    }
+  });
+
+  test('Stationary outdoor heroes still separate to avoid stacking', () {
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    engine.monsters.clear();
+    for (final MonsterCamp camp in engine.camps) {
+      camp.respawnTimer = 9999.0;
+    }
+
+    final DungeonPortalState portal = engine.dungeonPortals.first;
+    portal.status = DungeonStatus.mustering;
+    portal.timerSec = 10.0;
+
+    final HeroEntity a = engine.heroes[0];
+    final HeroEntity b = engine.heroes[1];
+    final Vector2 musterPos = portal.position.clone();
+    for (final HeroEntity h in <HeroEntity>[a, b]) {
+      h.insideBuildingId = null;
+      h.activeDungeonId = portal.config.id;
+      h.state = HeroState.dungeonMuster;
+      h.position = musterPos.clone();
+      h.velocity = Vector2.zero();
+      h.currentHp = h.maxHp.toDouble();
+    }
+
+    const double dt = 1.0 / 60.0;
+    for (int tick = 0; tick < 60; tick++) {
+      engine.tick(dt);
+    }
+
+    expect(a.position.distanceTo(b.position), greaterThanOrEqualTo(26.0));
+  });
 }

@@ -1068,6 +1068,10 @@ class SimulationEngine {
   final Set<String> researchedSkillIds = <String>{};
 
   final List<SimulationEvent> _pendingEvents = <SimulationEvent>[];
+  final List<HeroEntity> _sepHeroes = <HeroEntity>[];
+  final List<MonsterEntity> _sepMonsters = <MonsterEntity>[];
+  final List<double> _sepOffsetX = <double>[];
+  final List<double> _sepOffsetY = <double>[];
   int _nextMonsterSeq = 1;
   int _nextBuildingSeq = 1;
   int _nextHeroSeq = 100;
@@ -3049,18 +3053,21 @@ class SimulationEngine {
   }
 
   void _resolveEntitySeparation(double dt) {
-    const double heroHeroMinSep = 30.0;
+    const double heroHeroMinSep = 28.0;
     const double monsterMonsterMinSep = 32.0;
     const double heroMonsterMinSep = 32.0;
-    final double maxPush = 180.0 * dt;
+    final double maxHeroSepStep = 56.0 * dt;
+    final double pairHeroPushCap = 110.0 * dt;
+    final double maxMonsterPush = 180.0 * dt;
 
     final double cx = config.world.townCenter.x;
     final double cy = config.world.townCenter.y;
+    final double minX = config.world.minXForGrid(activeTownGridSize);
+    final double maxX = config.world.maxXForGrid(activeTownGridSize);
+    final double minY = config.world.minYForGrid(activeTownGridSize);
+    final double maxY = config.world.maxYForGrid(activeTownGridSize);
+
     bool isInGateCorridor(HeroEntity h) {
-      final double minX = config.world.minXForGrid(activeTownGridSize);
-      final double maxX = config.world.maxXForGrid(activeTownGridSize);
-      final double minY = config.world.minYForGrid(activeTownGridSize);
-      final double maxY = config.world.maxYForGrid(activeTownGridSize);
       final bool nearNsGate = (h.position.x - cx).abs() <= 44.0 &&
           ((h.position.y - minY).abs() <= 60.0 ||
               (h.position.y - maxY).abs() <= 60.0);
@@ -3070,48 +3077,133 @@ class SimulationEngine {
       return nearNsGate || nearEwGate;
     }
 
-    final List<HeroEntity> outdoorHeroes = heroes
-        .where(
-          (HeroEntity h) =>
-              !h.isInsideBuilding && !h.isCarriedByCart && !h.isInDungeon,
-        )
-        .toList(growable: false);
-    final List<MonsterEntity> livingMonsters =
-        monsters.where((MonsterEntity m) => m.isAlive).toList(growable: false);
-
-    // Hero vs. Hero (skip separation inside narrow gate archways so entering
-    // and exiting heroes never deadlock face-to-face in the doorway).
-    for (int i = 0; i < outdoorHeroes.length; i++) {
-      for (int j = i + 1; j < outdoorHeroes.length; j++) {
-        final HeroEntity a = outdoorHeroes[i];
-        final HeroEntity b = outdoorHeroes[j];
-        if ((a.isKnockedOut && b.isKnockedOut) ||
-            isInGateCorridor(a) ||
-            isInGateCorridor(b)) {
-          continue;
-        }
-        final double shareA = a.isKnockedOut ? 0.0 : (b.isKnockedOut ? 1.0 : 0.5);
-        final double shareB = b.isKnockedOut ? 0.0 : (a.isKnockedOut ? 1.0 : 0.5);
-        _separatePair(
-          a.position,
-          b.position,
-          minDist: heroHeroMinSep,
-          maxPush: maxPush,
-          shareA: shareA,
-          shareB: shareB,
-          tieAngle: (i + 1) * 1.7 + j * 0.9,
-        );
+    _sepHeroes.clear();
+    for (int i = 0; i < heroes.length; i++) {
+      final HeroEntity h = heroes[i];
+      if (!h.isInsideBuilding && !h.isCarriedByCart && !h.isInDungeon) {
+        _sepHeroes.add(h);
+      }
+    }
+    _sepMonsters.clear();
+    for (int i = 0; i < monsters.length; i++) {
+      final MonsterEntity m = monsters[i];
+      if (m.isAlive) {
+        _sepMonsters.add(m);
       }
     }
 
+    final int heroCount = _sepHeroes.length;
+    final int monsterCount = _sepMonsters.length;
+    while (_sepOffsetX.length < heroCount) {
+      _sepOffsetX.add(0.0);
+      _sepOffsetY.add(0.0);
+    }
+    for (int i = 0; i < heroCount; i++) {
+      _sepOffsetX[i] = 0.0;
+      _sepOffsetY[i] = 0.0;
+    }
+
+    // Hero vs. Hero accumulation pass (skip separation inside narrow gate
+    // archways so entering and exiting heroes never deadlock face-to-face).
+    for (int i = 0; i < heroCount; i++) {
+      final HeroEntity a = _sepHeroes[i];
+      if (isInGateCorridor(a)) {
+        continue;
+      }
+      for (int j = i + 1; j < heroCount; j++) {
+        final HeroEntity b = _sepHeroes[j];
+        if ((a.isKnockedOut && b.isKnockedOut) || isInGateCorridor(b)) {
+          continue;
+        }
+        final double dx = b.position.x - a.position.x;
+        final double dy = b.position.y - a.position.y;
+        final double dist = math.sqrt(dx * dx + dy * dy);
+        if (dist >= heroHeroMinSep) {
+          continue;
+        }
+
+        final double nx;
+        final double ny;
+        if (dist <= 1e-3) {
+          final double tieAngle = (i + 1) * 1.7 + j * 0.9;
+          nx = math.cos(tieAngle);
+          ny = math.sin(tieAngle);
+        } else {
+          nx = dx / dist;
+          ny = dy / dist;
+        }
+
+        final double shareA =
+            a.isKnockedOut ? 0.0 : (b.isKnockedOut ? 1.0 : 0.5);
+        final double shareB =
+            b.isKnockedOut ? 0.0 : (a.isKnockedOut ? 1.0 : 0.5);
+        final double overlap = heroHeroMinSep - dist;
+        final double pushMag = math.min(overlap, pairHeroPushCap);
+
+        _sepOffsetX[i] -= nx * pushMag * shareA;
+        _sepOffsetY[i] -= ny * pushMag * shareA;
+        _sepOffsetX[j] += nx * pushMag * shareB;
+        _sepOffsetY[j] += ny * pushMag * shareB;
+
+        // Keep-right passing sidestep: when heroes are closing on each other,
+        // nudge each onto opposite sides of the avenue/lane instead of
+        // symmetrically stalling head-on.
+        final double closing = (a.velocity.x - b.velocity.x) * nx +
+            (a.velocity.y - b.velocity.y) * ny;
+        if (closing > 4.0) {
+          final double tx = ny;
+          final double ty = -nx;
+          final double tangentMag = pushMag * 0.9;
+          _sepOffsetX[i] -= tx * tangentMag * shareA;
+          _sepOffsetY[i] -= ty * tangentMag * shareA;
+          _sepOffsetX[j] += tx * tangentMag * shareB;
+          _sepOffsetY[j] += ty * tangentMag * shareB;
+        }
+      }
+    }
+
+    // Hero application pass: strip any backward component while actively moving
+    // so friendly crowds steer laterally instead of halting forward progress.
+    for (int i = 0; i < heroCount; i++) {
+      final HeroEntity h = _sepHeroes[i];
+      if (h.isKnockedOut) {
+        continue;
+      }
+      double sx = _sepOffsetX[i];
+      double sy = _sepOffsetY[i];
+      if (sx * sx + sy * sy <= 1e-10) {
+        continue;
+      }
+      final double velLen = h.velocity.length;
+      if (velLen > 5.0) {
+        final double ux = h.velocity.x / velLen;
+        final double uy = h.velocity.y / velLen;
+        final double dot = sx * ux + sy * uy;
+        if (dot < 0.0) {
+          sx -= dot * ux;
+          sy -= dot * uy;
+          final double redirect = (-dot) * 0.45;
+          sx += -uy * redirect;
+          sy += ux * redirect;
+        }
+      }
+      final double mag = math.sqrt(sx * sx + sy * sy);
+      if (mag > maxHeroSepStep && mag > 1e-9) {
+        final double scale = maxHeroSepStep / mag;
+        sx *= scale;
+        sy *= scale;
+      }
+      _applyClampedOffset(h.position, sx, sy);
+    }
+
     // Monster vs. Monster
-    for (int i = 0; i < livingMonsters.length; i++) {
-      for (int j = i + 1; j < livingMonsters.length; j++) {
+    for (int i = 0; i < monsterCount; i++) {
+      for (int j = i + 1; j < monsterCount; j++) {
         _separatePair(
-          livingMonsters[i].position,
-          livingMonsters[j].position,
+          _sepMonsters[i].position,
+          _sepMonsters[j].position,
           minDist: monsterMonsterMinSep,
-          maxPush: maxPush,
+          maxPush: maxMonsterPush,
           shareA: 0.5,
           shareB: 0.5,
           tieAngle: (i + 2) * 1.3 + j * 1.1,
@@ -3119,18 +3211,29 @@ class SimulationEngine {
       }
     }
 
-    // Hero vs. Monster (keeps melee units cleanly face-to-face inside 46px range)
-    for (int i = 0; i < outdoorHeroes.length; i++) {
-      final HeroEntity h = outdoorHeroes[i];
-      for (int j = 0; j < livingMonsters.length; j++) {
-        final MonsterEntity m = livingMonsters[j];
-        final double shareH = h.isKnockedOut ? 0.0 : 0.5;
-        final double shareM = h.isKnockedOut ? 1.0 : 0.5;
+    // Hero vs. Monster (keeps melee units cleanly face-to-face inside 46px
+    // range while preventing monsters from body-blocking fleeing heroes).
+    for (int i = 0; i < heroCount; i++) {
+      final HeroEntity h = _sepHeroes[i];
+      final double shareH;
+      final double shareM;
+      if (h.isKnockedOut) {
+        shareH = 0.0;
+        shareM = 1.0;
+      } else if (h.state == HeroState.patrolHunt) {
+        shareH = 0.5;
+        shareM = 0.5;
+      } else {
+        shareH = 0.0;
+        shareM = 0.5;
+      }
+      for (int j = 0; j < monsterCount; j++) {
+        final MonsterEntity m = _sepMonsters[j];
         _separatePair(
           h.position,
           m.position,
           minDist: heroMonsterMinSep,
-          maxPush: maxPush,
+          maxPush: maxMonsterPush,
           shareA: shareH,
           shareB: shareM,
           tieAngle: (i + 1) * 2.1 + j * 0.7,
@@ -3184,9 +3287,23 @@ class SimulationEngine {
       gridSize: activeTownGridSize,
       allowGatePassage: false,
     );
-    if (config.world.isInsideTownForGrid(safe, activeTownGridSize) !=
-        config.world.isInsideTownForGrid(pos, activeTownGridSize)) {
+    final bool wasInsideTown =
+        config.world.isInsideTownForGrid(pos, activeTownGridSize);
+    final bool isInsideTown =
+        config.world.isInsideTownForGrid(safe, activeTownGridSize);
+    if (isInsideTown != wasInsideTown) {
       return;
+    }
+    if (isInsideTown) {
+      final double cx = config.world.townCenter.x;
+      final double cy = config.world.townCenter.y;
+      final bool wasInWell =
+          (pos.x - cx).abs() < 22.0 && (pos.y - cy).abs() < 22.0;
+      final bool isInWell =
+          (safe.x - cx).abs() < 22.0 && (safe.y - cy).abs() < 22.0;
+      if (!wasInWell && isInWell) {
+        return;
+      }
     }
     pos.x = safe.x;
     pos.y = safe.y;
