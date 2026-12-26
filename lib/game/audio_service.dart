@@ -341,9 +341,12 @@ class FlameGameAudioService implements GameAudioService {
       case dom.SimulationEventType.relicUpgraded:
       case dom.SimulationEventType.deedTierCompleted:
       case dom.SimulationEventType.deedMilestoneClaimed:
+      case dom.SimulationEventType.festivalStarted:
+      case dom.SimulationEventType.contractClaimed:
         _playSfx('sfx_promotion_fanfare.wav', volume: 0.65, minIntervalMs: 250);
       case dom.SimulationEventType.goldenSightingSpawned:
       case dom.SimulationEventType.curioWagonArrived:
+      case dom.SimulationEventType.contractCompleted:
         _playSfx('sfx_level_up.wav', volume: 0.60, minIntervalMs: 250);
       case dom.SimulationEventType.heroHired:
         if (event.value >= dom.HeroRarity.epic.index) {
@@ -369,6 +372,8 @@ class FlameGameAudioService implements GameAudioService {
         _playSfx('sfx_dungeon_victory.wav', volume: 0.60, minIntervalMs: 250);
       case dom.SimulationEventType.siegeBreached:
         _playSfx('sfx_ui_click.wav', volume: 0.55, minIntervalMs: 200);
+      case dom.SimulationEventType.watchtowerVolley:
+        _playSfx('sfx_sword_hit.wav', volume: 0.42, minIntervalMs: 140);
       case dom.SimulationEventType.damageNumber:
       case dom.SimulationEventType.critNumber:
       case dom.SimulationEventType.monsterSlimeSlam:

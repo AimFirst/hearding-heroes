@@ -146,7 +146,9 @@ class EconomySystem {
     int bestGain = 0;
 
     for (final ItemDefinition item in catalog) {
-      if (item.type == ItemType.consumable || item.type == ItemType.pastry) {
+      if (item.type == ItemType.consumable ||
+          item.type == ItemType.pastry ||
+          item.type == ItemType.charm) {
         continue;
       }
       if (!unlockedItemIds.contains(item.id)) {
@@ -170,6 +172,66 @@ class EconomySystem {
       }
     }
     return bestChoice;
+  }
+
+  /// Finds the strongest affordable Charm stocked at the Enchanter's Workshop.
+  ItemDefinition? findBestAffordableCharm(
+    HeroEntity hero,
+    List<ItemDefinition> catalog, {
+    required Set<String> unlockedItemIds,
+    int charterStarRank = 1,
+  }) {
+    final int currentScore = hero.equippedCharm?.powerScore ?? 0;
+    ItemDefinition? best;
+    int bestGain = 0;
+    for (final ItemDefinition item in catalog) {
+      if (item.type != ItemType.charm) {
+        continue;
+      }
+      if (!unlockedItemIds.contains(item.id)) {
+        continue;
+      }
+      if (item.minCharterStar > charterStarRank ||
+          hero.level < item.minLevel ||
+          hero.pocketGold < item.price) {
+        continue;
+      }
+      final int gain = item.powerScore - currentScore;
+      if (gain > bestGain) {
+        bestGain = gain;
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Purchases and equips [charm] from the Enchanter's Workshop, depositing sales tax.
+  bool buyCharm({
+    required HeroEntity hero,
+    required ItemDefinition charm,
+    required Set<String> unlockedItemIds,
+    required BuildingState? smithy,
+    required int Function() getTreasury,
+    required void Function(int newTreasury) setTreasury,
+    BuildingState? royalTaxOffice,
+    double skillTreeTaxBonus = 0.0,
+  }) {
+    if (!unlockedItemIds.contains(charm.id) ||
+        charm.type != ItemType.charm ||
+        hero.pocketGold < charm.price) {
+      return false;
+    }
+    hero.pocketGold -= charm.price;
+    hero.equippedCharm = charm;
+    final int tax = computeSalesTax(
+      charm.price,
+      smithy,
+      royalTaxOffice: royalTaxOffice,
+      skillTreeTaxBonus: skillTreeTaxBonus,
+      heroTaxMultiplier: 1.0 + hero.quirkSalesTaxBonusMult,
+    );
+    setTreasury(getTreasury() + tax);
+    return true;
   }
 
   /// Finds the strongest affordable Cozy Bakery pastry for [hero] unlocked by
@@ -521,6 +583,7 @@ class EconomySystem {
     Map<String, BuildingState> buildings = const <String, BuildingState>{},
     int charterStarRank = 1,
     bool hasBakery = false,
+    bool hasEnchanter = false,
   }) {
     if (canPurchaseCareerGoal(hero, buildings)) {
       return true;
@@ -547,6 +610,16 @@ class EconomySystem {
       }
       if (hasBakery &&
           findBestAffordablePastry(
+                hero,
+                items,
+                unlockedItemIds: unlockedItemIds,
+                charterStarRank: charterStarRank,
+              ) !=
+              null) {
+        return true;
+      }
+      if (hasEnchanter &&
+          findBestAffordableCharm(
                 hero,
                 items,
                 unlockedItemIds: unlockedItemIds,

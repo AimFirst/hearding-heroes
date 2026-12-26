@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 
 import 'biome_theme.dart';
+import 'bounty_board_system.dart';
 import 'models.dart';
+import 'town_festival_system.dart';
 
 /// Persisted user audio preferences stored alongside the kingdom save.
 class SavePreferencesSnapshot {
@@ -351,8 +353,10 @@ class HeroSaveSnapshot {
     required this.xp,
     required this.pocketGold,
     required this.potions,
-    required this.equippedWeaponId,
-    required this.equippedArmorId,
+    this.equippedWeaponId,
+    this.equippedArmorId,
+    this.equippedCharmId,
+    this.partyId,
     required this.learnedSkillIds,
     required this.homeBuildingId,
     required this.pioneerStars,
@@ -389,6 +393,8 @@ class HeroSaveSnapshot {
   final int potions;
   final String? equippedWeaponId;
   final String? equippedArmorId;
+  final String? equippedCharmId;
+  final int? partyId;
   final List<String> learnedSkillIds;
   final String? homeBuildingId;
   final int pioneerStars;
@@ -421,6 +427,8 @@ class HeroSaveSnapshot {
         'potions': potions,
         'equippedWeaponId': equippedWeaponId,
         'equippedArmorId': equippedArmorId,
+        'equippedCharmId': equippedCharmId,
+        'partyId': partyId,
         'learnedSkillIds': List<String>.from(learnedSkillIds),
         'homeBuildingId': homeBuildingId,
         'pioneerStars': pioneerStars,
@@ -496,6 +504,10 @@ class HeroSaveSnapshot {
       potions: _readInt(raw['potions'], fallback: 0, min: 0, max: 99),
       equippedWeaponId: _readNullableString(raw['equippedWeaponId']),
       equippedArmorId: _readNullableString(raw['equippedArmorId']),
+      equippedCharmId: _readNullableString(raw['equippedCharmId']),
+      partyId: raw['partyId'] is num
+          ? (raw['partyId']! as num).round().clamp(1, 4)
+          : null,
       learnedSkillIds: _readStringList(raw['learnedSkillIds'], maxCount: 64),
       homeBuildingId: _readNullableString(raw['homeBuildingId']),
       pioneerStars: _readInt(raw['pioneerStars'], fallback: 0, min: 0, max: 5),
@@ -857,6 +869,185 @@ class FrontierSiegeSaveSnapshot {
   }
 }
 
+/// Persisted Wanted Contract entry inside [BountyBoardSaveSnapshot].
+class BountyContractSaveSnapshot {
+  /// Creates a Wanted Contract snapshot.
+  const BountyContractSaveSnapshot({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.kind,
+    required this.targetCount,
+    required this.progress,
+    required this.rewardGold,
+    required this.rewardBossShards,
+    required this.rewardStarlightPolish,
+    required this.charterStarTier,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final ContractObjectiveKind kind;
+  final int targetCount;
+  final int progress;
+  final int rewardGold;
+  final int rewardBossShards;
+  final int rewardStarlightPolish;
+  final int charterStarTier;
+
+  /// Serializes this contract to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'title': title,
+        'description': description,
+        'kind': kind.name,
+        'targetCount': targetCount,
+        'progress': progress,
+        'rewardGold': rewardGold,
+        'rewardBossShards': rewardBossShards,
+        'rewardStarlightPolish': rewardStarlightPolish,
+        'charterStarTier': charterStarTier,
+      };
+
+  /// Parses and clamps a contract from [raw], or returns `null`.
+  static BountyContractSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final String id = _readString(raw['id']);
+    if (id.isEmpty) {
+      return null;
+    }
+    final int target = _readInt(raw['targetCount'], fallback: 1, min: 1);
+    return BountyContractSaveSnapshot(
+      id: id,
+      title: _readString(raw['title'], fallback: 'Wanted Contract'),
+      description: _readString(raw['description']),
+      kind: _readEnum<ContractObjectiveKind>(
+        raw['kind'],
+        ContractObjectiveKind.values,
+        fallback: ContractObjectiveKind.slayMonsters,
+      ),
+      targetCount: target,
+      progress: _readInt(raw['progress'], fallback: 0, min: 0, max: target),
+      rewardGold: _readInt(raw['rewardGold'], fallback: 0, min: 0),
+      rewardBossShards: _readInt(raw['rewardBossShards'], fallback: 0, min: 0),
+      rewardStarlightPolish:
+          _readInt(raw['rewardStarlightPolish'], fallback: 0, min: 0),
+      charterStarTier:
+          _readInt(raw['charterStarTier'], fallback: 3, min: 1, max: 5),
+    );
+  }
+}
+
+/// Persisted Bounty Hall contract board state.
+class BountyBoardSaveSnapshot {
+  /// Creates a Bounty Board snapshot.
+  const BountyBoardSaveSnapshot({
+    required this.contracts,
+    required this.completedCount,
+  });
+
+  final List<BountyContractSaveSnapshot> contracts;
+  final int completedCount;
+
+  /// Serializes this Bounty Board snapshot to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'contracts': contracts
+            .map((BountyContractSaveSnapshot c) => c.toJson())
+            .toList(growable: false),
+        'completedCount': completedCount,
+      };
+
+  /// Parses Bounty Board state safely from [raw], or returns `null`.
+  static BountyBoardSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final List<BountyContractSaveSnapshot> list = <BountyContractSaveSnapshot>[];
+    final Object? rawList = raw['contracts'];
+    if (rawList is List<Object?>) {
+      for (final Object? entry in rawList) {
+        final BountyContractSaveSnapshot? parsed =
+            BountyContractSaveSnapshot.tryFromJson(entry);
+        if (parsed != null) {
+          list.add(parsed);
+        }
+        if (list.length >= BountyBoardSystem.slotCount) {
+          break;
+        }
+      }
+    }
+    return BountyBoardSaveSnapshot(
+      contracts: List<BountyContractSaveSnapshot>.unmodifiable(list),
+      completedCount: _readInt(raw['completedCount'], fallback: 0, min: 0),
+    );
+  }
+}
+
+/// Persisted Royal Festival Pavilion active buff & cooldown state.
+class TownFestivalSaveSnapshot {
+  /// Creates a town festival snapshot.
+  const TownFestivalSaveSnapshot({
+    this.activeFestival,
+    this.activeRemainingSec = 0.0,
+    this.activeTotalSec = 0.0,
+    this.cooldownsRemaining = const <String, double>{},
+  });
+
+  final TownFestivalKind? activeFestival;
+  final double activeRemainingSec;
+  final double activeTotalSec;
+  final Map<String, double> cooldownsRemaining;
+
+  /// Serializes festival state to JSON.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'activeFestival': activeFestival?.name,
+        'activeRemainingSec': activeRemainingSec,
+        'activeTotalSec': activeTotalSec,
+        'cooldownsRemaining': Map<String, double>.from(cooldownsRemaining),
+      };
+
+  /// Parses festival state safely from [raw], or returns `null`.
+  static TownFestivalSaveSnapshot? tryFromJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) {
+      return null;
+    }
+    final String? rawActive = _readNullableString(raw['activeFestival']);
+    final TownFestivalKind? active = rawActive != null
+        ? _tryParseEnum<TownFestivalKind>(rawActive, TownFestivalKind.values)
+        : null;
+    final Map<String, double> cds = <String, double>{};
+    final Object? rawCds = raw['cooldownsRemaining'];
+    if (rawCds is Map<Object?, Object?>) {
+      for (final MapEntry<Object?, Object?> entry in rawCds.entries) {
+        final Object? k = entry.key;
+        final Object? v = entry.value;
+        if (k is String && v is num && v.isFinite && v > 0) {
+          cds[k] = v.toDouble().clamp(0.0, 600.0);
+        }
+      }
+    }
+    return TownFestivalSaveSnapshot(
+      activeFestival: active,
+      activeRemainingSec: _readDouble(
+        raw['activeRemainingSec'],
+        fallback: 0.0,
+        min: 0.0,
+        max: 600.0,
+      ),
+      activeTotalSec: _readDouble(
+        raw['activeTotalSec'],
+        fallback: 0.0,
+        min: 0.0,
+        max: 600.0,
+      ),
+      cooldownsRemaining: Map<String, double>.unmodifiable(cds),
+    );
+  }
+}
+
 /// Persisted run-scoped town economy, Charter, building, hero, and portal state.
 class TownSaveSnapshot {
   /// Creates a town state snapshot.
@@ -881,6 +1072,8 @@ class TownSaveSnapshot {
     this.tavern,
     this.curioWagon,
     this.siege,
+    this.bountyBoard,
+    this.festival,
   });
 
   final int treasuryGold;
@@ -903,6 +1096,8 @@ class TownSaveSnapshot {
   final TavernRecruitmentSaveSnapshot? tavern;
   final CurioWagonSaveSnapshot? curioWagon;
   final FrontierSiegeSaveSnapshot? siege;
+  final BountyBoardSaveSnapshot? bountyBoard;
+  final TownFestivalSaveSnapshot? festival;
 
   /// Serializes this town snapshot to a JSON-compatible map.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -932,6 +1127,8 @@ class TownSaveSnapshot {
         'tavern': tavern?.toJson(),
         'curioWagon': curioWagon?.toJson(),
         'siege': siege?.toJson(),
+        'bountyBoard': bountyBoard?.toJson(),
+        'festival': festival?.toJson(),
       };
 
   /// Parses and clamps a town state snapshot from [raw].
@@ -1007,6 +1204,8 @@ class TownSaveSnapshot {
       tavern: TavernRecruitmentSaveSnapshot.tryFromJson(raw['tavern']),
       curioWagon: CurioWagonSaveSnapshot.tryFromJson(raw['curioWagon']),
       siege: FrontierSiegeSaveSnapshot.tryFromJson(raw['siege']),
+      bountyBoard: BountyBoardSaveSnapshot.tryFromJson(raw['bountyBoard']),
+      festival: TownFestivalSaveSnapshot.tryFromJson(raw['festival']),
     );
   }
 }
@@ -1038,7 +1237,7 @@ class SaveSnapshot {
             });
 
   /// Active canonical save schema version.
-  static const int currentSchemaVersion = 7;
+  static const int currentSchemaVersion = 8;
 
   /// Hard upper bound matching the Postgres `pg_column_size(payload)` limit.
   static const int maxPayloadBytes = 262144;
@@ -1341,6 +1540,37 @@ class SaveSnapshot {
     return out;
   }
 
+  /// Migrates a validated `schemaVersion: 7` envelope forward to `v8`:
+  /// adds nullable `town.bountyBoard`, `town.festival`, and hero
+  /// `equippedCharmId` / `partyId` defaults.
+  static Map<String, Object?> migrateV7ToV8(Map<String, Object?> envelope) {
+    final Map<String, Object?> out = Map<String, Object?>.from(envelope);
+    final Object? rawTown = out['town'];
+    if (rawTown is Map<Object?, Object?>) {
+      final Map<String, Object?> townCopy = _normalizeStringKeyMap(rawTown);
+      townCopy.putIfAbsent('bountyBoard', () => null);
+      townCopy.putIfAbsent('festival', () => null);
+      final Object? rawHeroes = townCopy['heroes'];
+      if (rawHeroes is List<Object?>) {
+        final List<Object?> updatedHeroes = <Object?>[];
+        for (final Object? entry in rawHeroes) {
+          if (entry is Map<Object?, Object?>) {
+            final Map<String, Object?> heroCopy = _normalizeStringKeyMap(entry);
+            heroCopy.putIfAbsent('equippedCharmId', () => null);
+            heroCopy.putIfAbsent('partyId', () => null);
+            updatedHeroes.add(heroCopy);
+          } else {
+            updatedHeroes.add(entry);
+          }
+        }
+        townCopy['heroes'] = updatedHeroes;
+      }
+      out['town'] = townCopy;
+    }
+    out['schemaVersion'] = 8;
+    return out;
+  }
+
   /// Sequential forward schema migration pipeline (`v1 -> vN`).
   static Map<String, Object?>? _migrateRawEnvelope(
     Map<String, Object?> envelope,
@@ -1368,6 +1598,9 @@ class SaveSnapshot {
         case 6:
           current = migrateV6ToV7(current);
           version = 7;
+        case 7:
+          current = migrateV7ToV8(current);
+          version = 8;
         default:
           return null;
       }

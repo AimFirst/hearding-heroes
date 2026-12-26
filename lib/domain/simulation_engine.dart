@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'biome_theme.dart';
+import 'bounty_board_system.dart';
 import 'combat_system.dart';
 import 'config.dart';
 import 'curio_wagon_system.dart';
@@ -17,6 +18,7 @@ import 'royal_deeds.dart';
 import 'save_snapshot.dart';
 import 'skill_tree.dart';
 import 'tavern_recruitment_system.dart';
+import 'town_festival_system.dart';
 import 'town_layout.dart';
 import 'town_navigation.dart';
 
@@ -84,6 +86,8 @@ class SimulationEngine {
     goldenWilds = GoldenWildsSystem(random: random);
     curioWagon = CurioWagonSystem(random: random);
     frontierSiege = FrontierSiegeSystem(random: random);
+    bountyBoard = BountyBoardSystem(random: random);
+    townFestivals = TownFestivalSystem();
 
     for (int i = 0; i < config.buildings.length; i++) {
       final BuildingConfig b = config.buildings[i];
@@ -154,6 +158,8 @@ class SimulationEngine {
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
     frontierSiege.resetForNewCharter();
+    bountyBoard.reset();
+    townFestivals.reset();
 
     for (final MonsterCampConfig c in config.monsterCamps) {
       final bool unlocked = c.requiredCharterStar <= charterStarRank;
@@ -343,6 +349,8 @@ class SimulationEngine {
     goldenWilds = GoldenWildsSystem(random: random);
     curioWagon = CurioWagonSystem(random: random);
     frontierSiege = FrontierSiegeSystem(random: random);
+    bountyBoard = BountyBoardSystem(random: random);
+    townFestivals = TownFestivalSystem();
     rescueCart = RescueCartEntity(
       innPosition: config.world.townCenter,
       speed: config.simulation.rescueCartSpeedPxPerSec,
@@ -386,6 +394,8 @@ class SimulationEngine {
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
     frontierSiege.resetForNewCharter();
+    bountyBoard.reset();
+    townFestivals.reset();
 
     _pendingEvents.clear();
     unlockedItemIds.clear();
@@ -584,6 +594,13 @@ class SimulationEngine {
           armor = cand;
         }
       }
+      ItemDefinition? charm;
+      if (hs.equippedCharmId != null) {
+        final ItemDefinition? cand = itemsById[hs.equippedCharmId!];
+        if (cand != null && cand.type == ItemType.charm) {
+          charm = cand;
+        }
+      }
 
       String? homeBuildingId;
       double homeRecoveryBonus = 0.0;
@@ -627,6 +644,8 @@ class SimulationEngine {
         pocketGold: math.max(0, hs.pocketGold),
         equippedWeapon: weapon,
         equippedArmor: armor,
+        equippedCharm: charm,
+        partyId: hs.partyId,
         xpCurveBase: config.simulation.xpCurveBase,
         xpCurveExponent: config.simulation.xpCurveExponent,
         position: Vector2(restPos.x + offsetX, restPos.y + offsetY),
@@ -867,6 +886,55 @@ class SimulationEngine {
       frontierSiege.resetForNewCharter();
     }
 
+    final BountyBoardSaveSnapshot? savedBoard = town.bountyBoard;
+    if (savedBoard != null) {
+      bountyBoard.restoreState(
+        savedContracts: savedBoard.contracts
+            .map(
+              (BountyContractSaveSnapshot c) => WantedContract(
+                id: c.id,
+                title: c.title,
+                description: c.description,
+                kind: c.kind,
+                targetCount: c.targetCount,
+                progress: c.progress,
+                rewardGold: c.rewardGold,
+                rewardBossShards: c.rewardBossShards,
+                rewardStarlightPolish: c.rewardStarlightPolish,
+                charterStarTier: c.charterStarTier,
+              ),
+            )
+            .toList(growable: false),
+        savedCompletedCount: savedBoard.completedCount,
+      );
+    } else {
+      bountyBoard.reset();
+    }
+    if (buildings.containsKey('bounty_hall')) {
+      bountyBoard.ensurePopulated(charterStarRank);
+    }
+
+    final TownFestivalSaveSnapshot? savedFestival = town.festival;
+    if (savedFestival != null) {
+      final Map<TownFestivalKind, double> cds = <TownFestivalKind, double>{};
+      savedFestival.cooldownsRemaining.forEach((String k, double v) {
+        for (final TownFestivalKind kind in TownFestivalKind.values) {
+          if (kind.name == k) {
+            cds[kind] = v;
+            break;
+          }
+        }
+      });
+      townFestivals.restoreState(
+        savedActiveFestival: savedFestival.activeFestival,
+        savedActiveRemainingSec: savedFestival.activeRemainingSec,
+        savedActiveTotalSec: savedFestival.activeTotalSec,
+        savedCooldowns: cds,
+      );
+    } else {
+      townFestivals.reset();
+    }
+
     _ensureCampsOutsideWalls();
     for (final MonsterCamp camp in camps) {
       if (camp.isUnlocked) {
@@ -941,6 +1009,8 @@ class SimulationEngine {
             potions: math.max(0, h.potions),
             equippedWeaponId: h.equippedWeapon?.id,
             equippedArmorId: h.equippedArmor?.id,
+            equippedCharmId: h.equippedCharm?.id,
+            partyId: h.partyId,
             learnedSkillIds: h.learnedSkills
                 .map((SkillDefinition s) => s.id)
                 .toList(growable: false),
@@ -1060,6 +1130,37 @@ class SimulationEngine {
       townRattledRemainingSec: math.max(0.0, frontierSiege.townRattledRemainingSec),
     );
 
+    final BountyBoardSaveSnapshot bountySnapshot = BountyBoardSaveSnapshot(
+      contracts: bountyBoard.contracts
+          .map(
+            (WantedContract c) => BountyContractSaveSnapshot(
+              id: c.id,
+              title: c.title,
+              description: c.description,
+              kind: c.kind,
+              targetCount: c.targetCount,
+              progress: c.progress,
+              rewardGold: c.rewardGold,
+              rewardBossShards: c.rewardBossShards,
+              rewardStarlightPolish: c.rewardStarlightPolish,
+              charterStarTier: c.charterStarTier,
+            ),
+          )
+          .toList(growable: false),
+      completedCount: bountyBoard.completedCount,
+    );
+
+    final TownFestivalSaveSnapshot festivalSnapshot = TownFestivalSaveSnapshot(
+      activeFestival: townFestivals.activeFestival,
+      activeRemainingSec: townFestivals.activeRemainingSec,
+      activeTotalSec: townFestivals.activeTotalSec,
+      cooldownsRemaining: <String, double>{
+        for (final MapEntry<TownFestivalKind, double> e
+            in townFestivals.cooldownsRemaining.entries)
+          e.key.name: e.value,
+      },
+    );
+
     final TownSaveSnapshot townSnapshot = TownSaveSnapshot(
       treasuryGold: math.max(0, treasuryGold) + refundedIncentives,
       bossShards: math.max(0, bossShards),
@@ -1084,6 +1185,8 @@ class SimulationEngine {
       tavern: tavernSnapshot,
       curioWagon: curioSnapshot,
       siege: siegeSnapshot,
+      bountyBoard: bountySnapshot,
+      festival: festivalSnapshot,
     );
 
     return SaveSnapshot(
@@ -1162,6 +1265,12 @@ class SimulationEngine {
 
   /// Escalating Town-Gate Frontier Siege boss system.
   late final FrontierSiegeSystem frontierSiege;
+
+  /// Rotating Charter 3★–5★ Bounty Hall Wanted Contracts system.
+  late final BountyBoardSystem bountyBoard;
+
+  /// Royal Festival Pavilion timed town-wide buff system.
+  late final TownFestivalSystem townFestivals;
 
   /// Active living Frontier Siege boss entity, if any.
   MonsterEntity? get activeSiegeBoss {
@@ -1445,6 +1554,16 @@ class SimulationEngine {
       wellRestedRemainingSec = math.max(0.0, wellRestedRemainingSec - dt);
     }
 
+    // 0b. Advance active Town Festivals and sync Enchanter & Festival bonuses.
+    townFestivals.tick(dt);
+    final double enchanterPotency =
+        buildings['enchanters_workshop']?.totalBonus ?? 0.0;
+    final double feastHpBonus = townFestivals.maxHpBonus;
+    for (final HeroEntity h in heroes) {
+      h.charmPotencyBonus = enchanterPotency;
+      h.festivalMaxHpBonus = feastHpBonus;
+    }
+
     // 1. Advance all heroes' daily FSMs and combat actions.
     final SkillTreeBonuses baseBonuses = skillBonuses;
     final TownRelicBonuses rBonuses = activeRelicBonuses;
@@ -1493,6 +1612,7 @@ class SimulationEngine {
           treasuryGold = next;
           if (delta > 0) {
             _incrementDeed('deed_tax_gold', delta);
+            _recordContractSalesTax(delta);
           }
         },
         events: _pendingEvents,
@@ -1502,6 +1622,8 @@ class SimulationEngine {
         allHeroes: heroes,
         dungeonPortals: dungeonPortals,
         skillBonuses: bonuses,
+        extraSalesTaxBonus: townFestivals.salesTaxBonus,
+        bagThresholdMultiplier: townFestivals.bagThresholdMultiplier,
         onHeroKnockedOut: _handleHeroKnockedOut,
       );
       for (int i = eventStart; i < _pendingEvents.length; i++) {
@@ -1544,6 +1666,7 @@ class SimulationEngine {
             'deed_dungeons_cleared',
             accountMeta.lifetimeDungeonsCleared,
           );
+          _recordContractDungeonCleared();
         },
         onDungeonMonsterDefeated: _recordMonsterKillDeeds,
         onHeroKnockedOut: _handleHeroKnockedOut,
@@ -1555,7 +1678,8 @@ class SimulationEngine {
         enemyRewardMultiplier: accountMeta.enemyRewardMultiplier,
         monsterNameResolver: currentBiome.skinNameFor,
         skillBonuses: bonuses,
-        globalXpMultiplier: 1.0 + bonuses.globalXpBonus + trainingYardXp,
+        globalXpMultiplier:
+            1.0 + bonuses.globalXpBonus + trainingYardXp + townFestivals.xpBonus,
         onCrownSealsEarned: (int gainedSeals) {
           accountMeta.crownSeals += math.max(0, gainedSeals);
           accountMeta.lifetimeCrownSealsEarned += math.max(0, gainedSeals);
@@ -1616,6 +1740,13 @@ class SimulationEngine {
       getTreasury: () => treasuryGold,
       setTreasury: (int val) => treasuryGold = math.max(0, val),
       events: _pendingEvents,
+      gateWatchtower: buildings['gate_watchtower'],
+      charterStarRank: charterStarRank,
+      onSiegeTargetDefeated: (MonsterEntity defeated) {
+        if (defeated.isSiegeBoss) {
+          _awardSiegeVictory(defeated);
+        }
+      },
     );
     if (!wasSiegeActive && frontierSiege.phase == SiegePhase.active) {
       soundSiegeAlarm();
@@ -2046,6 +2177,9 @@ class SimulationEngine {
 
     treasuryGold -= bp.buildCost;
     buildings[created.id] = created;
+    if (created.id == 'bounty_hall') {
+      bountyBoard.ensurePopulated(charterStarRank);
+    }
     layoutVersion += 1;
 
     _pendingEvents.add(
@@ -2657,6 +2791,8 @@ class SimulationEngine {
     goldenWilds.resetForNewCharter();
     curioWagon.resetForNewCharter();
     frontierSiege.resetForNewCharter();
+    bountyBoard.reset();
+    townFestivals.reset();
 
     monsters.clear();
     camps.clear();
@@ -2783,22 +2919,15 @@ class SimulationEngine {
       _incrementDeed('deed_elite_kills', 1);
     }
     if (defeated.isSiegeBoss) {
-      final SiegeVictoryReward? reward =
-          frontierSiege.notifyBossDefeated(defeated.id);
-      if (reward != null) {
-        bossShards += reward.shardReward;
-        treasuryGold += reward.treasuryReward;
-        _pendingEvents.add(
-          SimulationEvent(
-            type: SimulationEventType.siegeDefeated,
-            position: defeated.position.clone(),
-            value: reward.defeatedRank,
-            text:
-                'Siege R${reward.defeatedRank} Repelled! +${reward.shardReward}◆ +${reward.treasuryReward}g',
-            entityId: defeated.id,
-          ),
-        );
-      }
+      _awardSiegeVictory(defeated);
+    }
+
+    if (buildings.containsKey('bounty_hall')) {
+      final List<WantedContract> done = bountyBoard.recordMonsterSlain(
+        ring: defeated.ring,
+        isEliteOrBoss: defeated.isElite || defeated.isSiegeBoss,
+      );
+      _emitCompletedContracts(done);
     }
 
     if (defeated.isGoldenSighting) {
@@ -3124,6 +3253,151 @@ class SimulationEngine {
     return copy;
   }
 
+  /// Claims a completed Bounty Hall Wanted Contract, awarding gold, Boss
+  /// Shards, and Starlight Polish, and rolling a replacement contract.
+  bool claimBountyContract(String contractId) {
+    final BuildingState? hall = buildings['bounty_hall'];
+    if (hall == null) {
+      return false;
+    }
+    final ContractClaimReward? reward = bountyBoard.claimContract(
+      contractId,
+      charterStarRank: charterStarRank,
+      ledgerBonus: hall.totalBonus,
+    );
+    if (reward == null) {
+      return false;
+    }
+    treasuryGold += reward.gold;
+    bossShards += reward.bossShards;
+    accountMeta.starlightPolish += reward.starlightPolish;
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.contractClaimed,
+        position: hall.position.clone(),
+        value: reward.gold,
+        text: 'Contract Claimed! +${reward.gold}g'
+            '${reward.bossShards > 0 ? ' +${reward.bossShards}◆' : ''}'
+            '${reward.starlightPolish > 0 ? ' +${reward.starlightPolish}✦' : ''}',
+        entityId: hall.id,
+      ),
+    );
+    return true;
+  }
+
+  /// Pays Treasury gold to reroll all incomplete Bounty Hall contracts.
+  bool rerollBountyContracts() {
+    final BuildingState? hall = buildings['bounty_hall'];
+    if (hall == null) {
+      return false;
+    }
+    final int cost = bountyBoard.rerollCostForCharter(charterStarRank);
+    if (treasuryGold < cost) {
+      return false;
+    }
+    final int replaced =
+        bountyBoard.rerollIncompleteContracts(charterStarRank: charterStarRank);
+    if (replaced <= 0) {
+      return false;
+    }
+    treasuryGold -= cost;
+    return true;
+  }
+
+  /// Launches a timed Town Festival at the Royal Festival Pavilion.
+  bool startTownFestival(TownFestivalKind kind) {
+    final BuildingState? pavilion = buildings['royal_pavilion'];
+    if (pavilion == null) {
+      return false;
+    }
+    if (!townFestivals.canStart(
+      kind,
+      treasuryGold: treasuryGold,
+      hasPavilion: true,
+    )) {
+      return false;
+    }
+    final TownFestivalDefinition def = TownFestivalCatalog.byKind(kind);
+    treasuryGold -= def.goldCost;
+    townFestivals.startFestival(kind, durationBonus: pavilion.totalBonus);
+    if (def.summonsGoldenWilds && activeGoldenSighting == null) {
+      goldenWilds.spawnSighting(
+        charterStarRank: charterStarRank,
+        enemyStatMultiplier: accountMeta.enemyStatMultiplier,
+        enemyRewardMultiplier: accountMeta.enemyRewardMultiplier,
+        world: config.world,
+        activeTownGridSize: activeTownGridSize,
+        monsters: monsters,
+        events: _pendingEvents,
+      );
+    }
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.festivalStarted,
+        position: pavilion.position.clone(),
+        value: def.goldCost,
+        text: '${def.name} Begun!',
+        entityId: pavilion.id,
+      ),
+    );
+    return true;
+  }
+
+  void _awardSiegeVictory(MonsterEntity defeated) {
+    final SiegeVictoryReward? reward =
+        frontierSiege.notifyBossDefeated(defeated.id);
+    if (reward == null) {
+      return;
+    }
+    bossShards += reward.shardReward;
+    treasuryGold += reward.treasuryReward;
+    _pendingEvents.add(
+      SimulationEvent(
+        type: SimulationEventType.siegeDefeated,
+        position: defeated.position.clone(),
+        value: reward.defeatedRank,
+        text:
+            'Siege R${reward.defeatedRank} Repelled! +${reward.shardReward}◆ +${reward.treasuryReward}g',
+        entityId: defeated.id,
+      ),
+    );
+    if (buildings.containsKey('bounty_hall')) {
+      _emitCompletedContracts(bountyBoard.recordSiegeDefeated());
+    }
+  }
+
+  void _recordContractSalesTax(int delta) {
+    if (!buildings.containsKey('bounty_hall')) {
+      return;
+    }
+    _emitCompletedContracts(bountyBoard.recordSalesTaxEarned(delta));
+  }
+
+  void _recordContractDungeonCleared() {
+    if (!buildings.containsKey('bounty_hall')) {
+      return;
+    }
+    _emitCompletedContracts(bountyBoard.recordDungeonCleared());
+  }
+
+  void _emitCompletedContracts(List<WantedContract> done) {
+    final BuildingState? hall = buildings['bounty_hall'];
+    if (hall == null || done.isEmpty) {
+      return;
+    }
+    for (final WantedContract c in done) {
+      _pendingEvents.add(
+        SimulationEvent(
+          type: SimulationEventType.contractCompleted,
+          position: hall.position.clone(),
+          value: c.rewardGold,
+          text: 'Contract Ready: ${c.title}!',
+          entityId: hall.id,
+        ),
+      );
+    }
+  }
+
   void _handleMonsterDefeated(HeroEntity killer, MonsterEntity defeated) {
     killer.lifetimeKills += 1;
     _recordMonsterKillDeeds(killer, defeated);
@@ -3139,7 +3413,8 @@ class SimulationEngine {
             killer.effectiveGoldDropBonus +
             bonuses.lootGoldBonus +
             activeRelicBonuses.goldDropBonus +
-            dBonuses.goldDropBonus);
+            dBonuses.goldDropBonus +
+            townFestivals.goldDropBonus);
     final int adjustedDrop = (defeated.goldDrop * goldMult).round();
     final int totalGold = adjustedDrop + bountyBonus;
 
@@ -3170,22 +3445,15 @@ class SimulationEngine {
     }
 
     if (defeated.isSiegeBoss) {
-      final SiegeVictoryReward? reward =
-          frontierSiege.notifyBossDefeated(defeated.id);
-      if (reward != null) {
-        bossShards += reward.shardReward;
-        treasuryGold += reward.treasuryReward;
-        _pendingEvents.add(
-          SimulationEvent(
-            type: SimulationEventType.siegeDefeated,
-            position: defeated.position.clone(),
-            value: reward.defeatedRank,
-            text:
-                'Siege R${reward.defeatedRank} Repelled! +${reward.shardReward}◆ +${reward.treasuryReward}g',
-            entityId: defeated.id,
-          ),
-        );
-      }
+      _awardSiegeVictory(defeated);
+    }
+
+    if (buildings.containsKey('bounty_hall')) {
+      final List<WantedContract> done = bountyBoard.recordMonsterSlain(
+        ring: defeated.ring,
+        isEliteOrBoss: defeated.isElite || defeated.isSiegeBoss,
+      );
+      _emitCompletedContracts(done);
     }
 
     if (defeated.isGoldenSighting) {
@@ -3254,7 +3522,8 @@ class SimulationEngine {
             dBonuses.globalXpBonus +
             trainingYardXp +
             mentorshipBonus +
-            packXpBonus);
+            packXpBonus +
+            townFestivals.xpBonus);
     final int adjustedXp = (defeated.xpReward * xpMult).round();
     final bool leveledUp = killer.grantXp(adjustedXp);
     if (leveledUp) {

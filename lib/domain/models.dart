@@ -251,6 +251,7 @@ enum ItemType {
   weapon,
   armor,
   pastry,
+  charm,
 }
 
 /// Action chosen by [CombatSystem] for a hero on a given tick.
@@ -378,6 +379,10 @@ enum SimulationEventType {
   tauntCast,
   monsterDartShot,
   monsterHexBolt,
+  watchtowerVolley,
+  contractCompleted,
+  contractClaimed,
+  festivalStarted,
 }
 
 /// Immutable item definition loaded from `v01_config.json`.
@@ -400,6 +405,7 @@ class ItemDefinition {
     this.mpBonus = 0,
     this.hasteBonus = 0.0,
     this.buffDurationSec = 0.0,
+    this.goldDropBonus = 0.0,
   });
 
   /// Unique item identifier.
@@ -450,8 +456,16 @@ class ItemDefinition {
   /// Duration in seconds for temporary item buffs (e.g. pastries).
   final double buffDurationSec;
 
+  /// Fractional monster gold drop bonus granted by equipped charms.
+  final double goldDropBonus;
+
   /// Comparative power score used when choosing gear upgrades.
-  int get powerScore => atkBonus * 3 + hpBonus ~/ 5 + defBonus * 4 + mpBonus ~/ 4;
+  int get powerScore =>
+      atkBonus * 3 +
+      hpBonus ~/ 5 +
+      defBonus * 4 +
+      mpBonus ~/ 4 +
+      (goldDropBonus * 100).round();
 
   /// Canonical upgrade track identifier grouping sequential tiers for a
   /// building, item category, and class requirement.
@@ -1449,6 +1463,8 @@ class HeroEntity {
     this.potions = 0,
     this.equippedWeapon,
     this.equippedArmor,
+    this.equippedCharm,
+    this.partyId,
     this.state = HeroState.restAtInn,
     this.insideBuildingId,
     this.homeBuildingId,
@@ -1669,6 +1685,38 @@ class HeroEntity {
   /// Equipped permanent armor, if any.
   ItemDefinition? equippedArmor;
 
+  /// Equipped permanent charm purchased at the Enchanter's Workshop, if any.
+  ItemDefinition? equippedCharm;
+
+  /// Optional player-assigned Adventuring Party ID (`1..4`, or `null` if solo).
+  int? partyId;
+
+  /// Potency bonus fraction synced from the Enchanter's Workshop (`Arcane Etching`).
+  double charmPotencyBonus = 0.0;
+
+  /// Temporary Max HP fraction bonus synced from an active Heroic Feast festival.
+  double festivalMaxHpBonus = 0.0;
+
+  /// Effective charm ATK contribution including Enchanter's Workshop potency.
+  int get effectiveCharmAtkBonus => equippedCharm != null
+      ? (equippedCharm!.atkBonus * (1.0 + charmPotencyBonus)).round()
+      : 0;
+
+  /// Effective charm DEF contribution including Enchanter's Workshop potency.
+  int get effectiveCharmDefBonus => equippedCharm != null
+      ? (equippedCharm!.defBonus * (1.0 + charmPotencyBonus)).round()
+      : 0;
+
+  /// Effective charm Max HP contribution including Enchanter's Workshop potency.
+  int get effectiveCharmHpBonus => equippedCharm != null
+      ? (equippedCharm!.hpBonus * (1.0 + charmPotencyBonus)).round()
+      : 0;
+
+  /// Effective charm monster gold drop bonus including Enchanter potency.
+  double get effectiveCharmGoldDropBonus => equippedCharm != null
+      ? equippedCharm!.goldDropBonus * (1.0 + charmPotencyBonus)
+      : 0.0;
+
   /// Current Minor Health Vial count in bag.
   int potions;
 
@@ -1886,10 +1934,11 @@ class HeroEntity {
   double get quirkDefBonus => heroicQuirk?.defBonus ?? 0.0;
 
   /// Combined monster gold drop multiplier bonus from class evolution, quirk,
-  /// and active *Gilded Fortune* buff.
+  /// equipped charm, and active *Gilded Fortune* buff.
   double get effectiveGoldDropBonus =>
       bonusGoldMultiplier +
       (heroicQuirk?.goldDropBonus ?? 0.0) +
+      effectiveCharmGoldDropBonus +
       (hasGildedFortune ? 0.25 : 0.0);
 
   /// Cumulative lifetime monsters slain across prestige runs.
@@ -2011,7 +2060,10 @@ class HeroEntity {
       HeroRole.acolyte => 10,
       HeroRole.apprentice => 9,
     };
-    final int raw = baseHp + (level - 1) * perLevel + (equippedArmor?.hpBonus ?? 0);
+    final int raw = baseHp +
+        (level - 1) * perLevel +
+        (equippedArmor?.hpBonus ?? 0) +
+        effectiveCharmHpBonus;
     return math.max(
       1,
       (raw *
@@ -2019,7 +2071,11 @@ class HeroEntity {
               (1.0 + cozyBedsBonus) *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + skillTreeHpDefBonus + relicHpDefBonus + deedHpDefBonus))
+              (1.0 +
+                  skillTreeHpDefBonus +
+                  relicHpDefBonus +
+                  deedHpDefBonus +
+                  festivalMaxHpBonus))
           .round(),
     );
   }
@@ -2052,6 +2108,7 @@ class HeroEntity {
     final int raw = baseAtk +
         (level - 1) * perLevel +
         effectiveWeaponAtkBonus +
+        effectiveCharmAtkBonus +
         heirloomAtkBonus;
     final double treeAtkBonus =
         (role == HeroRole.squire || role == HeroRole.scout)
@@ -2071,7 +2128,8 @@ class HeroEntity {
   /// Effective defense including level growth, armor, class evolution,
   /// Pioneer Stars, Rarity, Quirk, and Skill Tree bonuses.
   int get effectiveDef {
-    final int raw = baseDef + (level - 1) + effectiveArmorDefBonus;
+    final int raw =
+        baseDef + (level - 1) + effectiveArmorDefBonus + effectiveCharmDefBonus;
     return math.max(
       0,
       (raw *

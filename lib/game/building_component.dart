@@ -363,6 +363,14 @@ class BuildingComponent extends PositionComponent
         (const Color(0xFFD49A34), const Color(0xFF9C6E1D)),
       'royal_tax_office' =>
         (const Color(0xFF5D6D7E), const Color(0xFF3E4B57)),
+      'enchanters_workshop' =>
+        (const Color(0xFF6A4FB5), const Color(0xFF473380)),
+      'gate_watchtower' =>
+        (const Color(0xFF7D3232), const Color(0xFF542020)),
+      'bounty_hall' =>
+        (const Color(0xFFB56E2B), const Color(0xFF7D491B)),
+      'royal_pavilion' =>
+        (const Color(0xFFC9962B), const Color(0xFF8E6718)),
       _ => (const Color(0xFFD85A3A), const Color(0xFFA13C24)),
     };
 
@@ -373,6 +381,8 @@ class BuildingComponent extends PositionComponent
       roofLight: roofLight,
       roofDark: roofDark,
       tallTwoStory: buildingState.id == 'cozy_bakery' ||
+          buildingState.id == 'gate_watchtower' ||
+          buildingState.id == 'royal_pavilion' ||
           buildingState.kind == dom.BuildingKind.specializationHall,
     );
   }

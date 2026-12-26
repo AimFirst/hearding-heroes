@@ -43,6 +43,9 @@ class ContextualDrawer extends StatelessWidget {
                 onHireVisitor: vm.hireTavernVisitor,
                 onTogglePinVisitor: vm.togglePinTavernVisitor,
                 onRefreshVisitors: vm.refreshTavernVisitors,
+                onClaimContract: vm.claimBountyContract,
+                onRerollContracts: vm.rerollBountyContracts,
+                onStartFestival: vm.startTownFestival,
                 onSelectHero: vm.selectHero,
                 onClose: vm.clearSelection,
               ),
@@ -267,6 +270,9 @@ class _BuildingSheet extends StatelessWidget {
     required this.onHireVisitor,
     required this.onTogglePinVisitor,
     required this.onRefreshVisitors,
+    required this.onClaimContract,
+    required this.onRerollContracts,
+    required this.onStartFestival,
     required this.onSelectHero,
     required this.onClose,
   });
@@ -281,6 +287,9 @@ class _BuildingSheet extends StatelessWidget {
   final bool Function(String visitorId) onHireVisitor;
   final bool Function(String visitorId) onTogglePinVisitor;
   final bool Function() onRefreshVisitors;
+  final bool Function(String contractId) onClaimContract;
+  final bool Function() onRerollContracts;
+  final bool Function(TownFestivalKind kind) onStartFestival;
   final void Function(String heroId) onSelectHero;
   final VoidCallback onClose;
 
@@ -338,6 +347,21 @@ class _BuildingSheet extends StatelessWidget {
                       onHire: onHireVisitor,
                       onTogglePin: onTogglePinVisitor,
                       onRefresh: onRefreshVisitors,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (building.bountyBoard != null) ...<Widget>[
+                    _BountyBoardSection(
+                      board: building.bountyBoard!,
+                      onClaim: onClaimContract,
+                      onReroll: onRerollContracts,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (building.festivalBoard != null) ...<Widget>[
+                    _TownFestivalsSection(
+                      board: building.festivalBoard!,
+                      onStart: onStartFestival,
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -1035,6 +1059,7 @@ class _HeroSheetState extends State<_HeroSheet> {
         'weapon' => widget.hero.weaponSlot,
         'armor' => widget.hero.armorSlot,
         'potion' => widget.hero.potionSlot,
+        'charm' => widget.hero.charmSlot,
         _ => null,
       };
       if (slot != null) {
@@ -1302,6 +1327,13 @@ class _HeroSheetState extends State<_HeroSheet> {
                               role: hero.role,
                               selected: _selectedInfoKey == 'item:potion',
                               onTap: () => _toggleInfo('item:potion'),
+                            ),
+                            const SizedBox(width: 8),
+                            _ItemSlotTile(
+                              slot: hero.charmSlot,
+                              role: hero.role,
+                              selected: _selectedInfoKey == 'item:charm',
+                              onTap: () => _toggleInfo('item:charm'),
                             ),
                           ],
                         ),
@@ -2492,12 +2524,15 @@ class _ItemSlotTile extends StatelessWidget {
         : (slot.isPopulated
             ? (slot.slotId == 'potion'
                 ? const Color(0xFF69F0AE)
-                : const Color(0xFFD4A037))
+                : (slot.slotId == 'charm'
+                    ? const Color(0xFFCE93D8)
+                    : const Color(0xFFD4A037)))
             : const Color(0xFF4F443A));
 
     final ItemType itemType = switch (slot.slotId) {
       'weapon' => ItemType.weapon,
       'armor' => ItemType.armor,
+      'charm' => ItemType.charm,
       _ => ItemType.consumable,
     };
 
@@ -2634,6 +2669,23 @@ class _ItemIconPainter extends CustomPainter {
       _paintWeapon(canvas, c, fill, stroke);
     } else if (slotId == 'armor') {
       _paintArmor(canvas, c, fill, stroke);
+    } else if (slotId == 'charm') {
+      final Path gem = Path()
+        ..moveTo(c.dx, c.dy - 10)
+        ..lineTo(c.dx + 8, c.dy)
+        ..lineTo(c.dx, c.dy + 10)
+        ..lineTo(c.dx - 8, c.dy)
+        ..close();
+      fill.color =
+          isPopulated ? const Color(0xFFBA68C8) : const Color(0xFF5D534B);
+      stroke.color =
+          isPopulated ? const Color(0xFFE1BEE7) : const Color(0xFF8C7E71);
+      canvas.drawPath(gem, fill);
+      canvas.drawPath(gem, stroke);
+      if (isPopulated) {
+        fill.color = const Color(0xFFFFF176);
+        canvas.drawCircle(c + const Offset(-2, -3), 2.2, fill);
+      }
     } else {
       _paintPotion(canvas, c, fill, stroke);
     }
@@ -4771,6 +4823,317 @@ class _DeedCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BountyBoardSection extends StatelessWidget {
+  const _BountyBoardSection({
+    required this.board,
+    required this.onClaim,
+    required this.onReroll,
+  });
+
+  final BountyBoardSnapshot board;
+  final bool Function(String contractId) onClaim;
+  final bool Function() onReroll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('bounty_board_section'),
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.wellBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text(
+                  'Wanted Contracts',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                'Done: ${board.completedCount}',
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 6),
+              GameActionButton(
+                label: 'Reroll (${AppFormatters.goldLabel(board.rerollCost)})',
+                compact: true,
+                enabled: board.canAffordReroll,
+                activeColor: AppColors.wellBg,
+                activeTextColor: AppColors.textPrimary,
+                onTap: onReroll,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (int i = 0; i < board.contracts.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 6),
+            _WantedContractRow(
+              contract: board.contracts[i],
+              onClaim: () => onClaim(board.contracts[i].id),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _WantedContractRow extends StatelessWidget {
+  const _WantedContractRow({
+    required this.contract,
+    required this.onClaim,
+  });
+
+  final WantedContractSnapshot contract;
+  final VoidCallback onClaim;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> rewards = <String>[
+      '+${AppFormatters.goldLabel(contract.rewardGold)}',
+      if (contract.rewardBossShards > 0) '+${contract.rewardBossShards}◆',
+      if (contract.rewardStarlightPolish > 0)
+        '+${contract.rewardStarlightPolish}✦',
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.wellBg,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: contract.isComplete ? AppColors.emerald : AppColors.wellBorder,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  contract.title,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  contract.description,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 9.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2B221B),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: contract.progressFraction.clamp(0.0, 1.0),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: contract.isComplete
+                            ? AppColors.emerald
+                            : const Color(0xFFFFB74D),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${contract.progress}/${contract.targetCount} • ${rewards.join(' • ')}',
+                  style: const TextStyle(
+                    color: AppColors.goldHighlight,
+                    fontSize: 9.0,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (contract.isComplete)
+            GameActionButton(
+              label: 'Claim',
+              compact: true,
+              enabled: true,
+              activeColor: AppColors.emerald,
+              activeTextColor: const Color(0xFF102418),
+              onTap: onClaim,
+            )
+          else
+            Text(
+              '${(contract.progressFraction * 100).round()}%',
+              style: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TownFestivalsSection extends StatelessWidget {
+  const _TownFestivalsSection({
+    required this.board,
+    required this.onStart,
+  });
+
+  final TownFestivalBoardSnapshot board;
+  final bool Function(TownFestivalKind kind) onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('town_festivals_section'),
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.wellBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            'Town Festivals',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          if (board.activeFestivalName != null) ...<Widget>[
+            const SizedBox(height: 5),
+            Text(
+              'Active: ${board.activeFestivalName} (${board.activeRemainingSec}s left)',
+              style: const TextStyle(
+                color: AppColors.goldHighlight,
+                fontSize: 10.0,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Container(
+              height: 5,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B221B),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: board.activeFraction.clamp(0.0, 1.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFD54F),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          for (int i = 0; i < board.options.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 6),
+            _TownFestivalRow(
+              option: board.options[i],
+              onStart: () => onStart(board.options[i].kind),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TownFestivalRow extends StatelessWidget {
+  const _TownFestivalRow({
+    required this.option,
+    required this.onStart,
+  });
+
+  final TownFestivalOptionSnapshot option;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final String buttonLabel = option.isActive
+        ? 'Active'
+        : (option.cooldownRemainingSec > 0
+            ? '${option.cooldownRemainingSec}s CD'
+            : 'Host (${AppFormatters.goldLabel(option.goldCost)})');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.wellBg,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color:
+              option.isActive ? AppColors.goldHighlight : AppColors.wellBorder,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '${option.name} (${option.durationSec}s)',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  option.description,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 9.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          GameActionButton(
+            label: buttonLabel,
+            compact: true,
+            enabled: option.canStart,
+            activeColor: AppColors.amberFill,
+            activeTextColor: AppColors.amberText,
+            onTap: onStart,
           ),
         ],
       ),

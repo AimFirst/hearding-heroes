@@ -1535,6 +1535,48 @@ class VfxFactory {
             duration: 2.0,
           ),
         );
+      case dom.SimulationEventType.watchtowerVolley:
+        spawn(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -34),
+            text: event.text,
+            color: const Color(0xFFFFB74D),
+            fontSize: 11.5,
+            duration: 0.9,
+          ),
+        );
+      case dom.SimulationEventType.contractCompleted:
+        spawn(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -44),
+            text: event.text,
+            color: const Color(0xFFFFE082),
+            fontSize: 12.5,
+            duration: 1.8,
+          ),
+        );
+      case dom.SimulationEventType.contractClaimed:
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -24)));
+        spawn(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -46),
+            text: event.text,
+            color: const Color(0xFFFFD54F),
+            fontSize: 13.0,
+            duration: 1.8,
+          ),
+        );
+      case dom.SimulationEventType.festivalStarted:
+        spawn(PromotionConfettiComponent(position: pos + Vector2(0, -30)));
+        spawn(
+          FloatingNumberComponent(
+            position: pos + Vector2(0, -52),
+            text: event.text,
+            color: const Color(0xFFFFF176),
+            fontSize: 14.0,
+            duration: 2.2,
+          ),
+        );
     }
     return added;
   }

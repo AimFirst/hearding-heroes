@@ -260,7 +260,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 25, 13, 0, 0),
         deviceId: 'dev-v4',
       );
-      expect(v4.schemaVersion, equals(7));
+      expect(v4.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
 
       final SaveSnapshot? parsed =
           SaveSnapshot.tryFromJsonString(v4.toJsonString(), verifyChecksum: true);
@@ -295,7 +295,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v3Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(7));
+      expect(migrated!.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
       expect(migrated.accountMeta.starlightPolish, equals(0));
       expect(
         migrated.town.heroes.every(

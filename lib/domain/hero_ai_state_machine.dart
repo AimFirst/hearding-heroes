@@ -71,6 +71,8 @@ class HeroAiStateMachine {
     List<HeroEntity> allHeroes = const <HeroEntity>[],
     List<DungeonPortalState> dungeonPortals = const <DungeonPortalState>[],
     SkillTreeBonuses skillBonuses = const SkillTreeBonuses(),
+    double extraSalesTaxBonus = 0.0,
+    double bagThresholdMultiplier = 1.0,
     void Function(HeroEntity downedHero)? onHeroKnockedOut,
   }) {
     if (hero.state == HeroState.dungeonCombat) {
@@ -154,7 +156,7 @@ class HeroAiStateMachine {
           smithy: smithy,
           bakery: bakery,
           royalTaxOffice: royalTaxOffice,
-          skillTreeTaxBonus: skillBonuses.salesTaxBonus,
+          skillTreeTaxBonus: skillBonuses.salesTaxBonus + extraSalesTaxBonus,
           unlockedItemIds: unlockedItemIds,
           gridSize: gridSize,
           charterStarRank: charterStarRank,
@@ -170,7 +172,7 @@ class HeroAiStateMachine {
           fallbackGuild: guild,
           smithy: smithy,
           royalTaxOffice: royalTaxOffice,
-          skillTreeTaxBonus: skillBonuses.salesTaxBonus,
+          skillTreeTaxBonus: skillBonuses.salesTaxBonus + extraSalesTaxBonus,
           researchedSkillIds: researchedSkillIds,
           gridSize: gridSize,
           dt: dt,
@@ -190,6 +192,7 @@ class HeroAiStateMachine {
           charterStarRank: charterStarRank,
           allHeroes: allHeroes,
           skillBonuses: skillBonuses,
+          bagThresholdMultiplier: bagThresholdMultiplier,
           dt: dt,
           events: events,
           onMonsterDefeated: onMonsterDefeated,
@@ -485,6 +488,57 @@ class HeroAiStateMachine {
       return;
     }
 
+    // Sub-step 3: Visit Enchanter's Workshop for an upgraded Charm.
+    final BuildingState? enchanter = buildings['enchanters_workshop'];
+    final ItemDefinition? charm = enchanter != null && !savingForCrest
+        ? economy.findBestAffordableCharm(
+            hero,
+            config.items,
+            unlockedItemIds: unlockedItemIds,
+            charterStarRank: charterStarRank,
+          )
+        : null;
+    if (enchanter != null && hero.insideBuildingId == enchanter.id) {
+      hero.velocity = Vector2.zero();
+      hero.statusText = 'Attuning charm at Enchanter';
+      if (hero.buildingVisitRemaining > 0.0) {
+        return;
+      }
+      if (charm != null &&
+          economy.buyCharm(
+            hero: hero,
+            charm: charm,
+            unlockedItemIds: unlockedItemIds,
+            smithy: smithy,
+            royalTaxOffice: royalTaxOffice,
+            skillTreeTaxBonus: skillTreeTaxBonus,
+            getTreasury: getTreasury,
+            setTreasury: setTreasury,
+          )) {
+        events.add(
+          SimulationEvent(
+            type: SimulationEventType.townPurchase,
+            position: enchanter.position.clone(),
+            value: charm.price,
+            text: charm.name,
+            entityId: hero.id,
+          ),
+        );
+      }
+      _exitBuilding(hero, enchanter);
+    } else if (charm != null && enchanter != null) {
+      final Vector2 door = _doorwayFor(enchanter);
+      if (hero.position.distanceTo(door) > _doorwayArrivalRadius) {
+        _moveWithTownGates(hero, door, gridSize, dt);
+        hero.statusText = "Visiting Enchanter's Workshop";
+        return;
+      }
+      _enterBuilding(hero, enchanter);
+      hero.buildingVisitRemaining = 1.8;
+      hero.statusText = 'Attuning charm at Enchanter';
+      return;
+    }
+
     _tryClaimOrUpgradeHome(
       hero: hero,
       buildings: buildings,
@@ -691,6 +745,7 @@ class HeroAiStateMachine {
     required int charterStarRank,
     required List<HeroEntity> allHeroes,
     required SkillTreeBonuses skillBonuses,
+    required double bagThresholdMultiplier,
     required double dt,
     required List<SimulationEvent> events,
     required void Function(HeroEntity killer, MonsterEntity defeated)
@@ -720,9 +775,12 @@ class HeroAiStateMachine {
           buildings: buildings,
           charterStarRank: charterStarRank,
           hasBakery: buildings.containsKey('cozy_bakery'),
+          hasEnchanter: buildings.containsKey('enchanters_workshop'),
         );
+    final double effectiveBagThreshold =
+        config.simulation.bagReturnThresholdGold * bagThresholdMultiplier;
     if (!siegeActive &&
-        (hero.goldEarnedThisTrip >= config.simulation.bagReturnThresholdGold ||
+        (hero.goldEarnedThisTrip >= effectiveBagThreshold ||
             (canShopNow && nearestDist > 120.0))) {
       hero.targetMonsterId = null;
       hero.state = HeroState.returnTown;

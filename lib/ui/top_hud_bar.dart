@@ -178,6 +178,34 @@ class TopHudBar extends StatelessWidget {
                           borderColor: const Color(0xAAEF5350),
                           textColor: const Color(0xFFFFCDD2),
                         ),
+                      if (vm.activeFestivalHud != null)
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const Key('hud_festival_pill'),
+                            onTap: vm.openRoyalPavilion,
+                            child: _StatusTag(
+                              text:
+                                  '★ ${vm.activeFestivalHud!.name} ${vm.activeFestivalHud!.remainingSec}s',
+                              borderColor: const Color(0xCCFFD54F),
+                              textColor: AppColors.goldHighlight,
+                            ),
+                          ),
+                        ),
+                      if (vm.claimableContractCount > 0)
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const Key('hud_bounty_ready_pill'),
+                            onTap: vm.openBountyHall,
+                            child: _StatusTag(
+                              text:
+                                  '${vm.claimableContractCount} Contract${vm.claimableContractCount > 1 ? 's' : ''} Ready',
+                              borderColor: const Color(0xCC69F0AE),
+                              textColor: const Color(0xFFC8E6C9),
+                            ),
+                          ),
+                        ),
                       if (vm.wellRestedRemainingSec > 0)
                         _WellRestedBadge(seconds: vm.wellRestedRemainingSec),
                     ],

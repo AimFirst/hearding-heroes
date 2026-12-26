@@ -71,7 +71,7 @@
       "requiredHeroCount": 6,
       "requiredHeroLevel": 10,
       "requiredCottages": 2,
-      "unlocksSummary": "16x16 Town, Pop Cap 12, Steel Gear (Lv.12+), Honey-Glazed Sweetrolls"
+      "unlocksSummary": "16x16 Town, Pop Cap 12, Enchanter's Workshop, Bounty Hall, Gate Watchtower, Steel Gear (Lv.12+)"
     },
     {
       "starRank": 4,
@@ -83,7 +83,7 @@
       "requiredHeroCount": 8,
       "requiredHeroLevel": 15,
       "requiredCottages": 6,
-      "unlocksSummary": "20x20 Town, Pop Cap 16, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3"
+      "unlocksSummary": "20x20 Town, Pop Cap 16, 16 Houses, Royal Pavilion, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3"
     },
     {
       "starRank": 5,
@@ -95,7 +95,7 @@
       "requiredHeroCount": 12,
       "requiredHeroLevel": 18,
       "requiredCottages": 10,
-      "unlocksSummary": "24x24 Royal Capital, Pop Cap 20, Masterwork Domain"
+      "unlocksSummary": "24x24 Royal Capital, Pop Cap 20, 20 Houses, Masterwork Domain"
     }
   ],
   "buildings": [
@@ -293,6 +293,12 @@
       "basePassiveGoldPerMin": 72,
       "isRepeatable": true,
       "maxCount": 12,
+      "maxCountByCharter": {
+        "2": 12,
+        "3": 12,
+        "4": 16,
+        "5": 20
+      },
       "microUpgrade": {
         "id": "garden_upkeep",
         "name": "Garden Upkeep",
@@ -345,6 +351,98 @@
         "id": "trade_tariffs",
         "name": "Trade Tariffs",
         "description": "+0.5% passive Treasury trade yield per level",
+        "baseCost": 95,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "enchanters_workshop",
+      "name": "Enchanter's Workshop",
+      "description": "Sells enchanted Charms boosting ATK, DEF, HP & monster gold drops.",
+      "footprintTiles": {
+        "width": 2,
+        "height": 2
+      },
+      "kind": "service",
+      "buildCost": 420,
+      "requiredCharterStar": 3,
+      "basePassiveGoldPerMin": 65,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "arcane_etching",
+        "name": "Arcane Etching",
+        "description": "+0.5% equipped charm stat & gold potency per level",
+        "baseCost": 75,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "gate_watchtower",
+      "name": "Gate Watchtower",
+      "description": "Fires watchfire bolts during Frontier Sieges & slows gate breach by 35%.",
+      "footprintTiles": {
+        "width": 2,
+        "height": 2
+      },
+      "kind": "service",
+      "buildCost": 480,
+      "requiredCharterStar": 3,
+      "basePassiveGoldPerMin": 60,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "watchfire_ballistas",
+        "name": "Watchfire Ballistas",
+        "description": "+1.0% siege volley damage per level",
+        "baseCost": 80,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.01
+      }
+    },
+    {
+      "id": "bounty_hall",
+      "name": "Bounty Hall",
+      "description": "Posts rotating Wanted Contracts paying Boss Shards, Starlight Polish & gold.",
+      "footprintTiles": {
+        "width": 2,
+        "height": 2
+      },
+      "kind": "service",
+      "buildCost": 380,
+      "requiredCharterStar": 3,
+      "basePassiveGoldPerMin": 55,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "guild_ledgers",
+        "name": "Guild Ledgers",
+        "description": "+0.5% Wanted Contract gold payout per level",
+        "baseCost": 70,
+        "costMultiplier": 1.12,
+        "bonusPerLevel": 0.005
+      }
+    },
+    {
+      "id": "royal_pavilion",
+      "name": "Royal Festival Pavilion",
+      "description": "Hosts timed Town Festivals: Heroic Feast, Market Day & Starlight Lure.",
+      "footprintTiles": {
+        "width": 3,
+        "height": 3
+      },
+      "kind": "service",
+      "buildCost": 1100,
+      "requiredCharterStar": 4,
+      "basePassiveGoldPerMin": 110,
+      "isRepeatable": false,
+      "maxCount": 1,
+      "microUpgrade": {
+        "id": "festival_lanterns",
+        "name": "Festival Lanterns",
+        "description": "+0.5% Town Festival duration per level",
         "baseCost": 95,
         "costMultiplier": 1.12,
         "bonusPerLevel": 0.005
@@ -1366,6 +1464,65 @@
       "hpBonus": 190,
       "defBonus": 17,
       "mpBonus": 60
+    },
+    {
+      "id": "charm_lucky_clover",
+      "name": "Lucky Clover Charm",
+      "type": "charm",
+      "buildingId": "enchanters_workshop",
+      "classReq": null,
+      "minLevel": 8,
+      "minCharterStar": 3,
+      "unlockCost": 350,
+      "price": 240,
+      "atkBonus": 4,
+      "hpBonus": 25,
+      "goldDropBonus": 0.1
+    },
+    {
+      "id": "charm_ember_whetstone",
+      "name": "Ember Whetstone",
+      "type": "charm",
+      "buildingId": "enchanters_workshop",
+      "classReq": null,
+      "minLevel": 11,
+      "minCharterStar": 3,
+      "unlockCost": 700,
+      "price": 480,
+      "atkBonus": 11,
+      "hpBonus": 45,
+      "defBonus": 3,
+      "goldDropBonus": 0.12
+    },
+    {
+      "id": "charm_runic_wardstone",
+      "name": "Runic Wardstone",
+      "type": "charm",
+      "buildingId": "enchanters_workshop",
+      "classReq": null,
+      "minLevel": 14,
+      "minCharterStar": 4,
+      "unlockCost": 1350,
+      "price": 920,
+      "atkBonus": 18,
+      "hpBonus": 95,
+      "defBonus": 7,
+      "goldDropBonus": 0.16
+    },
+    {
+      "id": "charm_starlight_amulet",
+      "name": "Starlight Amulet",
+      "type": "charm",
+      "buildingId": "enchanters_workshop",
+      "classReq": null,
+      "minLevel": 18,
+      "minCharterStar": 4,
+      "unlockCost": 2400,
+      "price": 1650,
+      "atkBonus": 28,
+      "hpBonus": 160,
+      "defBonus": 12,
+      "goldDropBonus": 0.22
     }
   ],
   "skills": [

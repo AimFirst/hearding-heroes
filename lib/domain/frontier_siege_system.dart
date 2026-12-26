@@ -150,6 +150,12 @@ class FrontierSiegeSystem {
   /// Number of Siege bosses defeated during the active Charter run.
   int siegesDefeatedThisRun = 0;
 
+  /// Seconds between automated Gate Watchtower siege volleys.
+  static const double watchtowerFireIntervalSec = 2.5;
+
+  /// Remaining cooldown until the next Gate Watchtower volley.
+  double watchtowerFireCooldown = 0.0;
+
   /// Active lifecycle phase.
   SiegePhase phase = SiegePhase.dormant;
 
@@ -246,6 +252,9 @@ class FrontierSiegeSystem {
     required int Function() getTreasury,
     required void Function(int newTreasury) setTreasury,
     required List<SimulationEvent> events,
+    BuildingState? gateWatchtower,
+    int charterStarRank = 1,
+    void Function(MonsterEntity defeated)? onSiegeTargetDefeated,
   }) {
     if (dt <= 0.0) {
       return;
@@ -325,9 +334,46 @@ class FrontierSiegeSystem {
         }
 
         if (atGate && !hasNearbyDefender) {
-          gateBreachProgressSec += dt;
+          final double breachRate = gateWatchtower != null ? 0.65 : 1.0;
+          gateBreachProgressSec += dt * breachRate;
         } else {
           gateBreachProgressSec = math.max(0.0, gateBreachProgressSec - dt * 0.5);
+        }
+
+        if (gateWatchtower != null) {
+          watchtowerFireCooldown = math.max(0.0, watchtowerFireCooldown - dt);
+          if (watchtowerFireCooldown <= 0.0) {
+            watchtowerFireCooldown = watchtowerFireIntervalSec;
+            final int dmg = math.max(
+              15,
+              ((45 + charterStarRank * 25 + siegeRank * 20) *
+                      (1.0 + gateWatchtower.totalBonus))
+                  .round(),
+            );
+            boss.applyDamage(dmg.toDouble());
+            events.add(
+              SimulationEvent(
+                type: SimulationEventType.watchtowerVolley,
+                position: boss.position.clone(),
+                value: dmg,
+                text: 'Watchtower -$dmg',
+                entityId: gateWatchtower.id,
+              ),
+            );
+            events.add(
+              SimulationEvent(
+                type: SimulationEventType.damageNumber,
+                position: Vector2(boss.position.x, boss.position.y - 18.0),
+                value: dmg,
+                text: '-$dmg',
+                entityId: boss.id,
+              ),
+            );
+            if (!boss.isAlive) {
+              onSiegeTargetDefeated?.call(boss);
+              return;
+            }
+          }
         }
 
         if (gateBreachProgressSec >= breachThresholdSec || timerSec <= 0.0) {
@@ -468,6 +514,7 @@ class FrontierSiegeSystem {
     }
 
     phase = SiegePhase.active;
+    watchtowerFireCooldown = watchtowerFireIntervalSec;
     timerSec = activeTimeoutSec;
     gateBreachProgressSec = 0.0;
 

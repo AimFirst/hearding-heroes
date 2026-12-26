@@ -526,7 +526,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 25, 12, 0),
         deviceId: 'test-device',
       );
-      expect(snap.schemaVersion, equals(7));
+      expect(snap.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
 
       final SaveSnapshot? roundTripped =
           SaveSnapshot.tryFromJsonString(snap.toJsonString());
@@ -549,7 +549,7 @@ void main() {
         verifyChecksum: false,
       );
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(7));
+      expect(migrated!.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
       expect(migrated.town.siege, isNull);
     });
   });

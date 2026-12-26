@@ -369,6 +369,9 @@ String resolveItemSpritePath({
   if (type == ItemType.pastry) {
     return 'assets/sprites/items/pastry_croissant.png';
   }
+  if (type == ItemType.charm) {
+    return 'assets/sprites/items/charm_amulet.png';
+  }
   if (itemId != null) {
     if (itemId.contains('greatsword') ||
         itemId.contains('steel_champion') ||
@@ -741,6 +744,21 @@ class ItemVectorPainter extends CustomPainter {
         true,
         stroke,
       );
+      return;
+    }
+
+    if (itemType == ItemType.charm) {
+      final Path gem = Path()
+        ..moveTo(c.dx, c.dy - 11 * s)
+        ..lineTo(c.dx + 8.5 * s, c.dy)
+        ..lineTo(c.dx, c.dy + 11 * s)
+        ..lineTo(c.dx - 8.5 * s, c.dy)
+        ..close();
+      fill.color = const Color(0xFFBA68C8);
+      canvas.drawPath(gem, fill);
+      canvas.drawPath(gem, stroke);
+      fill.color = const Color(0xFFFFF176);
+      canvas.drawCircle(c + Offset(-2 * s, -3 * s), 2.5 * s, fill);
       return;
     }
 

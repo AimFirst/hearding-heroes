@@ -19,6 +19,108 @@ enum SelectionType {
   royalDeeds,
 }
 
+/// Read-only snapshot of a single Wanted Contract on the Bounty Hall board.
+class WantedContractSnapshot {
+  /// Creates a Wanted Contract snapshot.
+  const WantedContractSnapshot({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.progress,
+    required this.targetCount,
+    required this.progressFraction,
+    required this.isComplete,
+    required this.rewardGold,
+    required this.rewardBossShards,
+    required this.rewardStarlightPolish,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final int progress;
+  final int targetCount;
+  final double progressFraction;
+  final bool isComplete;
+  final int rewardGold;
+  final int rewardBossShards;
+  final int rewardStarlightPolish;
+}
+
+/// Read-only snapshot of the Bounty Hall Wanted Contracts board.
+class BountyBoardSnapshot {
+  /// Creates a Bounty Board snapshot.
+  const BountyBoardSnapshot({
+    required this.contracts,
+    required this.completedCount,
+    required this.claimableCount,
+    required this.rerollCost,
+    required this.canAffordReroll,
+    required this.hasIncompleteContracts,
+  });
+
+  final List<WantedContractSnapshot> contracts;
+  final int completedCount;
+  final int claimableCount;
+  final int rerollCost;
+  final bool canAffordReroll;
+  final bool hasIncompleteContracts;
+}
+
+/// Read-only snapshot of a single Town Festival option.
+class TownFestivalOptionSnapshot {
+  /// Creates a festival option snapshot.
+  const TownFestivalOptionSnapshot({
+    required this.kind,
+    required this.name,
+    required this.description,
+    required this.goldCost,
+    required this.durationSec,
+    required this.cooldownRemainingSec,
+    required this.isActive,
+    required this.canStart,
+  });
+
+  final TownFestivalKind kind;
+  final String name;
+  final String description;
+  final int goldCost;
+  final int durationSec;
+  final int cooldownRemainingSec;
+  final bool isActive;
+  final bool canStart;
+}
+
+/// Read-only snapshot of the Royal Festival Pavilion board.
+class TownFestivalBoardSnapshot {
+  /// Creates a festival board snapshot.
+  const TownFestivalBoardSnapshot({
+    required this.activeFestivalName,
+    required this.activeRemainingSec,
+    required this.activeTotalSec,
+    required this.activeFraction,
+    required this.options,
+  });
+
+  final String? activeFestivalName;
+  final int activeRemainingSec;
+  final int activeTotalSec;
+  final double activeFraction;
+  final List<TownFestivalOptionSnapshot> options;
+}
+
+/// Compact read-only active festival pill data for the Top HUD ribbon.
+class ActiveFestivalHudSnapshot {
+  /// Creates an active festival HUD snapshot.
+  const ActiveFestivalHudSnapshot({
+    required this.name,
+    required this.remainingSec,
+  });
+
+  final String name;
+  final int remainingSec;
+}
+
 /// Read-only snapshot of a single Town Relic inside the Royal Relic Vault.
 class RelicItemSnapshot {
   /// Creates a relic item snapshot.
@@ -799,6 +901,8 @@ class BuildingSnapshot {
     this.tier2ClassName,
     this.tier3ClassName,
     this.tavernBoard,
+    this.bountyBoard,
+    this.festivalBoard,
   });
 
   final String id;
@@ -820,6 +924,8 @@ class BuildingSnapshot {
   final String? tier2ClassName;
   final String? tier3ClassName;
   final TavernBoardSnapshot? tavernBoard;
+  final BountyBoardSnapshot? bountyBoard;
+  final TownFestivalBoardSnapshot? festivalBoard;
   final String upgradeName;
   final String upgradeDescription;
   final int upgradeLevel;
@@ -965,6 +1071,15 @@ class HeroSnapshot {
     required this.weaponSlot,
     required this.armorSlot,
     required this.potionSlot,
+    this.charmSlot = const HeroItemSlotSnapshot(
+      slotId: 'charm',
+      itemId: null,
+      name: 'No Charm',
+      badgeText: 'Empty',
+      description:
+          "Charms boost ATK, DEF, HP & gold drops. Build the Enchanter's Workshop at 3★ Charter.",
+      isPopulated: false,
+    ),
     required this.learnedSkillNames,
     required this.skills,
     required this.statusEffects,
@@ -1060,6 +1175,7 @@ class HeroSnapshot {
   final HeroItemSlotSnapshot weaponSlot;
   final HeroItemSlotSnapshot armorSlot;
   final HeroItemSlotSnapshot potionSlot;
+  final HeroItemSlotSnapshot charmSlot;
   final List<String> learnedSkillNames;
   final List<HeroSkillSnapshot> skills;
   final List<HeroStatusEffectSnapshot> statusEffects;
@@ -1627,6 +1743,68 @@ class TownViewModel extends ChangeNotifier {
     return ok;
   }
 
+  /// Number of completed Bounty Hall contracts currently ready to claim.
+  int get claimableContractCount =>
+      _engine.buildings.containsKey('bounty_hall')
+          ? _engine.bountyBoard.claimableCount
+          : 0;
+
+  /// Active Town Festival summary shown in the Top HUD ribbon, if running.
+  ActiveFestivalHudSnapshot? get activeFestivalHud {
+    final TownFestivalDefinition? def = _engine.townFestivals.activeDefinition;
+    if (def == null || _engine.townFestivals.activeRemainingSec <= 0.0) {
+      return null;
+    }
+    return ActiveFestivalHudSnapshot(
+      name: def.name,
+      remainingSec: _engine.townFestivals.activeRemainingSec.ceil(),
+    );
+  }
+
+  /// Claims a completed Bounty Hall Wanted Contract.
+  bool claimBountyContract(String contractId) {
+    final bool ok = _engine.claimBountyContract(contractId);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Rerolls incomplete Bounty Hall Wanted Contracts using Treasury gold.
+  bool rerollBountyContracts() {
+    final bool ok = _engine.rerollBountyContracts();
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Hosts a timed Town Festival at the Royal Festival Pavilion.
+  bool startTownFestival(TownFestivalKind kind) {
+    final bool ok = _engine.startTownFestival(kind);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Opens the Bounty Hall inspection drawer if constructed.
+  void openBountyHall() {
+    if (_engine.buildings.containsKey('bounty_hall')) {
+      selectBuilding('bounty_hall');
+    }
+  }
+
+  /// Opens the Royal Festival Pavilion inspection drawer if constructed.
+  void openRoyalPavilion() {
+    if (_engine.buildings.containsKey('royal_pavilion')) {
+      selectBuilding('royal_pavilion');
+    }
+  }
+
   /// Spends Starlight Polish to upgrade [heroId]'s permanent [slot] mastery.
   bool upgradeHeroMastery(String heroId, MasterySlot slot) {
     final bool ok = _engine.upgradeHeroMastery(heroId, slot);
@@ -2187,6 +2365,7 @@ class TownViewModel extends ChangeNotifier {
       final String title = switch (head.type) {
         ItemType.consumable => 'Health Vials',
         ItemType.pastry => 'Bakery Pastries',
+        ItemType.charm => 'Enchanted Charms',
         ItemType.weapon =>
           '${head.classReq != null ? _formatRole(head.classReq!) : 'All'} Weapons',
         ItemType.armor =>
@@ -2215,6 +2394,7 @@ class TownViewModel extends ChangeNotifier {
           ItemType.armor => 1,
           ItemType.consumable => 2,
           ItemType.pastry => 3,
+          ItemType.charm => 4,
         };
     itemTracks.sort((ShopUpgradeTrackSnapshot a, ShopUpgradeTrackSnapshot b) {
       final int roleCmp = roleRank(a.classReq).compareTo(roleRank(b.classReq));
@@ -2321,6 +2501,9 @@ class TownViewModel extends ChangeNotifier {
       skills: skills,
       occupants: occupants,
       tavernBoard: b.id == 'inn_cozy_tavern' ? tavernBoard : null,
+      bountyBoard: b.id == 'bounty_hall' ? _buildBountyBoardSnapshot() : null,
+      festivalBoard:
+          b.id == 'royal_pavilion' ? _buildFestivalBoardSnapshot(b) : null,
     );
   }
 
@@ -2361,6 +2544,7 @@ class TownViewModel extends ChangeNotifier {
     final HeroItemSlotSnapshot weaponSlot = _buildWeaponSlot(hero);
     final HeroItemSlotSnapshot armorSlot = _buildArmorSlot(hero);
     final HeroItemSlotSnapshot potionSlot = _buildPotionSlot(hero);
+    final HeroItemSlotSnapshot charmSlot = _buildCharmSlot(hero);
 
     final String? homeName = resolvedHero.homeBuildingId != null
         ? _engine.buildings[resolvedHero.homeBuildingId!]?.name
@@ -2439,6 +2623,7 @@ class TownViewModel extends ChangeNotifier {
       weaponSlot: weaponSlot,
       armorSlot: armorSlot,
       potionSlot: potionSlot,
+      charmSlot: charmSlot,
       learnedSkillNames: hero.learnedSkills
           .map((SkillDefinition s) => s.name)
           .toList(growable: false),
@@ -3529,6 +3714,109 @@ class TownViewModel extends ChangeNotifier {
     );
   }
 
+  HeroItemSlotSnapshot _buildCharmSlot(HeroEntity hero) {
+    final ItemDefinition? charm = hero.equippedCharm;
+    if (charm == null) {
+      return const HeroItemSlotSnapshot(
+        slotId: 'charm',
+        itemId: null,
+        name: 'No Charm',
+        badgeText: 'Empty',
+        description:
+            "Enchanted Charms grant bonus ATK, DEF, HP & monster gold drops. "
+            "Build the Enchanter's Workshop at 3★ Charter.",
+        isPopulated: false,
+      );
+    }
+    final int goldPct = (hero.effectiveCharmGoldDropBonus * 100.0).round();
+    final List<String> stats = <String>[
+      if (hero.effectiveCharmAtkBonus > 0) '+${hero.effectiveCharmAtkBonus} ATK',
+      if (hero.effectiveCharmDefBonus > 0) '+${hero.effectiveCharmDefBonus} DEF',
+      if (hero.effectiveCharmHpBonus > 0) '+${hero.effectiveCharmHpBonus} HP',
+      if (goldPct > 0) '+$goldPct% Gold',
+    ];
+    return HeroItemSlotSnapshot(
+      slotId: 'charm',
+      itemId: charm.id,
+      name: charm.name,
+      badgeText: goldPct > 0 ? '+$goldPct% Gold' : 'Equipped',
+      description:
+          "Equipped Enchanter's Charm granting ${stats.join(', ')} "
+          '(scaled by Arcane Etching, worth ${charm.price}g).',
+      isPopulated: true,
+    );
+  }
+
+  BountyBoardSnapshot _buildBountyBoardSnapshot() {
+    _engine.bountyBoard.ensurePopulated(_engine.charterStarRank);
+    final int rerollCost =
+        _engine.bountyBoard.rerollCostForCharter(_engine.charterStarRank);
+    final List<WantedContractSnapshot> list = _engine.bountyBoard.contracts
+        .map(
+          (WantedContract c) => WantedContractSnapshot(
+            id: c.id,
+            title: c.title,
+            description: c.description,
+            progress: c.progress,
+            targetCount: c.targetCount,
+            progressFraction: c.progressFraction,
+            isComplete: c.isComplete,
+            rewardGold: (c.rewardGold *
+                    (1.0 +
+                        (_engine.buildings['bounty_hall']?.totalBonus ?? 0.0)))
+                .round(),
+            rewardBossShards: c.rewardBossShards,
+            rewardStarlightPolish: c.rewardStarlightPolish,
+          ),
+        )
+        .toList(growable: false);
+    final bool hasIncomplete =
+        list.any((WantedContractSnapshot c) => !c.isComplete);
+    return BountyBoardSnapshot(
+      contracts: list,
+      completedCount: _engine.bountyBoard.completedCount,
+      claimableCount: _engine.bountyBoard.claimableCount,
+      rerollCost: rerollCost,
+      canAffordReroll:
+          hasIncomplete && _engine.treasuryGold >= rerollCost,
+      hasIncompleteContracts: hasIncomplete,
+    );
+  }
+
+  TownFestivalBoardSnapshot _buildFestivalBoardSnapshot(BuildingState pavilion) {
+    final TownFestivalSystem fs = _engine.townFestivals;
+    final TownFestivalDefinition? activeDef = fs.activeDefinition;
+    final double total = fs.activeTotalSec;
+    final double frac =
+        total > 0.0 ? (fs.activeRemainingSec / total).clamp(0.0, 1.0) : 0.0;
+    final List<TownFestivalOptionSnapshot> options = TownFestivalCatalog.all
+        .map(
+          (TownFestivalDefinition d) => TownFestivalOptionSnapshot(
+            kind: d.kind,
+            name: d.name,
+            description: d.description,
+            goldCost: d.goldCost,
+            durationSec:
+                (d.baseDurationSec * (1.0 + pavilion.totalBonus)).round(),
+            cooldownRemainingSec: fs.cooldownFor(d.kind).ceil(),
+            isActive: fs.activeFestival == d.kind,
+            canStart: fs.canStart(
+              d.kind,
+              treasuryGold: _engine.treasuryGold,
+              hasPavilion: true,
+            ),
+          ),
+        )
+        .toList(growable: false);
+    return TownFestivalBoardSnapshot(
+      activeFestivalName: activeDef?.name,
+      activeRemainingSec: fs.activeRemainingSec.ceil(),
+      activeTotalSec: total.ceil(),
+      activeFraction: frac,
+      options: options,
+    );
+  }
+
   DungeonPortalSnapshot _snapshotForDungeon(DungeonPortalState portal) {
     final List<DungeonPartyMemberSnapshot> party = <DungeonPartyMemberSnapshot>[];
     for (final String heroId in portal.partyHeroIds) {
@@ -3883,6 +4171,8 @@ class TownViewModel extends ChangeNotifier {
       if (item.hpBonus > 0) '+${item.hpBonus} HP',
       if (item.defBonus > 0) '+${item.defBonus} DEF',
       if (item.mpBonus > 0) '+${item.mpBonus} MP',
+      if (item.goldDropBonus > 0)
+        '+${(item.goldDropBonus * 100).round()}% Gold',
     ];
     return parts.join(' • ');
   }

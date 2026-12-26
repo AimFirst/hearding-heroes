@@ -117,7 +117,7 @@ void main() {
         savedAtUtc: DateTime.utc(2026, 12, 25, 15, 0, 0),
         deviceId: 'dev-v6',
       );
-      expect(v6.schemaVersion, equals(7));
+      expect(v6.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
 
       final SaveSnapshot? parsed =
           SaveSnapshot.tryFromJsonString(v6.toJsonString(), verifyChecksum: true);
@@ -147,7 +147,7 @@ void main() {
       final SaveSnapshot? migrated =
           SaveSnapshot.tryFromJsonMap(v5Body, verifyChecksum: true);
       expect(migrated, isNotNull);
-      expect(migrated!.schemaVersion, equals(7));
+      expect(migrated!.schemaVersion, equals(SaveSnapshot.currentSchemaVersion));
       expect(migrated.accountMeta.deedCounters, isEmpty);
       expect(migrated.accountMeta.claimedDeedMilestones, isEmpty);
       expect(migrated.accountMeta.unlockedCapstoneIds, isEmpty);
