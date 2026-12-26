@@ -46,6 +46,7 @@ class GameAssetRegistry {
     'buildings/monastery.png',
     'buildings/guild_training_yard.png',
     'buildings/grand_marketplace.png',
+    'buildings/royal_tax_office.png',
     'buildings/rescue_cart.png',
     'environment/plaza_well.png',
     'environment/dungeon_portal.png',

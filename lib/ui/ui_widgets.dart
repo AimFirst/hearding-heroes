@@ -175,6 +175,8 @@ class EntityAvatar extends StatelessWidget {
       'monastery' => 'assets/sprites/buildings/monastery.png',
       'guild_training_yard' => 'assets/sprites/buildings/guild_training_yard.png',
       'grand_marketplace' => 'assets/sprites/buildings/grand_marketplace.png',
+      'royal_tax_office' => 'assets/sprites/buildings/royal_tax_office.png',
+      'hero_residential_lot' => 'assets/sprites/buildings/hero_cottage.png',
       _ => switch (kind) {
           BuildingKind.residentialLot => switch (housingTier) {
               HousingTier.manor => 'assets/sprites/buildings/hero_manor.png',

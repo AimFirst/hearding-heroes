@@ -786,6 +786,26 @@ class HeroAiStateMachine {
       hero.targetMonsterId = null;
       hero.state = HeroState.returnTown;
       hero.statusText = 'Returning with loot';
+      // Synced Town Return: nearby squadmates with >=55% bag return together.
+      if (hero.partyId != null) {
+        final double syncMinGold =
+            effectiveBagThreshold * AdventuringPartyCatalog.syncedReturnBagRatio;
+        for (final HeroEntity mate in allHeroes) {
+          if (mate.id == hero.id ||
+              mate.partyId != hero.partyId ||
+              mate.isKnockedOut ||
+              mate.state != HeroState.patrolHunt) {
+            continue;
+          }
+          if (hero.position.distanceTo(mate.position) <=
+                  AdventuringPartyCatalog.syncedReturnRadiusPx &&
+              mate.goldEarnedThisTrip >= syncMinGold) {
+            mate.targetMonsterId = null;
+            mate.state = HeroState.returnTown;
+            mate.statusText = 'Returning with squad';
+          }
+        }
+      }
       return;
     }
 
@@ -884,6 +904,34 @@ class HeroAiStateMachine {
         return;
       }
     }
+    // Pace-Matching March: when traveling outside combat, faster squadmates
+    // slow down so slower trailing squadmates stay in a cohesive pack.
+    double marchSpeedScale = 1.0;
+    if (hero.partyId != null && !siegeActive && !heroInside) {
+      final double targetDist = hero.position.distanceTo(target.position);
+      if (targetDist > math.max(hero.effectiveAttackRange + 40.0, 140.0)) {
+        for (final HeroEntity mate in allHeroes) {
+          if (mate.id == hero.id ||
+              mate.partyId != hero.partyId ||
+              mate.isKnockedOut ||
+              mate.state != HeroState.patrolHunt ||
+              mate.isInsideBuilding) {
+            continue;
+          }
+          final double mateDistToHero = hero.position.distanceTo(mate.position);
+          final double mateDistToTarget =
+              mate.position.distanceTo(target.position);
+          if (mateDistToHero >
+                  AdventuringPartyCatalog.paceMatchLeadThresholdPx &&
+              mateDistToHero <= 340.0 &&
+              mateDistToTarget > targetDist + 25.0) {
+            marchSpeedScale = AdventuringPartyCatalog.paceMatchSpeedFactor;
+            break;
+          }
+        }
+      }
+    }
+
     if (heroInside != targetInside) {
       _moveWithTownGates(
         hero,
@@ -891,6 +939,7 @@ class HeroAiStateMachine {
         gridSize,
         dt,
         followScenicTrail: true,
+        speedScale: marchSpeedScale,
       );
       hero.statusText = 'Heading toward ${target.name}';
       return;
@@ -926,7 +975,10 @@ class HeroAiStateMachine {
       if (outerRoute.length > 1) {
         final Vector2 corner = outerRoute.first;
         final Vector2 prev = hero.position.clone();
-        hero.position.moveToward(corner, hero.effectiveMoveSpeed * dt);
+        hero.position.moveToward(
+          corner,
+          hero.effectiveMoveSpeed * marchSpeedScale * dt,
+        );
         hero.position = TownNavigation.resolveWallCollision(
           prevPos: prev,
           desiredPos: hero.position,
@@ -967,6 +1019,8 @@ class HeroAiStateMachine {
       hero.statusText = 'Engaging ${target.name}';
     }
 
+    final double effCombatDt =
+        action.type == CombatActionType.moveToTarget ? dt * marchSpeedScale : dt;
     combat.executeHeroCombatAction(
       hero: hero,
       action: action,
@@ -976,7 +1030,7 @@ class HeroAiStateMachine {
       },
       worldWidth: config.world.width,
       worldHeight: config.world.height,
-      dt: dt,
+      dt: effCombatDt,
       potionPotencyBonus: potionBonus,
       warriorSkillBonus: warriorBonus,
       mageSpellBonus: mageBonus,
@@ -1263,8 +1317,9 @@ class HeroAiStateMachine {
     double dt, {
     bool followScenicTrail = false,
     bool isDungeonRoad = false,
+    double speedScale = 1.0,
   }) {
-    final double speed = hero.effectiveMoveSpeed;
+    final double speed = hero.effectiveMoveSpeed * speedScale;
     final Vector2 waypoint = followScenicTrail
         ? TownNavigation.trailFollowingWaypoint(
             from: hero.position,

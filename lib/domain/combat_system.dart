@@ -531,6 +531,43 @@ class BacklineStrikerStrategy extends CombatRoleStrategy {
       );
     }
 
+    // Party-First Anchoring: when advancing outside attack range, stay right
+    // behind a living Frontline Vanguard / Melee Bruiser squadmate.
+    if (hero.partyId != null && dist > hero.effectiveAttackRange) {
+      HeroEntity? squadTank;
+      double bestTankDist = double.infinity;
+      for (final HeroEntity ally in allies) {
+        if (ally.id == hero.id ||
+            ally.partyId != hero.partyId ||
+            ally.isKnockedOut ||
+            ally.isDungeonDowned ||
+            ally.isInsideBuilding ||
+            ally.isCarriedByCart) {
+          continue;
+        }
+        if (ally.aiRole != CombatAiRole.frontlineVanguard &&
+            ally.aiRole != CombatAiRole.meleeBruiser) {
+          continue;
+        }
+        final double dToHero = hero.position.distanceTo(ally.position);
+        final double allyDistToTarget = ally.position.distanceTo(target.position);
+        if (dToHero <= 280.0 &&
+            dToHero > 115.0 &&
+            allyDistToTarget + 10.0 < dist &&
+            dToHero < bestTankDist) {
+          bestTankDist = dToHero;
+          squadTank = ally;
+        }
+      }
+      if (squadTank != null) {
+        return CombatAction(
+          type: CombatActionType.followAlly,
+          targetHeroId: squadTank.id,
+          moveDirection: (squadTank.position - hero.position).normalized(),
+        );
+      }
+    }
+
     final Vector2 dir = (target.position - hero.position).normalized();
     return CombatAction(
       type: CombatActionType.moveToTarget,
@@ -694,16 +731,37 @@ class BacklineSupportStrategy extends CombatRoleStrategy {
       }
     }
 
-    // 4. Trail a frontline companion if far behind, else smite nearest enemy.
+    // 4. Trail a squadmate vanguard tightly (95px leash) when in a party,
+    //    else trail any nearby frontline companion (130px leash).
     HeroEntity? vanguard;
-    for (final HeroEntity a in nearbyAllies) {
-      if (a.id != hero.id &&
-          (a.state == HeroState.patrolHunt || a.state == HeroState.dungeonCombat)) {
-        vanguard = a;
-        break;
+    double leashPx = 130.0;
+    if (hero.partyId != null) {
+      for (final HeroEntity a in nearbyAllies) {
+        if (a.id != hero.id &&
+            a.partyId == hero.partyId &&
+            (a.state == HeroState.patrolHunt ||
+                a.state == HeroState.dungeonCombat)) {
+          if (vanguard == null ||
+              a.aiRole == CombatAiRole.frontlineVanguard ||
+              (vanguard.aiRole != CombatAiRole.frontlineVanguard &&
+                  a.aiRole == CombatAiRole.meleeBruiser)) {
+            vanguard = a;
+            leashPx = 95.0;
+          }
+        }
       }
     }
-    if (vanguard != null && hero.position.distanceTo(vanguard.position) > 130.0) {
+    if (vanguard == null) {
+      for (final HeroEntity a in nearbyAllies) {
+        if (a.id != hero.id &&
+            (a.state == HeroState.patrolHunt ||
+                a.state == HeroState.dungeonCombat)) {
+          vanguard = a;
+          break;
+        }
+      }
+    }
+    if (vanguard != null && hero.position.distanceTo(vanguard.position) > leashPx) {
       final Vector2 followDir =
           (vanguard.position - hero.position).normalized();
       return CombatAction(

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 enum TownFestivalKind {
   heroicFeast,
   marketDay,
+  festivalOfValor,
   starlightLure,
 }
 
@@ -17,8 +18,11 @@ class TownFestivalDefinition {
     required this.goldCost,
     required this.baseDurationSec,
     required this.cooldownSec,
+    this.bossShardCost = 0,
     this.xpBonus = 0.0,
     this.maxHpBonus = 0.0,
+    this.atkBonus = 0.0,
+    this.speedBonus = 0.0,
     this.salesTaxBonus = 0.0,
     this.bagThresholdMult = 1.0,
     this.goldDropBonus = 0.0,
@@ -29,10 +33,13 @@ class TownFestivalDefinition {
   final String name;
   final String description;
   final int goldCost;
+  final int bossShardCost;
   final double baseDurationSec;
   final double cooldownSec;
   final double xpBonus;
   final double maxHpBonus;
+  final double atkBonus;
+  final double speedBonus;
   final double salesTaxBonus;
   final double bagThresholdMult;
   final double goldDropBonus;
@@ -65,13 +72,26 @@ class TownFestivalCatalog {
     bagThresholdMult: 0.50,
   );
 
+  static const TownFestivalDefinition festivalOfValor = TownFestivalDefinition(
+    kind: TownFestivalKind.festivalOfValor,
+    name: 'Festival of Valor',
+    description: '+25% Hero ATK & +15% Move/Attack Speed for 90s.',
+    goldCost: 1200,
+    bossShardCost: 5,
+    baseDurationSec: 90.0,
+    cooldownSec: 240.0,
+    atkBonus: 0.25,
+    speedBonus: 0.15,
+  );
+
   static const TownFestivalDefinition starlightLure = TownFestivalDefinition(
     kind: TownFestivalKind.starlightLure,
     name: 'Starlight Lure',
-    description: 'Summons a Golden Wilds sighting & +20% gold drops for 60s.',
-    goldCost: 500,
+    description: 'Summons a Golden Wilds sighting & +20% gold drops (1h CD).',
+    goldCost: 2500,
+    bossShardCost: 12,
     baseDurationSec: 60.0,
-    cooldownSec: 240.0,
+    cooldownSec: 3600.0,
     goldDropBonus: 0.20,
     summonsGoldenWilds: true,
   );
@@ -80,6 +100,7 @@ class TownFestivalCatalog {
   static const List<TownFestivalDefinition> all = <TownFestivalDefinition>[
     heroicFeast,
     marketDay,
+    festivalOfValor,
     starlightLure,
   ];
 
@@ -87,6 +108,7 @@ class TownFestivalCatalog {
   static TownFestivalDefinition byKind(TownFestivalKind kind) => switch (kind) {
         TownFestivalKind.heroicFeast => heroicFeast,
         TownFestivalKind.marketDay => marketDay,
+        TownFestivalKind.festivalOfValor => festivalOfValor,
         TownFestivalKind.starlightLure => starlightLure,
       };
 }
@@ -119,6 +141,12 @@ class TownFestivalSystem {
 
   /// Active hero Max HP bonus fraction (`0.0` when idle).
   double get maxHpBonus => activeDefinition?.maxHpBonus ?? 0.0;
+
+  /// Active hero Attack bonus fraction (`0.0` when idle).
+  double get atkBonus => activeDefinition?.atkBonus ?? 0.0;
+
+  /// Active hero Move/Attack Speed bonus fraction (`0.0` when idle).
+  double get speedBonus => activeDefinition?.speedBonus ?? 0.0;
 
   /// Active shop sales tax bonus fraction (`0.0` when idle).
   double get salesTaxBonus => activeDefinition?.salesTaxBonus ?? 0.0;
@@ -170,6 +198,7 @@ class TownFestivalSystem {
   bool canStart(
     TownFestivalKind kind, {
     required int treasuryGold,
+    int bossShards = 0,
     required bool hasPavilion,
   }) {
     if (!hasPavilion || activeFestival != null) {
@@ -179,7 +208,7 @@ class TownFestivalSystem {
       return false;
     }
     final TownFestivalDefinition def = TownFestivalCatalog.byKind(kind);
-    return treasuryGold >= def.goldCost;
+    return treasuryGold >= def.goldCost && bossShards >= def.bossShardCost;
   }
 
   /// Starts [kind], scaling duration by [durationBonus] (`festival_lanterns`).

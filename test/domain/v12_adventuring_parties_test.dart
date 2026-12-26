@@ -82,7 +82,7 @@ void main() {
       expect(mate.targetCampId, equals(wolf.campId));
     });
 
-    test('Gate Rally waits up to 5s for ready squadmate, skips KO, never deadlocks', () {
+    test('Gate Rally waits up to 12s for ready squadmate, skips KO, never deadlocks', () {
       final SimulationEngine engine = SimulationEngine.createDefaultV04();
       final HeroEntity lead = engine.heroes[0];
       final HeroEntity mate = engine.heroes[1];
@@ -119,8 +119,8 @@ void main() {
       expect(lead.statusText, contains('Waiting for Crimson'));
       expect(lead.partyRallyWaitSec, greaterThan(0.5));
 
-      // Advance past 5.0s cap: lead departs regardless.
-      for (int i = 0; i < 50; i++) {
+      // Advance past 12.0s cap: lead departs regardless.
+      for (int i = 0; i < 120; i++) {
         engine.heroAi.tickHero(
           hero: lead,
           buildings: engine.buildings,
@@ -195,6 +195,139 @@ void main() {
           SimulationEngine.fromSnapshot(config, snap);
       expect(restored.heroes[0].partyId, equals(3));
       expect(restored.heroes[1].partyId, equals(3));
+    });
+
+    test('Synced Town Return recalls nearby squadmates with >=55% bag', () {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      final HeroEntity a = engine.heroes[0]
+        ..insideBuildingId = null
+        ..state = HeroState.patrolHunt
+        ..position = Vector2(2050, 1600)
+        ..goldEarnedThisTrip = engine.config.simulation.bagReturnThresholdGold;
+      final HeroEntity b = engine.heroes[1]
+        ..insideBuildingId = null
+        ..state = HeroState.patrolHunt
+        ..position = Vector2(2110, 1600)
+        ..goldEarnedThisTrip =
+            (engine.config.simulation.bagReturnThresholdGold * 0.60).round();
+      engine.setHeroParty(a.id, 1);
+      engine.setHeroParty(b.id, 1);
+
+      engine.heroAi.tickHero(
+        hero: a,
+        buildings: engine.buildings,
+        monsters: engine.monsters,
+        camps: engine.camps,
+        unlockedItemIds: engine.unlockedItemIds,
+        researchedSkillIds: engine.researchedSkillIds,
+        dt: 0.1,
+        getTreasury: () => engine.treasuryGold,
+        setTreasury: (int v) => engine.treasuryGold = v,
+        events: <SimulationEvent>[],
+        onMonsterDefeated: (_, __) {},
+        activeTownGridSize: engine.activeTownGridSize,
+        charterStarRank: engine.charterStarRank,
+        allHeroes: engine.heroes,
+      );
+      expect(a.state, equals(HeroState.returnTown));
+      expect(b.state, equals(HeroState.returnTown));
+      expect(b.statusText, equals('Returning with squad'));
+    });
+
+    test('Party-First Anchoring binds Acolyte & Striker to own party vanguard', () {
+      final HeroEntity nonPartyTank = HeroEntity.createSquire(
+        id: 'other_tank',
+        name: 'Stranger Tank',
+        position: Vector2(2100, 1600),
+      )..state = HeroState.patrolHunt;
+      final HeroEntity partyTank = HeroEntity.createSquire(
+        id: 'party_tank',
+        name: 'Squad Tank',
+        position: Vector2(2190, 1600),
+      )
+        ..partyId = 2
+        ..state = HeroState.patrolHunt;
+      final HeroEntity partyAcolyte = HeroEntity.createAcolyte(
+        id: 'party_acolyte',
+        name: 'Squad Healer',
+        position: Vector2(2050, 1600),
+      )
+        ..partyId = 2
+        ..state = HeroState.patrolHunt;
+      final HeroEntity partyScout = HeroEntity.createScout(
+        id: 'party_scout',
+        name: 'Squad Scout',
+        position: Vector2(2000, 1600),
+      )
+        ..partyId = 2
+        ..state = HeroState.patrolHunt;
+      final MonsterEntity farMob = MonsterEntity.createTimberWolf(
+        position: Vector2(2450, 1600),
+      );
+
+      final CombatAction healAct = CombatSystem.evaluateHeroAction(
+        partyAcolyte,
+        <MonsterEntity>[farMob],
+        0.1,
+        allies: <HeroEntity>[nonPartyTank, partyTank, partyAcolyte],
+      );
+      expect(healAct.type, equals(CombatActionType.followAlly));
+      expect(healAct.targetHeroId, equals(partyTank.id));
+
+      final CombatAction scoutAct = CombatSystem.evaluateHeroAction(
+        partyScout,
+        <MonsterEntity>[farMob],
+        0.1,
+        allies: <HeroEntity>[nonPartyTank, partyTank, partyScout],
+      );
+      expect(scoutAct.type, equals(CombatActionType.followAlly));
+      expect(scoutAct.targetHeroId, equals(partyTank.id));
+    });
+
+    test('Pace-Matching March throttles fast Scout far ahead of trailing squadmate', () {
+      final SimulationEngine engine = SimulationEngine.createDefaultV04();
+      final MonsterEntity farMob = engine.monsters.firstWhere(
+        (MonsterEntity m) => m.archetypeId == 'timber_wolf',
+      );
+      final HeroEntity scout = HeroEntity.createScout(
+        id: 'pace_scout',
+        name: 'Fast Scout',
+        position: farMob.position + Vector2(-320, 0),
+      )
+        ..partyId = 4
+        ..state = HeroState.patrolHunt
+        ..targetMonsterId = farMob.id
+        ..targetCampId = farMob.campId;
+      final HeroEntity mage = HeroEntity.createApprentice(
+        id: 'pace_mage',
+        name: 'Slow Mage',
+        position: farMob.position + Vector2(-460, 0),
+      )
+        ..partyId = 4
+        ..state = HeroState.patrolHunt
+        ..targetMonsterId = farMob.id
+        ..targetCampId = farMob.campId;
+      final Vector2 startPos = scout.position.clone();
+      final double fullStep = scout.effectiveMoveSpeed * 0.1;
+
+      engine.heroAi.tickHero(
+        hero: scout,
+        buildings: engine.buildings,
+        monsters: engine.monsters,
+        camps: engine.camps,
+        unlockedItemIds: engine.unlockedItemIds,
+        researchedSkillIds: engine.researchedSkillIds,
+        dt: 0.1,
+        getTreasury: () => engine.treasuryGold,
+        setTreasury: (int v) => engine.treasuryGold = v,
+        events: <SimulationEvent>[],
+        onMonsterDefeated: (_, __) {},
+        activeTownGridSize: engine.activeTownGridSize,
+        charterStarRank: engine.charterStarRank,
+        allHeroes: <HeroEntity>[scout, mage],
+      );
+      final double moved = scout.position.distanceTo(startPos);
+      expect(moved, lessThan(fullStep * 0.6));
     });
   });
 }

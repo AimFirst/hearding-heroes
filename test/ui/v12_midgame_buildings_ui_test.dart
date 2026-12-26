@@ -77,9 +77,10 @@ void main() {
       kind: ContractObjectiveKind.slayMonsters,
       targetCount: 1,
       progress: 1,
-      rewardGold: 900,
+      rewardGold: 1500,
       rewardBossShards: 2,
-      rewardStarlightPolish: 1,
+      rewardStarlightPolish: 0,
+      rewardHeroStipend: 120,
       charterStarTier: 4,
     );
     final TownViewModel vm = TownViewModel(engine);
@@ -93,17 +94,20 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('bounty_board_section')), findsOneWidget);
     expect(find.text('Ready Warrant'), findsOneWidget);
+    expect(find.textContaining('120g/hero'), findsOneWidget);
 
     final int shardsBefore = engine.bossShards;
     await tester.tap(find.text('Claim').first);
     await tester.pump();
     expect(engine.bossShards, equals(shardsBefore + 2));
 
-    // Royal Pavilion launches a Town Festival and renders active HUD pill.
+    // Royal Pavilion launches a Town Festival and renders all 4 rituals incl. Shard costs.
     vm.openRoyalPavilion();
     await tester.pump();
     expect(find.byKey(const Key('town_festivals_section')), findsOneWidget);
     expect(find.text('Heroic Feast (120s)'), findsOneWidget);
+    expect(find.text('Festival of Valor (90s)'), findsOneWidget);
+    expect(find.text('Starlight Lure (60s)'), findsOneWidget);
     await tester.tap(find.text('Host (350g)').first);
     await tester.pump();
     expect(find.byKey(const Key('hud_festival_pill')), findsOneWidget);

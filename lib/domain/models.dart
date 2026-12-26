@@ -1478,7 +1478,19 @@ class AdventuringPartyCatalog {
   static const double partySynergyXpBonus = 0.05;
 
   /// Maximum seconds a departing hero waits at the gate for ready squadmates.
-  static const double gateRallyMaxSec = 5.0;
+  static const double gateRallyMaxSec = 12.0;
+
+  /// Distance lead before a faster squadmate slows down for trailing allies.
+  static const double paceMatchLeadThresholdPx = 95.0;
+
+  /// Fractional move speed applied while waiting for trailing squadmates.
+  static const double paceMatchSpeedFactor = 0.35;
+
+  /// Bag fullness fraction allowing nearby squadmates to return together.
+  static const double syncedReturnBagRatio = 0.55;
+
+  /// Radius within which squadmates sync their town return trips.
+  static const double syncedReturnRadiusPx = 240.0;
 
   /// Fixed cozy squad crests (`1..4`).
   static const List<AdventuringPartyDefinition> all =
@@ -1785,6 +1797,12 @@ class HeroEntity {
 
   /// Temporary Max HP fraction bonus synced from an active Heroic Feast festival.
   double festivalMaxHpBonus = 0.0;
+
+  /// Temporary Attack fraction bonus synced from an active Festival of Valor.
+  double festivalAtkBonus = 0.0;
+
+  /// Temporary Move/Attack Speed fraction bonus from an active Festival of Valor.
+  double festivalSpeedBonus = 0.0;
 
   /// Effective charm ATK contribution including Enchanter's Workshop potency.
   int get effectiveCharmAtkBonus => equippedCharm != null
@@ -2209,7 +2227,11 @@ class HeroEntity {
               classDef.atkMult *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + treeAtkBonus + relicAtkBonus + deedAtkBonus))
+              (1.0 +
+                  treeAtkBonus +
+                  relicAtkBonus +
+                  deedAtkBonus +
+                  festivalAtkBonus))
           .round(),
     );
   }
@@ -2234,7 +2256,8 @@ class HeroEntity {
   /// Effective movement speed accounting for class tier, haste, pastry, evasive roll,
   /// Skill Tree speed, & slow.
   double get effectiveMoveSpeed {
-    double mult = classDef.moveSpeedMult + skillTreeSpeedBonus;
+    double mult =
+        classDef.moveSpeedMult + skillTreeSpeedBonus + festivalSpeedBonus;
     if (hasteBuffRemaining > 0.0) {
       mult += hasteMultiplier;
     }
@@ -2253,7 +2276,7 @@ class HeroEntity {
   /// Effective attack cooldown interval accounting for class tier, haste, pastry,
   /// and Skill Tree speed buffs.
   double get effectiveAttackInterval {
-    double speedMult = 1.0 + skillTreeSpeedBonus;
+    double speedMult = 1.0 + skillTreeSpeedBonus + festivalSpeedBonus;
     if (hasteBuffRemaining > 0.0) {
       speedMult += hasteMultiplier;
     }

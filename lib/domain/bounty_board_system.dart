@@ -23,6 +23,7 @@ class WantedContract {
     required this.rewardBossShards,
     required this.rewardStarlightPolish,
     required this.charterStarTier,
+    this.rewardHeroStipend = 0,
     this.progress = 0,
   });
 
@@ -34,6 +35,7 @@ class WantedContract {
   final int rewardGold;
   final int rewardBossShards;
   final int rewardStarlightPolish;
+  final int rewardHeroStipend;
   final int charterStarTier;
   int progress;
 
@@ -62,12 +64,14 @@ class ContractClaimReward {
     required this.gold,
     required this.bossShards,
     required this.starlightPolish,
+    this.heroStipend = 0,
   });
 
   final WantedContract contract;
   final int gold;
   final int bossShards;
   final int starlightPolish;
+  final int heroStipend;
 }
 
 /// Pure-Dart orchestrator for rotating Charter 3★–5★ Bounty Hall Wanted Contracts.
@@ -200,6 +204,7 @@ class BountyBoardSystem {
       gold: payoutGold,
       bossShards: target.rewardBossShards,
       starlightPolish: target.rewardStarlightPolish,
+      heroStipend: target.rewardHeroStipend,
     );
   }
 
@@ -277,9 +282,10 @@ class BountyBoardSystem {
           description: 'Defeat ${10 * scale} wild monsters.',
           kind: chosen,
           targetCount: 10 * scale,
-          rewardGold: 550 * scale + (tier >= 4 ? 300 : 0),
+          rewardGold: 800 * scale + (tier >= 4 ? 450 : 0),
           rewardBossShards: 1 + (tier >= 4 ? 1 : 0),
           rewardStarlightPolish: 0,
+          rewardHeroStipend: 60 * scale,
           charterStarTier: tier,
         ),
       ContractObjectiveKind.slayRing2Plus => WantedContract(
@@ -288,9 +294,10 @@ class BountyBoardSystem {
           description: 'Defeat ${6 * scale} Ring 2+ monsters.',
           kind: chosen,
           targetCount: 6 * scale,
-          rewardGold: 750 * scale + (tier >= 4 ? 400 : 0),
+          rewardGold: 1100 * scale + (tier >= 4 ? 600 : 0),
           rewardBossShards: tier - 1,
-          rewardStarlightPolish: tier >= 5 ? 1 : 0,
+          rewardStarlightPolish: 0,
+          rewardHeroStipend: 85 * scale,
           charterStarTier: tier,
         ),
       ContractObjectiveKind.slayElitesOrBosses => WantedContract(
@@ -299,9 +306,10 @@ class BountyBoardSystem {
           description: 'Slay ${1 + (scale >= 2 ? 1 : 0)} elite or boss foe.',
           kind: chosen,
           targetCount: 1 + (scale >= 2 ? 1 : 0),
-          rewardGold: 950 * scale + (tier >= 4 ? 500 : 0),
-          rewardBossShards: tier - 1,
-          rewardStarlightPolish: tier >= 4 ? 2 : 1,
+          rewardGold: 1500 * scale + (tier >= 4 ? 800 : 0),
+          rewardBossShards: tier,
+          rewardStarlightPolish: 0,
+          rewardHeroStipend: 120 * scale,
           charterStarTier: tier,
         ),
       ContractObjectiveKind.earnSalesTaxGold => WantedContract(
@@ -310,9 +318,10 @@ class BountyBoardSystem {
           description: 'Collect ${600 * scale}g in shop sales tax.',
           kind: chosen,
           targetCount: 600 * scale,
-          rewardGold: 800 * scale + (tier >= 4 ? 350 : 0),
+          rewardGold: 1150 * scale + (tier >= 4 ? 550 : 0),
           rewardBossShards: 1 + (tier >= 5 ? 2 : (tier >= 4 ? 1 : 0)),
           rewardStarlightPolish: 0,
+          rewardHeroStipend: 90 * scale,
           charterStarTier: tier,
         ),
       ContractObjectiveKind.clearDungeons => WantedContract(
@@ -321,9 +330,10 @@ class BountyBoardSystem {
           description: 'Clear 1 Set-Piece Dungeon expedition.',
           kind: chosen,
           targetCount: 1,
-          rewardGold: 1100 * scale + (tier >= 4 ? 450 : 0),
-          rewardBossShards: tier,
-          rewardStarlightPolish: tier >= 4 ? 2 : 1,
+          rewardGold: 1750 * scale + (tier >= 4 ? 750 : 0),
+          rewardBossShards: tier + 1,
+          rewardStarlightPolish: 0,
+          rewardHeroStipend: 140 * scale,
           charterStarTier: tier,
         ),
       ContractObjectiveKind.defeatSiege => WantedContract(
@@ -332,9 +342,10 @@ class BountyBoardSystem {
           description: 'Repel 1 Frontier Siege boss at the gates.',
           kind: chosen,
           targetCount: 1,
-          rewardGold: 1200 * scale + (tier >= 4 ? 500 : 0),
-          rewardBossShards: tier,
-          rewardStarlightPolish: tier >= 4 ? 2 : 1,
+          rewardGold: 1900 * scale + (tier >= 4 ? 850 : 0),
+          rewardBossShards: tier + 1,
+          rewardStarlightPolish: 0,
+          rewardHeroStipend: 150 * scale,
           charterStarTier: tier,
         ),
     };

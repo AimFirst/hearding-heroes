@@ -901,6 +901,7 @@ class SimulationEngine {
                 rewardGold: c.rewardGold,
                 rewardBossShards: c.rewardBossShards,
                 rewardStarlightPolish: c.rewardStarlightPolish,
+                rewardHeroStipend: c.rewardHeroStipend,
                 charterStarTier: c.charterStarTier,
               ),
             )
@@ -1143,6 +1144,7 @@ class SimulationEngine {
               rewardGold: c.rewardGold,
               rewardBossShards: c.rewardBossShards,
               rewardStarlightPolish: c.rewardStarlightPolish,
+              rewardHeroStipend: c.rewardHeroStipend,
               charterStarTier: c.charterStarTier,
             ),
           )
@@ -1559,9 +1561,13 @@ class SimulationEngine {
     final double enchanterPotency =
         buildings['enchanters_workshop']?.totalBonus ?? 0.0;
     final double feastHpBonus = townFestivals.maxHpBonus;
+    final double valorAtkBonus = townFestivals.atkBonus;
+    final double valorSpeedBonus = townFestivals.speedBonus;
     for (final HeroEntity h in heroes) {
       h.charmPotencyBonus = enchanterPotency;
       h.festivalMaxHpBonus = feastHpBonus;
+      h.festivalAtkBonus = valorAtkBonus;
+      h.festivalSpeedBonus = valorSpeedBonus;
       h.partySynergyDefBonus = _hasNearbySquadmate(h)
           ? AdventuringPartyCatalog.partySynergyDefBonus
           : 0.0;
@@ -3346,12 +3352,18 @@ class SimulationEngine {
     treasuryGold += reward.gold;
     bossShards += reward.bossShards;
     accountMeta.starlightPolish += reward.starlightPolish;
+    if (reward.heroStipend > 0) {
+      for (final HeroEntity h in heroes) {
+        h.pocketGold += reward.heroStipend;
+      }
+    }
     _pendingEvents.add(
       SimulationEvent(
         type: SimulationEventType.contractClaimed,
         position: hall.position.clone(),
         value: reward.gold,
         text: 'Contract Claimed! +${reward.gold}g'
+            '${reward.heroStipend > 0 ? ' +${reward.heroStipend}g/hero' : ''}'
             '${reward.bossShards > 0 ? ' +${reward.bossShards}◆' : ''}'
             '${reward.starlightPolish > 0 ? ' +${reward.starlightPolish}✦' : ''}',
         entityId: hall.id,
@@ -3388,12 +3400,14 @@ class SimulationEngine {
     if (!townFestivals.canStart(
       kind,
       treasuryGold: treasuryGold,
+      bossShards: bossShards,
       hasPavilion: true,
     )) {
       return false;
     }
     final TownFestivalDefinition def = TownFestivalCatalog.byKind(kind);
     treasuryGold -= def.goldCost;
+    bossShards -= def.bossShardCost;
     townFestivals.startFestival(kind, durationBonus: pavilion.totalBonus);
     if (def.summonsGoldenWilds && activeGoldenSighting == null) {
       goldenWilds.spawnSighting(

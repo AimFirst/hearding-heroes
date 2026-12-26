@@ -33,6 +33,7 @@ class WantedContractSnapshot {
     required this.rewardGold,
     required this.rewardBossShards,
     required this.rewardStarlightPolish,
+    this.rewardHeroStipend = 0,
   });
 
   final String id;
@@ -45,6 +46,7 @@ class WantedContractSnapshot {
   final int rewardGold;
   final int rewardBossShards;
   final int rewardStarlightPolish;
+  final int rewardHeroStipend;
 }
 
 /// Read-only snapshot of the Bounty Hall Wanted Contracts board.
@@ -75,6 +77,7 @@ class TownFestivalOptionSnapshot {
     required this.name,
     required this.description,
     required this.goldCost,
+    this.bossShardCost = 0,
     required this.durationSec,
     required this.cooldownRemainingSec,
     required this.isActive,
@@ -85,6 +88,7 @@ class TownFestivalOptionSnapshot {
   final String name;
   final String description;
   final int goldCost;
+  final int bossShardCost;
   final int durationSec;
   final int cooldownRemainingSec;
   final bool isActive;
@@ -3790,6 +3794,7 @@ class TownViewModel extends ChangeNotifier {
                 .round(),
             rewardBossShards: c.rewardBossShards,
             rewardStarlightPolish: c.rewardStarlightPolish,
+            rewardHeroStipend: c.rewardHeroStipend,
           ),
         )
         .toList(growable: false);
@@ -3819,6 +3824,7 @@ class TownViewModel extends ChangeNotifier {
             name: d.name,
             description: d.description,
             goldCost: d.goldCost,
+            bossShardCost: d.bossShardCost,
             durationSec:
                 (d.baseDurationSec * (1.0 + pavilion.totalBonus)).round(),
             cooldownRemainingSec: fs.cooldownFor(d.kind).ceil(),
@@ -3826,6 +3832,7 @@ class TownViewModel extends ChangeNotifier {
             canStart: fs.canStart(
               d.kind,
               treasuryGold: _engine.treasuryGold,
+              bossShards: _engine.bossShards,
               hasPavilion: true,
             ),
           ),

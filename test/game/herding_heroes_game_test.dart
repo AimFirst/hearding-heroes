@@ -283,7 +283,7 @@ void main() {
       (String k) =>
           k.startsWith('buildings/') && k != 'buildings/rescue_cart.png',
     );
-    expect(buildingKeys.length, greaterThanOrEqualTo(24));
+    expect(buildingKeys.length, greaterThanOrEqualTo(25));
     for (final String key in buildingKeys) {
       expect(
         File('assets/sprites/$key').existsSync(),

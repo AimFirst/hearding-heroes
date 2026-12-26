@@ -883,6 +883,7 @@ class BountyContractSaveSnapshot {
     required this.rewardBossShards,
     required this.rewardStarlightPolish,
     required this.charterStarTier,
+    this.rewardHeroStipend = 0,
   });
 
   final String id;
@@ -894,6 +895,7 @@ class BountyContractSaveSnapshot {
   final int rewardGold;
   final int rewardBossShards;
   final int rewardStarlightPolish;
+  final int rewardHeroStipend;
   final int charterStarTier;
 
   /// Serializes this contract to JSON.
@@ -907,6 +909,7 @@ class BountyContractSaveSnapshot {
         'rewardGold': rewardGold,
         'rewardBossShards': rewardBossShards,
         'rewardStarlightPolish': rewardStarlightPolish,
+        'rewardHeroStipend': rewardHeroStipend,
         'charterStarTier': charterStarTier,
       };
 
@@ -935,6 +938,8 @@ class BountyContractSaveSnapshot {
       rewardBossShards: _readInt(raw['rewardBossShards'], fallback: 0, min: 0),
       rewardStarlightPolish:
           _readInt(raw['rewardStarlightPolish'], fallback: 0, min: 0),
+      rewardHeroStipend:
+          _readInt(raw['rewardHeroStipend'], fallback: 0, min: 0),
       charterStarTier:
           _readInt(raw['charterStarTier'], fallback: 3, min: 1, max: 5),
     );
@@ -1025,7 +1030,7 @@ class TownFestivalSaveSnapshot {
         final Object? k = entry.key;
         final Object? v = entry.value;
         if (k is String && v is num && v.isFinite && v > 0) {
-          cds[k] = v.toDouble().clamp(0.0, 600.0);
+          cds[k] = v.toDouble().clamp(0.0, 7200.0);
         }
       }
     }

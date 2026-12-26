@@ -210,6 +210,11 @@ void main() {
       buildOnFirstAvailable(engine, 'bounty_hall');
 
       expect(engine.bountyBoard.contracts.length, equals(3));
+      // Rolled contracts must never award Starlight Polish, and must pay Hero Stipends.
+      for (final WantedContract c in engine.bountyBoard.contracts) {
+        expect(c.rewardStarlightPolish, equals(0));
+        expect(c.rewardHeroStipend, greaterThan(0));
+      }
       // Inject a predictable elite contract to verify payouts deterministically.
       engine.bountyBoard.contracts[0] = WantedContract(
         id: 'test_elite_contract',
@@ -217,9 +222,10 @@ void main() {
         description: 'Slay 1 elite.',
         kind: ContractObjectiveKind.slayElitesOrBosses,
         targetCount: 1,
-        rewardGold: 1000,
+        rewardGold: 1500,
         rewardBossShards: 3,
-        rewardStarlightPolish: 2,
+        rewardStarlightPolish: 0,
+        rewardHeroStipend: 120,
         charterStarTier: 3,
       );
 
@@ -233,10 +239,12 @@ void main() {
       final int goldBefore = engine.treasuryGold;
       final int shardsBefore = engine.bossShards;
       final int polishBefore = engine.accountMeta.starlightPolish;
+      final int heroGoldBefore = engine.heroes.first.pocketGold;
       expect(engine.claimBountyContract('test_elite_contract'), isTrue);
-      expect(engine.treasuryGold, equals(goldBefore + 1000));
+      expect(engine.treasuryGold, equals(goldBefore + 1500));
       expect(engine.bossShards, equals(shardsBefore + 3));
-      expect(engine.accountMeta.starlightPolish, equals(polishBefore + 2));
+      expect(engine.accountMeta.starlightPolish, equals(polishBefore));
+      expect(engine.heroes.first.pocketGold, equals(heroGoldBefore + 120));
       expect(engine.bountyBoard.completedCount, equals(1));
       expect(
         engine.bountyBoard.contracts
@@ -272,11 +280,41 @@ void main() {
       expect(engine.townFestivals.cooldownFor(TownFestivalKind.heroicFeast), greaterThan(0.0));
       expect(engine.startTownFestival(TownFestivalKind.heroicFeast), isFalse);
 
-      // Starlight Lure summons an active Golden Wilds sighting immediately.
+      // Festival of Valor spends 5 Boss Shards and boosts ATK & Speed.
+      final int baseAtk = engine.heroes.first.effectiveAtk;
+      final double baseSpeed = engine.heroes.first.effectiveMoveSpeed;
+      final int shardsPreValor = engine.bossShards;
+      expect(engine.startTownFestival(TownFestivalKind.festivalOfValor), isTrue);
+      expect(engine.bossShards, equals(shardsPreValor - 5));
+      engine.tick(0.1);
+      expect(engine.heroes.first.effectiveAtk, greaterThan(baseAtk));
+      expect(engine.heroes.first.effectiveMoveSpeed, greaterThan(baseSpeed));
+      engine.townFestivals.tick(95.0);
+      expect(engine.townFestivals.activeFestival, isNull);
+
+      // Starlight Lure requires 2500g + 12 Boss Shards and has a 1-hour (3600s) CD.
+      final int savedShards = engine.bossShards;
+      engine.bossShards = 11;
+      expect(engine.startTownFestival(TownFestivalKind.starlightLure), isFalse);
+      engine.bossShards = savedShards;
       expect(engine.activeGoldenSighting, isNull);
       expect(engine.startTownFestival(TownFestivalKind.starlightLure), isTrue);
+      expect(engine.bossShards, equals(savedShards - 12));
       expect(engine.activeGoldenSighting, isNotNull);
       expect(engine.townFestivals.goldDropBonus, closeTo(0.20, 1e-6));
+      expect(
+        engine.townFestivals.cooldownFor(TownFestivalKind.starlightLure),
+        closeTo(3600.0, 1e-6),
+      );
+      final SaveSnapshot cdSnap = engine.exportSnapshot(
+        saveRevision: 9,
+        savedAtUtc: DateTime.utc(2026, 12, 26),
+        deviceId: 'cd-test',
+      );
+      expect(
+        cdSnap.town.festival?.cooldownsRemaining['starlightLure'],
+        closeTo(3600.0, 1e-6),
+      );
     });
 
     test('SaveSnapshot schemaVersion 8 round-trips new state & migrates v7 -> v8',

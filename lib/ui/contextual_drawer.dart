@@ -5237,6 +5237,8 @@ class _WantedContractRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<String> rewards = <String>[
       '+${AppFormatters.goldLabel(contract.rewardGold)}',
+      if (contract.rewardHeroStipend > 0)
+        '+${AppFormatters.goldLabel(contract.rewardHeroStipend)}/hero',
       if (contract.rewardBossShards > 0) '+${contract.rewardBossShards}◆',
       if (contract.rewardStarlightPolish > 0)
         '+${contract.rewardStarlightPolish}✦',
@@ -5412,11 +5414,15 @@ class _TownFestivalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int cd = option.cooldownRemainingSec;
+    final String cdLabel = cd >= 3600
+        ? '${cd ~/ 3600}h ${(cd % 3600) ~/ 60}m CD'
+        : (cd >= 60 ? '${cd ~/ 60}m ${cd % 60}s CD' : '${cd}s CD');
+    final String costLabel =
+        '${AppFormatters.goldLabel(option.goldCost)}${option.bossShardCost > 0 ? ' + ${option.bossShardCost}◆' : ''}';
     final String buttonLabel = option.isActive
         ? 'Active'
-        : (option.cooldownRemainingSec > 0
-            ? '${option.cooldownRemainingSec}s CD'
-            : 'Host (${AppFormatters.goldLabel(option.goldCost)})');
+        : (cd > 0 ? cdLabel : 'Host ($costLabel)');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
       decoration: BoxDecoration(
