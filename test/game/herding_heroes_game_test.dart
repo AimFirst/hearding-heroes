@@ -277,4 +277,19 @@ void main() {
       );
     }
   });
+
+  test('Every registered town building sprite key exists on disk', () {
+    final Iterable<String> buildingKeys = GameAssetRegistry.spriteKeys.where(
+      (String k) =>
+          k.startsWith('buildings/') && k != 'buildings/rescue_cart.png',
+    );
+    expect(buildingKeys.length, greaterThanOrEqualTo(24));
+    for (final String key in buildingKeys) {
+      expect(
+        File('assets/sprites/$key').existsSync(),
+        isTrue,
+        reason: 'Missing building sprite asset: assets/sprites/$key',
+      );
+    }
+  });
 }
