@@ -1119,6 +1119,8 @@ class HeroSnapshot {
     this.hasGildedFortune = false,
     this.canRetire = false,
     this.retireBlockedReason,
+    this.partyId,
+    this.hasPartySynergy = false,
   });
 
   final String id;
@@ -1157,6 +1159,8 @@ class HeroSnapshot {
   final bool hasGildedFortune;
   final bool canRetire;
   final String? retireBlockedReason;
+  final int? partyId;
+  final bool hasPartySynergy;
   final String traitLabel;
   final int level;
   final int xp;
@@ -1803,6 +1807,23 @@ class TownViewModel extends ChangeNotifier {
     if (_engine.buildings.containsKey('royal_pavilion')) {
       selectBuilding('royal_pavilion');
     }
+  }
+
+  /// Assigns [heroId] to Cozy Adventuring Party [partyId] (`1..4`, or `null` for Solo).
+  bool setHeroParty(String heroId, int? partyId) {
+    final bool ok = _engine.setHeroParty(heroId, partyId);
+    if (ok) {
+      _milestoneVersion += 1;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Cycles [heroId]'s Cozy Adventuring Party crest (`Solo -> P1 -> ... -> P4 -> Solo`).
+  void cycleHeroParty(String heroId) {
+    _engine.cycleHeroParty(heroId);
+    _milestoneVersion += 1;
+    notifyListeners();
   }
 
   /// Spends Starlight Polish to upgrade [heroId]'s permanent [slot] mastery.
@@ -2605,6 +2626,8 @@ class TownViewModel extends ChangeNotifier {
       hasGildedFortune: hero.hasGildedFortune,
       canRetire: _engine.canRetireHero(hero.id),
       retireBlockedReason: _engine.retireBlockedReason(hero.id),
+      partyId: hero.partyId,
+      hasPartySynergy: hero.partySynergyDefBonus > 0.0,
       traitLabel: _formatTrait(hero.trait),
       level: hero.level,
       xp: hero.xp,

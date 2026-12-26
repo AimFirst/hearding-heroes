@@ -80,6 +80,10 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.8;
   final Paint _raritySparklePaint = Paint()..style = PaintingStyle.fill;
+  final Paint _partyRingPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0;
+  final Paint _partyPipPaint = Paint()..style = PaintingStyle.fill;
   final List<Paint> _masteryTintPaints = List<Paint>.generate(
     dom.GearMasteryCatalog.maxRank + 1,
     (int rank) {
@@ -156,6 +160,26 @@ class HeroPaperDollComponent extends PositionComponent with TapCallbacks {
       ),
       _shadowPaint,
     );
+
+    // Cozy Adventuring Party crest ring & pip under foot.
+    final dom.AdventuringPartyDefinition? partyDef =
+        !hero.isKnockedOut ? dom.AdventuringPartyCatalog.byId(hero.partyId) : null;
+    if (partyDef != null) {
+      final Color pColor = Color(partyDef.colorHex);
+      _partyRingPaint.color = pColor.withValues(alpha: 0.85);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, size.y - 7.5),
+          width: 31.0,
+          height: 11.0,
+        ),
+        _partyRingPaint,
+      );
+      final Offset pipCenter = Offset(center.dx + 15.5, size.y - 7.5);
+      _partyPipPaint.color = pColor;
+      canvas.drawCircle(pipCenter, 3.2, _partyPipPaint);
+      canvas.drawCircle(pipCenter, 3.2, _outlinePaint);
+    }
 
     // Subtle under-foot rarity shimmer ring (Rare+) & orbiting sparkles (Epic+).
     if (hero.rarity != dom.HeroRarity.common && !hero.isKnockedOut) {

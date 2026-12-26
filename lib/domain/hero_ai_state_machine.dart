@@ -83,6 +83,7 @@ class HeroAiStateMachine {
     hero.tickTimers(dt);
 
     if (hero.state == HeroState.knockedOut) {
+      hero.partyRallyWaitSec = 0.0;
       hero.velocity = Vector2.zero();
       return;
     }
@@ -824,11 +825,65 @@ class HeroAiStateMachine {
     hero.targetMonsterId = target.id;
     hero.targetCampId = target.campId;
 
-    // If hero is still inside town and target is outside, route cleanly via gate.
+    // If hero is still inside town and target is outside, briefly rally at the
+    // gate for ready squadmates (capped at 5s) before crossing via the gate.
     final bool heroInside =
         config.world.isInsideTownForGrid(hero.position, gridSize);
     final bool targetInside =
         config.world.isInsideTownForGrid(target.position, gridSize);
+    if (hero.partyId != null && !siegeActive && heroInside && !targetInside) {
+      bool mateAlreadyOut = false;
+      bool matePreparing = false;
+      for (final HeroEntity other in allHeroes) {
+        if (other.id == hero.id ||
+            other.partyId != hero.partyId ||
+            other.isKnockedOut ||
+            other.isInDungeon) {
+          continue;
+        }
+        if (other.state == HeroState.patrolHunt &&
+            !config.world.isInsideTownForGrid(other.position, gridSize)) {
+          mateAlreadyOut = true;
+          break;
+        }
+        if (other.state == HeroState.shopTown ||
+            other.state == HeroState.trainGuild ||
+            (other.state == HeroState.restAtInn &&
+                other.recoveryNapRemaining <= 0.0)) {
+          matePreparing = true;
+        }
+      }
+      if (!mateAlreadyOut &&
+          matePreparing &&
+          hero.partyRallyWaitSec < AdventuringPartyCatalog.gateRallyMaxSec) {
+        hero.partyRallyWaitSec += dt;
+        final CardinalGate gate = TownNavigation.chooseBestGate(
+          hero.position,
+          target.position,
+          config.world,
+          gridSize,
+        );
+        final double half = config.world.halfExtentForGrid(gridSize);
+        final Vector2 center = config.world.townCenter;
+        final double inset = math.max(48.0, half - 38.0);
+        final Vector2 waitPoint = switch (gate) {
+          CardinalGate.north => Vector2(center.x, center.y - inset),
+          CardinalGate.south => Vector2(center.x, center.y + inset),
+          CardinalGate.east => Vector2(center.x + inset, center.y),
+          CardinalGate.west => Vector2(center.x - inset, center.y),
+        };
+        final AdventuringPartyDefinition? partyDef =
+            AdventuringPartyCatalog.byId(hero.partyId);
+        if (hero.position.distanceTo(waitPoint) > 24.0) {
+          _moveWithTownGates(hero, waitPoint, gridSize, dt);
+        } else {
+          hero.velocity = Vector2.zero();
+        }
+        hero.statusText =
+            'Waiting for ${partyDef?.shortName ?? 'party'} squad';
+        return;
+      }
+    }
     if (heroInside != targetInside) {
       _moveWithTownGates(
         hero,
@@ -991,6 +1046,7 @@ class HeroAiStateMachine {
         hero.insideBuildingId = null;
       }
       hero.state = HeroState.restAtInn;
+      hero.partyRallyWaitSec = 0.0;
       hero.buildingVisitRemaining = 2.0;
       hero.statusText = 'Resting at ${lodging?.name ?? 'Inn'}';
       return;
@@ -1073,6 +1129,48 @@ class HeroAiStateMachine {
       return bestBounty;
     }
 
+    // 2.5. Shared Target Anchor for Cozy Adventuring Parties: join a living
+    //      squadmate's active camp/target so the party roams together.
+    if (hero.partyId != null) {
+      MonsterEntity? mateExactTarget;
+      MonsterEntity? mateCampTarget;
+      double bestMateCampDist = double.infinity;
+      for (final HeroEntity mate in allHeroes) {
+        if (mate.id == hero.id ||
+            mate.partyId != hero.partyId ||
+            mate.isKnockedOut ||
+            mate.state != HeroState.patrolHunt) {
+          continue;
+        }
+        if (mate.targetMonsterId != null) {
+          for (final MonsterEntity m in living) {
+            if (m.id == mate.targetMonsterId) {
+              mateExactTarget ??= m;
+              break;
+            }
+          }
+        }
+        if (mate.targetCampId != null) {
+          for (final MonsterEntity m in living) {
+            if (m.campId != mate.targetCampId) {
+              continue;
+            }
+            final double d = hero.position.distanceTo(m.position);
+            if (d < bestMateCampDist) {
+              bestMateCampDist = d;
+              mateCampTarget = m;
+            }
+          }
+        }
+      }
+      if (mateCampTarget != null) {
+        return mateCampTarget;
+      }
+      if (mateExactTarget != null) {
+        return mateExactTarget;
+      }
+    }
+
     // 3. Keep locked target if still alive and either already close or not
     //    heavily dogpiled by distant heroes.
     MonsterEntity? lockedTarget;
@@ -1115,10 +1213,19 @@ class HeroAiStateMachine {
 
       int sameMonsterCount = 0;
       int sameCampCount = 0;
+      bool mateTargetingCamp = false;
       for (final HeroEntity other in allHeroes) {
         if (other.id == hero.id ||
             other.isKnockedOut ||
             other.state != HeroState.patrolHunt) {
+          continue;
+        }
+        final bool sameParty =
+            hero.partyId != null && other.partyId == hero.partyId;
+        if (sameParty) {
+          if (other.targetCampId == m.campId) {
+            mateTargetingCamp = true;
+          }
           continue;
         }
         if (other.targetMonsterId == m.id) {
@@ -1130,7 +1237,8 @@ class HeroAiStateMachine {
       }
       final double crowdPenalty = sameMonsterCount * 420.0 +
           sameCampCount * (m.isElite ? 90.0 : 220.0);
-      final double score = dist + levelPenalty + crowdPenalty;
+      final double cohesionBonus = mateTargetingCamp ? -220.0 : 0.0;
+      final double score = dist + levelPenalty + crowdPenalty + cohesionBonus;
       if (lockedTarget != null && m.id == lockedTarget.id) {
         lockedScore = score;
       }

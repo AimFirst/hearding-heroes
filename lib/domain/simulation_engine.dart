@@ -1554,7 +1554,7 @@ class SimulationEngine {
       wellRestedRemainingSec = math.max(0.0, wellRestedRemainingSec - dt);
     }
 
-    // 0b. Advance active Town Festivals and sync Enchanter & Festival bonuses.
+    // 0b. Advance active Town Festivals and sync Enchanter, Festival & Party bonuses.
     townFestivals.tick(dt);
     final double enchanterPotency =
         buildings['enchanters_workshop']?.totalBonus ?? 0.0;
@@ -1562,6 +1562,9 @@ class SimulationEngine {
     for (final HeroEntity h in heroes) {
       h.charmPotencyBonus = enchanterPotency;
       h.festivalMaxHpBonus = feastHpBonus;
+      h.partySynergyDefBonus = _hasNearbySquadmate(h)
+          ? AdventuringPartyCatalog.partySynergyDefBonus
+          : 0.0;
     }
 
     // 1. Advance all heroes' daily FSMs and combat actions.
@@ -3253,6 +3256,78 @@ class SimulationEngine {
     return copy;
   }
 
+  /// Assigns [heroId] to Cozy Adventuring Party [partyId] (`1..4`), or `null`
+  /// for solo play. Enforces max `4` heroes per party.
+  bool setHeroParty(String heroId, int? partyId) {
+    if (partyId != null &&
+        (partyId < 1 || partyId > AdventuringPartyCatalog.maxPartyCount)) {
+      return false;
+    }
+    HeroEntity? target;
+    int membersInParty = 0;
+    for (final HeroEntity h in heroes) {
+      if (h.id == heroId) {
+        target = h;
+      } else if (partyId != null && h.partyId == partyId) {
+        membersInParty += 1;
+      }
+    }
+    if (target == null) {
+      return false;
+    }
+    if (partyId != null && membersInParty >= AdventuringPartyCatalog.maxPartySize) {
+      return false;
+    }
+    target.partyId = partyId;
+    target.partyRallyWaitSec = 0.0;
+    return true;
+  }
+
+  /// Cycles [heroId]'s party assignment (`null -> 1 -> 2 -> 3 -> 4 -> null`),
+  /// skipping full parties.
+  int? cycleHeroParty(String heroId) {
+    HeroEntity? target;
+    for (final HeroEntity h in heroes) {
+      if (h.id == heroId) {
+        target = h;
+        break;
+      }
+    }
+    if (target == null) {
+      return null;
+    }
+    final int start = target.partyId ?? 0;
+    for (int step = 1; step <= AdventuringPartyCatalog.maxPartyCount + 1; step++) {
+      final int candidate =
+          (start + step) % (AdventuringPartyCatalog.maxPartyCount + 1);
+      final int? nextId = candidate == 0 ? null : candidate;
+      if (setHeroParty(heroId, nextId)) {
+        return nextId;
+      }
+    }
+    return target.partyId;
+  }
+
+  bool _hasNearbySquadmate(HeroEntity hero) {
+    final int? pid = hero.partyId;
+    if (pid == null || hero.isKnockedOut || hero.isInsideBuilding) {
+      return false;
+    }
+    for (final HeroEntity other in heroes) {
+      if (other.id == hero.id ||
+          other.partyId != pid ||
+          other.isKnockedOut ||
+          other.isInsideBuilding) {
+        continue;
+      }
+      if (hero.position.distanceTo(other.position) <=
+          AdventuringPartyCatalog.partySynergyRadiusPx) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Claims a completed Bounty Hall Wanted Contract, awarding gold, Boss
   /// Shards, and Starlight Polish, and rolling a replacement contract.
   bool claimBountyContract(String contractId) {
@@ -3514,6 +3589,9 @@ class SimulationEngine {
       }
     }
     packXpBonus += maxAllyPackAura;
+    if (killer.partyId != null && _hasNearbySquadmate(killer)) {
+      packXpBonus += AdventuringPartyCatalog.partySynergyXpBonus;
+    }
     final double xpMult = wrMult *
         killer.effectiveXpMultiplier *
         (1.0 +

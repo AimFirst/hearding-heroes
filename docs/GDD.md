@@ -224,6 +224,14 @@ To deliver the thrill of upgrading hero gear quality **without** breaking the Sm
 | **Rank 4** | Relic-Forged | `+30%` | `12` Polish (→ Rank 5) | Solar gold gleam |
 | **Rank 5** | Mythic-Forged | `+42%` | Max Rank | Prismatic radiant aura |
 
+## **4.10 Cozy Adventuring Parties** *(v1.2)*
+
+Players may optionally group heroes into up to **4 named squads** (`Crimson Wolves`, `Sapphire Owls`, `Emerald Stags`, `Amber Shields`, max `4` heroes each) via the **Town Heroes** Roster (`All Heroes | Parties` tabs) or each hero's inline Squad selector while preserving 100% indirect control:
+
+* **Shared Target Anchor:** Squadmates prefer joining a living partner's active wild camp/target rather than scattering across the Perimeter Wilds, with zero crowding penalty against their own party.
+* **Timeout-Capped Gate Rally:** When a hero is ready to depart town and no squadmate is already outdoors, they wait near the gate for up to **`5.0s`** for ready squadmates (skipping knocked-out, napping, or dungeon-bound allies) before marching out regardless so deadlocks are impossible.
+* **Squad Synergy & Readability:** Fighting within `180px` of at least one living squadmate grants **`+5%` Defense** and **`+5%` kill XP**. Squadmates wear a matching colored crest ring and pip under their feet on the diorama, and `partyId` persists across saves (`schemaVersion: 8`).
+
 # **5\. Town Management, Buildings & Closed-Loop Economy**
 
 ## **5.1 Closed-Loop Economic Model**

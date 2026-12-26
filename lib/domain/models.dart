@@ -1435,6 +1435,89 @@ class BuildingBulkUpgradeQuote {
 }
 
 /// Runtime simulation state for an autonomous hero.
+/// Cozy Adventuring Party crest definition (`1..4`, max `4` heroes each).
+class AdventuringPartyDefinition {
+  /// Creates an immutable party crest definition.
+  const AdventuringPartyDefinition({
+    required this.id,
+    required this.name,
+    required this.shortName,
+    required this.colorHex,
+  });
+
+  /// Canonical party ID (`1..4`).
+  final int id;
+
+  /// Full display title (e.g. `Crimson Wolves`).
+  final String name;
+
+  /// Compact pill title (e.g. `Crimson`).
+  final String shortName;
+
+  /// ARGB crest color hex.
+  final int colorHex;
+}
+
+/// Canonical catalog & tuning constants for Cozy Adventuring Parties.
+class AdventuringPartyCatalog {
+  AdventuringPartyCatalog._();
+
+  /// Maximum number of simultaneous Adventuring Parties (`1..4`).
+  static const int maxPartyCount = 4;
+
+  /// Maximum number of heroes allowed in a single party.
+  static const int maxPartySize = 4;
+
+  /// Distance in pixels within which squadmates grant synergy bonuses.
+  static const double partySynergyRadiusPx = 180.0;
+
+  /// Additive Defense bonus when near at least one living squadmate (`+5%`).
+  static const double partySynergyDefBonus = 0.05;
+
+  /// Additive kill XP bonus when slaying near at least one living squadmate (`+5%`).
+  static const double partySynergyXpBonus = 0.05;
+
+  /// Maximum seconds a departing hero waits at the gate for ready squadmates.
+  static const double gateRallyMaxSec = 5.0;
+
+  /// Fixed cozy squad crests (`1..4`).
+  static const List<AdventuringPartyDefinition> all =
+      <AdventuringPartyDefinition>[
+    AdventuringPartyDefinition(
+      id: 1,
+      name: 'Crimson Wolves',
+      shortName: 'Crimson',
+      colorHex: 0xFFEF5350,
+    ),
+    AdventuringPartyDefinition(
+      id: 2,
+      name: 'Sapphire Owls',
+      shortName: 'Sapphire',
+      colorHex: 0xFF42A5F5,
+    ),
+    AdventuringPartyDefinition(
+      id: 3,
+      name: 'Emerald Stags',
+      shortName: 'Emerald',
+      colorHex: 0xFF66BB6A,
+    ),
+    AdventuringPartyDefinition(
+      id: 4,
+      name: 'Amber Shields',
+      shortName: 'Amber',
+      colorHex: 0xFFFFCA28,
+    ),
+  ];
+
+  /// Looks up the crest definition for [partyId], or `null` for solo heroes.
+  static AdventuringPartyDefinition? byId(int? partyId) {
+    if (partyId == null || partyId < 1 || partyId > all.length) {
+      return null;
+    }
+    return all[partyId - 1];
+  }
+}
+
 class HeroEntity {
   /// Creates a hero entity.
   HeroEntity({
@@ -1688,8 +1771,14 @@ class HeroEntity {
   /// Equipped permanent charm purchased at the Enchanter's Workshop, if any.
   ItemDefinition? equippedCharm;
 
-  /// Optional player-assigned Adventuring Party ID (`1..4`, or `null` if solo).
+    /// Optional player-assigned Adventuring Party ID (`1..4`, or `null` if solo).
   int? partyId;
+
+  /// Accumulated seconds spent rallying at the town gate for squadmates.
+  double partyRallyWaitSec = 0.0;
+
+  /// Active Defense synergy fraction synced when near a living squadmate.
+  double partySynergyDefBonus = 0.0;
 
   /// Potency bonus fraction synced from the Enchanter's Workshop (`Arcane Etching`).
   double charmPotencyBonus = 0.0;
@@ -2136,7 +2225,7 @@ class HeroEntity {
               classDef.defMult *
               pioneerStatMultiplier *
               rarityStatMultiplier *
-              (1.0 + quirkDefBonus) *
+              (1.0 + quirkDefBonus + partySynergyDefBonus) *
               (1.0 + skillTreeHpDefBonus + relicHpDefBonus + deedHpDefBonus))
           .round(),
     );

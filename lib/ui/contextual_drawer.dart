@@ -62,6 +62,8 @@ class ContextualDrawer extends StatelessWidget {
               onUpgradeMastery: (MasterySlot slot) =>
                   vm.upgradeHeroMastery(vm.selectedHero!.id, slot),
               onRetireHero: () => vm.retireHero(vm.selectedHero!.id),
+              onSetParty: (int? partyId) =>
+                  vm.setHeroParty(vm.selectedHero!.id, partyId),
               onClose: vm.clearSelection,
             ),
           SelectionType.heroRoster => _DrawerCard(
@@ -72,6 +74,8 @@ class ContextualDrawer extends StatelessWidget {
                 onRecruitTap: vm.openTavernRecruitment,
                 onSelectHero: (String heroId) =>
                     vm.selectHero(heroId, focusCamera: true),
+                onSetHeroParty: vm.setHeroParty,
+                onCycleHeroParty: vm.cycleHeroParty,
                 onClose: vm.clearSelection,
               ),
             ),
@@ -698,13 +702,15 @@ class _BatchModeToggle extends StatelessWidget {
   }
 }
 
-class _HeroRosterSheet extends StatelessWidget {
+class _HeroRosterSheet extends StatefulWidget {
   const _HeroRosterSheet({
     required this.heroes,
     required this.popCap,
     required this.openSlots,
     required this.onRecruitTap,
     required this.onSelectHero,
+    required this.onSetHeroParty,
+    required this.onCycleHeroParty,
     required this.onClose,
   });
 
@@ -713,14 +719,26 @@ class _HeroRosterSheet extends StatelessWidget {
   final int openSlots;
   final VoidCallback onRecruitTap;
   final void Function(String heroId) onSelectHero;
+  final bool Function(String heroId, int? partyId) onSetHeroParty;
+  final void Function(String heroId) onCycleHeroParty;
   final VoidCallback onClose;
 
   @override
+  State<_HeroRosterSheet> createState() => _HeroRosterSheetState();
+}
+
+class _HeroRosterSheetState extends State<_HeroRosterSheet> {
+  bool _showPartiesTab = false;
+
+  @override
   Widget build(BuildContext context) {
+    final List<HeroSnapshot> heroes = widget.heroes;
+    final int popCap = widget.popCap;
+    final int openSlots = widget.openSlots;
     final String recruitLabel =
         openSlots > 0 ? 'Recruit ($openSlots Open)' : 'Tavern Board';
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 370),
+      constraints: const BoxConstraints(maxHeight: 390),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -731,209 +749,435 @@ class _HeroRosterSheet extends StatelessWidget {
               accentColor: AppColors.goldHighlight,
             ),
             title: 'Town Heroes',
-            subtitle: '${heroes.length}/$popCap Roster • Tap a hero to inspect & locate',
-            onClose: onClose,
+            subtitle: '${heroes.length}/$popCap Roster • Group squads or tap to inspect',
+            onClose: widget.onClose,
           ),
           const SizedBox(height: 8),
-          GameActionButton(
-            key: const Key('roster_recruit_button'),
-            label: recruitLabel,
-            compact: true,
-            enabled: true,
-            activeColor:
-                openSlots > 0 ? AppColors.amberFill : AppColors.sapphire,
-            activeTextColor: openSlots > 0
-                ? AppColors.amberText
-                : const Color(0xFFFFFFFF),
-            onTap: onRecruitTap,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: GameActionButton(
+                  key: const Key('roster_recruit_button'),
+                  label: recruitLabel,
+                  compact: true,
+                  enabled: true,
+                  activeColor:
+                      openSlots > 0 ? AppColors.amberFill : AppColors.sapphire,
+                  activeTextColor: openSlots > 0
+                      ? AppColors.amberText
+                      : const Color(0xFFFFFFFF),
+                  onTap: widget.onRecruitTap,
+                ),
+              ),
+              const SizedBox(width: 6),
+              _RosterTabPill(
+                key: const Key('roster_tab_all'),
+                label: 'All Heroes',
+                selected: !_showPartiesTab,
+                onTap: () => setState(() => _showPartiesTab = false),
+              ),
+              const SizedBox(width: 4),
+              _RosterTabPill(
+                key: const Key('roster_tab_parties'),
+                label: 'Parties',
+                selected: _showPartiesTab,
+                onTap: () => setState(() => _showPartiesTab = true),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Flexible(
             child: ScrollableSheetBody(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (final HeroSnapshot hero in heroes)
-                    MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        key: ValueKey<String>('roster_hero_${hero.id}'),
-                        onTap: () => onSelectHero(hero.id),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.rarityBgColor(hero.rarity),
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: hero.state == HeroState.knockedOut
-                                  ? AppColors.crimson.withValues(alpha: 0.8)
-                                  : (hero.rarity == HeroRarity.common
-                                      ? AppColors.wellBorder
-                                      : AppColors.rarityColor(hero.rarity)),
-                              width: hero.rarity == HeroRarity.common
-                                  ? 1.0
-                                  : 1.4,
-                            ),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              EntityAvatar.hero(
-                                role: hero.role,
-                                rarity: hero.rarity,
-                                size: 38,
-                              ),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Row(
-                                      children: <Widget>[
-                                        Flexible(
-                                          child: Text(
-                                            hero.pioneerStars > 0
-                                                ? '${hero.name} ${'★' * hero.pioneerStars}'
-                                                : hero.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: AppColors.textPrimary,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                        if (hero.rarity !=
-                                            HeroRarity.common) ...<Widget>[
-                                          const SizedBox(width: 4),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 5,
-                                              vertical: 1,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.rarityColor(
-                                                hero.rarity,
-                                              ).withValues(alpha: 0.18),
-                                              borderRadius:
-                                                  BorderRadius.circular(5),
-                                              border: Border.all(
-                                                color: AppColors.rarityColor(
-                                                  hero.rarity,
-                                                ),
-                                                width: 0.9,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              hero.rarityLabel,
-                                              style: TextStyle(
-                                                color: AppColors.rarityColor(
-                                                  hero.rarity,
-                                                ),
-                                                fontSize: 8,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    Text(
-                                      'Lv.${hero.level} ${hero.classDisplayName} • ${hero.pocketGold}g',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppColors.goldHighlight,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: Container(
-                                            height: 4.5,
-                                            decoration: BoxDecoration(
-                                              color: AppColors.wellBg,
-                                              borderRadius:
-                                                  BorderRadius.circular(3),
-                                            ),
-                                            child: Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: FractionallySizedBox(
-                                                widthFactor: hero.maxHp > 0
-                                                    ? (hero.currentHp /
-                                                            hero.maxHp)
-                                                        .clamp(0.0, 1.0)
-                                                    : 0.0,
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    color: hero.state ==
-                                                            HeroState.knockedOut
-                                                        ? AppColors.crimson
-                                                        : AppColors.emerald,
-                                                    borderRadius:
-                                                        BorderRadius.circular(3),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            hero.statusText,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: AppColors.textMuted,
-                                              fontSize: 9.5,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.wellBg,
-                                  borderRadius: BorderRadius.circular(7),
-                                  border: Border.all(
-                                    color: AppColors.brassBorder,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Locate',
-                                  style: TextStyle(
-                                    color: AppColors.goldHighlight,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+              child: _showPartiesTab
+                  ? _buildPartiesList(heroes)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (final HeroSnapshot hero in heroes)
+                          _buildHeroRow(hero),
+                      ],
                     ),
-                ],
-              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildHeroRow(HeroSnapshot hero) {
+    final AdventuringPartyDefinition? partyDef =
+        AdventuringPartyCatalog.byId(hero.partyId);
+    final Color partyColor = partyDef != null
+        ? Color(partyDef.colorHex)
+        : AppColors.textMuted;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey<String>('roster_hero_${hero.id}'),
+        onTap: () => widget.onSelectHero(hero.id),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            color: AppColors.rarityBgColor(hero.rarity),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: hero.state == HeroState.knockedOut
+                  ? AppColors.crimson.withValues(alpha: 0.8)
+                  : (hero.rarity == HeroRarity.common
+                      ? AppColors.wellBorder
+                      : AppColors.rarityColor(hero.rarity)),
+              width: hero.rarity == HeroRarity.common ? 1.0 : 1.4,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              EntityAvatar.hero(
+                role: hero.role,
+                rarity: hero.rarity,
+                size: 38,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            hero.pioneerStars > 0
+                                ? '${hero.name} ${'★' * hero.pioneerStars}'
+                                : hero.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (hero.rarity != HeroRarity.common) ...<Widget>[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.rarityColor(hero.rarity)
+                                  .withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color: AppColors.rarityColor(hero.rarity),
+                                width: 0.9,
+                              ),
+                            ),
+                            child: Text(
+                              hero.rarityLabel,
+                              style: TextStyle(
+                                color: AppColors.rarityColor(hero.rarity),
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      'Lv.${hero.level} ${hero.classDisplayName} • ${hero.pocketGold}g',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.goldHighlight,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Container(
+                            height: 4.5,
+                            decoration: BoxDecoration(
+                              color: AppColors.wellBg,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: hero.maxHp > 0
+                                    ? (hero.currentHp / hero.maxHp)
+                                        .clamp(0.0, 1.0)
+                                    : 0.0,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: hero.state == HeroState.knockedOut
+                                        ? AppColors.crimson
+                                        : AppColors.emerald,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            hero.statusText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 9.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              GestureDetector(
+                key: ValueKey<String>('roster_party_btn_${hero.id}'),
+                onTap: () => widget.onCycleHeroParty(hero.id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: partyDef != null
+                        ? partyColor.withValues(alpha: 0.22)
+                        : AppColors.wellBg,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: partyDef != null
+                          ? partyColor
+                          : AppColors.wellBorder,
+                    ),
+                  ),
+                  child: Text(
+                    partyDef != null ? 'P${partyDef.id}' : 'Solo',
+                    style: TextStyle(
+                      color: partyDef != null
+                          ? partyColor
+                          : AppColors.textMuted,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.wellBg,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: AppColors.brassBorder),
+                ),
+                child: const Text(
+                  'Locate',
+                  style: TextStyle(
+                    color: AppColors.goldHighlight,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPartiesList(List<HeroSnapshot> heroes) {
+    final List<HeroSnapshot> soloHeroes =
+        heroes.where((HeroSnapshot h) => h.partyId == null).toList(growable: false);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (final AdventuringPartyDefinition party
+            in AdventuringPartyCatalog.all) ...<Widget>[
+          _buildPartyCard(
+            party,
+            heroes
+                .where((HeroSnapshot h) => h.partyId == party.id)
+                .toList(growable: false),
+            soloHeroes,
+          ),
+          const SizedBox(height: 6),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPartyCard(
+    AdventuringPartyDefinition party,
+    List<HeroSnapshot> members,
+    List<HeroSnapshot> soloHeroes,
+  ) {
+    final Color color = Color(party.colorHex);
+    return Container(
+      key: ValueKey<String>('party_card_${party.id}'),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'P${party.id} • ${party.name}',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '${members.length}/${AdventuringPartyCatalog.maxPartySize}',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          if (members.isEmpty)
+            const Text(
+              'No members yet — tap a Solo hero below to assign.',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 9.5),
+            )
+          else
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: <Widget>[
+                for (final HeroSnapshot m in members)
+                  GestureDetector(
+                    key: ValueKey<String>('party_remove_${m.id}'),
+                    onTap: () => widget.onSetHeroParty(m.id, null),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: color, width: 0.9),
+                      ),
+                      child: Text(
+                        '${m.name} ×',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (members.length < AdventuringPartyCatalog.maxPartySize &&
+              soloHeroes.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 5),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: <Widget>[
+                for (final HeroSnapshot s in soloHeroes)
+                  GestureDetector(
+                    key: ValueKey<String>('party_${party.id}_add_${s.id}'),
+                    onTap: () => widget.onSetHeroParty(s.id, party.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.wellBg,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.wellBorder),
+                      ),
+                      child: Text(
+                        '+ ${s.name.split(' ').first}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 9.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RosterTabPill extends StatelessWidget {
+  const _RosterTabPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.amberFill : AppColors.wellBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? AppColors.goldHighlight : AppColors.wellBorder,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.amberText : AppColors.textSecondary,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
       ),
     );
   }
@@ -948,6 +1192,7 @@ class _HeroSheet extends StatefulWidget {
     required this.onSetCareerGoal,
     required this.onUpgradeMastery,
     required this.onRetireHero,
+    required this.onSetParty,
     required this.onClose,
   });
 
@@ -958,6 +1203,7 @@ class _HeroSheet extends StatefulWidget {
   final void Function(HeroClassId targetClassId) onSetCareerGoal;
   final bool Function(MasterySlot slot) onUpgradeMastery;
   final VoidCallback onRetireHero;
+  final bool Function(int? partyId) onSetParty;
   final VoidCallback onClose;
 
   @override
@@ -1103,11 +1349,14 @@ class _HeroSheetState extends State<_HeroSheet> {
               onClose: _clearInfo,
             ),
           ),
-        _DrawerCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
+        Flexible(
+          child: _DrawerCard(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
               DrawerHeaderBar(
                 avatar: EntityAvatar.hero(
                   role: hero.role,
@@ -1217,7 +1466,7 @@ class _HeroSheetState extends State<_HeroSheet> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 3),
                     Row(
                       children: <Widget>[
                         Expanded(
@@ -1237,7 +1486,7 @@ class _HeroSheetState extends State<_HeroSheet> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 3),
                     Text(
                       'Bag: ${hero.pocketGold}g • ATK ${hero.atk} • DEF ${hero.def}'
                       '${hero.pioneerStars > 0 ? ' • ${hero.lifetimeKills} Kills' : ''}'
@@ -1283,12 +1532,86 @@ class _HeroSheetState extends State<_HeroSheet> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 2),
+                    Row(
+                      key: const Key('hero_party_selector'),
+                      children: <Widget>[
+                        const Text(
+                          'Squad:',
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        for (final int? pid in <int?>[null, 1, 2, 3, 4]) ...<Widget>[
+                          if (pid != null) const SizedBox(width: 3),
+                          GestureDetector(
+                            key: ValueKey<String>(
+                                'hero_party_opt_${pid ?? 'solo'}'),
+                            onTap: () => widget.onSetParty(pid),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: hero.partyId == pid
+                                    ? (pid == null
+                                        ? AppColors.amberFill
+                                        : Color(AdventuringPartyCatalog.byId(
+                                                    pid)!
+                                                .colorHex)
+                                            .withValues(alpha: 0.28))
+                                    : AppColors.wellBg,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: hero.partyId == pid
+                                      ? (pid == null
+                                          ? AppColors.goldHighlight
+                                          : Color(AdventuringPartyCatalog.byId(
+                                                  pid)!
+                                              .colorHex))
+                                      : AppColors.wellBorder,
+                                ),
+                              ),
+                              child: Text(
+                                pid == null ? 'Solo' : 'P$pid',
+                                style: TextStyle(
+                                  color: hero.partyId == pid
+                                      ? (pid == null
+                                          ? AppColors.amberText
+                                          : Color(AdventuringPartyCatalog.byId(
+                                                  pid)!
+                                              .colorHex))
+                                      : AppColors.textMuted,
+                                  fontSize: 8.8,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (hero.hasPartySynergy) ...<Widget>[
+                          const Spacer(),
+                          const Text(
+                            '+5% DEF/XP',
+                            style: TextStyle(
+                              color: AppColors.emeraldText,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 3),
               SizedBox(
-                height: 44,
+                height: 42,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
@@ -1342,10 +1665,10 @@ class _HeroSheetState extends State<_HeroSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 3),
               Container(
                 key: const Key('hero_mastery_section'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.cardBg,
                   borderRadius: BorderRadius.circular(10),
@@ -1550,7 +1873,7 @@ class _HeroSheetState extends State<_HeroSheet> {
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               if (_confirmingRetire)
                 Row(
                   children: <Widget>[
@@ -1608,6 +1931,8 @@ class _HeroSheetState extends State<_HeroSheet> {
                 ),
             ],
           ),
+        ),
+        ),
         ),
       ],
     );
