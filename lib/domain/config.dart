@@ -83,7 +83,7 @@ class CharterTierConfig {
       requiredHeroLevel: 15,
       requiredCottages: 6,
       unlocksSummary:
-          '20x20 Town, Pop Cap 16, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3',
+          '20x20 Town, Pop Cap 16, 16 Houses, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3',
     ),
     CharterTierConfig(
       starRank: 5,
@@ -95,7 +95,8 @@ class CharterTierConfig {
       requiredHeroCount: 12,
       requiredHeroLevel: 18,
       requiredCottages: 10,
-      unlocksSummary: '24x24 Royal Capital, Pop Cap 20, Masterwork Domain',
+      unlocksSummary:
+          '24x24 Royal Capital, Pop Cap 20, 20 Houses, Masterwork Domain',
     ),
   ];
 }
@@ -122,6 +123,7 @@ class BuildingBlueprintConfig {
     this.basePassiveGoldPerMin = 0,
     this.isRepeatable = false,
     this.maxCount = 1,
+    this.maxCountByCharter = const <int, int>{},
     this.grandmasterWingCost = 0,
     this.tier2ClassId,
     this.tier3ClassId,
@@ -141,7 +143,27 @@ class BuildingBlueprintConfig {
   final int basePassiveGoldPerMin;
   final bool isRepeatable;
   final int maxCount;
+  final Map<int, int> maxCountByCharter;
   final int grandmasterWingCost;
+
+  /// Effective maximum instances allowed at [charterStarRank].
+  ///
+  /// Resolves the highest configured Charter threshold `<= charterStarRank`
+  /// in [maxCountByCharter], falling back to [maxCount] when unset.
+  int maxCountForCharter(int charterStarRank) {
+    if (maxCountByCharter.isEmpty) {
+      return maxCount;
+    }
+    int bestStar = -1;
+    int resolved = maxCount;
+    for (final MapEntry<int, int> entry in maxCountByCharter.entries) {
+      if (entry.key <= charterStarRank && entry.key > bestStar) {
+        bestStar = entry.key;
+        resolved = entry.value;
+      }
+    }
+    return resolved;
+  }
   final HeroClassId? tier2ClassId;
   final HeroClassId? tier3ClassId;
   final String? requiredSkillNodeId;
@@ -249,6 +271,7 @@ class BuildingBlueprintConfig {
       basePassiveGoldPerMin: 72,
       isRepeatable: true,
       maxCount: 12,
+      maxCountByCharter: <int, int>{2: 12, 3: 12, 4: 16, 5: 20},
       upgradeId: 'garden_upkeep',
       upgradeName: 'Garden Upkeep',
       upgradeDescription: '+0.5% neighborhood charm & rent value per level',
@@ -1585,6 +1608,7 @@ class GameConfig {
                       basePassiveGoldPerMin: passiveByBlueprint[bp.id]!,
                       isRepeatable: bp.isRepeatable,
                       maxCount: bp.maxCount,
+                      maxCountByCharter: bp.maxCountByCharter,
                       grandmasterWingCost: bp.grandmasterWingCost,
                       tier2ClassId: bp.tier2ClassId,
                       tier3ClassId: bp.tier3ClassId,
@@ -3649,6 +3673,36 @@ class GameConfig {
     );
   }
 
+  static Map<int, int> _parseMaxCountByCharter(Object? raw) {
+    if (raw == null) {
+      return const <int, int>{};
+    }
+    final Map<String, Object?> m = _asMap(raw, 'maxCountByCharter');
+    final Map<int, int> parsed = <int, int>{};
+    for (final MapEntry<String, Object?> entry in m.entries) {
+      final int? star = int.tryParse(entry.key);
+      if (star == null || star < 1 || star > 5) {
+        throw FormatException(
+          'Invalid Charter star key "${entry.key}" in maxCountByCharter.',
+        );
+      }
+      final Object? value = entry.value;
+      if (value is! num) {
+        throw FormatException(
+          'Expected integer for maxCountByCharter["${entry.key}"].',
+        );
+      }
+      final int cap = value.round();
+      if (cap < 1 || cap > 100) {
+        throw FormatException(
+          'Value $cap out of range (1..100) for maxCountByCharter["${entry.key}"].',
+        );
+      }
+      parsed[star] = cap;
+    }
+    return Map<int, int>.unmodifiable(parsed);
+  }
+
   static CharterTierConfig _parseCharterTier(Object? raw) {
     final Map<String, Object?> m = _asMap(raw, 'charterTiers[]');
     return CharterTierConfig(
@@ -3688,6 +3742,7 @@ class GameConfig {
           _optInt(m, 'basePassiveGoldPerMin', defaultValue: 0, min: 0),
       isRepeatable: _optBool(m, 'isRepeatable', defaultValue: false),
       maxCount: _optInt(m, 'maxCount', defaultValue: 1, min: 1),
+      maxCountByCharter: _parseMaxCountByCharter(m['maxCountByCharter']),
       grandmasterWingCost:
           _optInt(m, 'grandmasterWingCost', defaultValue: 0, min: 0),
       tier2ClassId:

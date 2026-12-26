@@ -1986,6 +1986,10 @@ class SimulationEngine {
     return null;
   }
 
+  /// Effective maximum allowed count for [bp] at the current Charter rank.
+  int maxCountForBlueprint(BuildingBlueprintConfig bp) =>
+      bp.maxCountForCharter(charterStarRank);
+
   /// Constructs a building from `config.buildableCatalog` on curated [plotId].
   /// Returns the created [BuildingState] or `null` if blocked/unaffordable.
   BuildingState? constructBuildingOnPlot(String blueprintId, String plotId) {
@@ -1999,16 +2003,17 @@ class SimulationEngine {
       return null;
     }
 
+    final int maxAllowed = maxCountForBlueprint(bp);
     final int existingCount = buildings.values
         .where(
           (BuildingState b) =>
               b.id == bp.id || b.id.startsWith('${bp.id}_'),
         )
         .length;
-    if (!bp.isRepeatable && existingCount >= bp.maxCount) {
+    if (!bp.isRepeatable && existingCount >= maxAllowed) {
       return null;
     }
-    if (existingCount >= bp.maxCount) {
+    if (existingCount >= maxAllowed) {
       return null;
     }
 

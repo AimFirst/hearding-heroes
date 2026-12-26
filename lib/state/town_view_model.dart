@@ -1951,7 +1951,7 @@ class TownViewModel extends ChangeNotifier {
         requiredCharterStar: bp.requiredCharterStar,
         basePassiveGoldPerMin: bp.basePassiveGoldPerMin,
         builtCount: builtCount,
-        maxCount: bp.maxCount,
+        maxCount: _engine.maxCountForBlueprint(bp),
         isUnlocked: isUnlocked,
         canAfford: canAfford,
         hasOpenSpace: hasSpace,

@@ -752,6 +752,26 @@ class TownLayoutCatalog {
       padHeight: 184.0,
       laneAnchorOffset: Vector2(-504.0, -504.0),
     ),
+    TownPlot(
+      id: 'plot_5_cot_w1',
+      districtName: 'Citadel Row',
+      size: PlotSize.cottage,
+      requiredCharterStar: 5,
+      offsetFromCenter: Vector2(-692.0, 108.0),
+      padWidth: 60.0,
+      padHeight: 60.0,
+      laneAnchorOffset: Vector2(-692.0, 0.0),
+    ),
+    TownPlot(
+      id: 'plot_5_cot_e1',
+      districtName: 'Citadel Row',
+      size: PlotSize.cottage,
+      requiredCharterStar: 5,
+      offsetFromCenter: Vector2(692.0, 108.0),
+      padWidth: 60.0,
+      padHeight: 60.0,
+      laneAnchorOffset: Vector2(692.0, 0.0),
+    ),
   ];
 
   /// Returns the plot with [plotId], or `null` if unknown.

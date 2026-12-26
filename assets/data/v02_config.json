@@ -71,7 +71,7 @@
       "requiredHeroCount": 8,
       "requiredHeroLevel": 15,
       "requiredCottages": 6,
-      "unlocksSummary": "20x20 Town, Pop Cap 16, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3"
+      "unlocksSummary": "20x20 Town, Pop Cap 16, 16 Houses, Two-Story Manors, Mithril Gear (Lv.18+) & Ring 3"
     },
     {
       "starRank": 5,
@@ -83,7 +83,7 @@
       "requiredHeroCount": 12,
       "requiredHeroLevel": 18,
       "requiredCottages": 10,
-      "unlocksSummary": "24x24 Royal Capital, Pop Cap 20, Masterwork Domain"
+      "unlocksSummary": "24x24 Royal Capital, Pop Cap 20, 20 Houses, Masterwork Domain"
     }
   ],
   "buildings": [
@@ -239,6 +239,12 @@
       "basePassiveGoldPerMin": 72,
       "isRepeatable": true,
       "maxCount": 12,
+      "maxCountByCharter": {
+        "2": 12,
+        "3": 12,
+        "4": 16,
+        "5": 20
+      },
       "microUpgrade": {
         "id": "garden_upkeep",
         "name": "Garden Upkeep",

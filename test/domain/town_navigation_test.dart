@@ -71,6 +71,22 @@ void main() {
         .length;
     expect(cottagesAt2Star, greaterThanOrEqualTo(10));
 
+    final int cottagesAt4Star = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar <= 4 && p.size == PlotSize.cottage,
+        )
+        .length;
+    expect(cottagesAt4Star, greaterThanOrEqualTo(16));
+
+    final int cottagesAt5Star = plots
+        .where(
+          (TownPlot p) =>
+              p.requiredCharterStar <= 5 && p.size == PlotSize.cottage,
+        )
+        .length;
+    expect(cottagesAt5Star, greaterThanOrEqualTo(20));
+
     final int grandAt3Star = plots
         .where(
           (TownPlot p) =>

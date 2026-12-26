@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herding_heroes/domain/domain.dart';
+import 'package:herding_heroes/state/state.dart';
 
 void main() {
   test('GameConfig.fromJsonString parses v02_config.json cleanly', () {
@@ -301,5 +302,162 @@ void main() {
     expect(inn.effectivePassiveGoldPerMin, closeTo(180.0, 1e-6));
     // Total passive rate rose by +90g/m (318 -> 408).
     expect(engine.totalPassiveGoldPerMin, equals(408));
+  });
+
+  test('Hero Residential Lot cap scales by Charter rank (12 -> 16 -> 20)', () {
+    final String rawV04 = File('assets/data/v04_config.json').readAsStringSync();
+    final GameConfig jsonConfig = GameConfig.fromJsonString(rawV04);
+    final BuildingBlueprintConfig jsonLotBp = jsonConfig.buildableCatalog
+        .firstWhere((BuildingBlueprintConfig b) => b.id == 'hero_residential_lot');
+    expect(jsonLotBp.maxCountForCharter(2), equals(12));
+    expect(jsonLotBp.maxCountForCharter(3), equals(12));
+    expect(jsonLotBp.maxCountForCharter(4), equals(16));
+    expect(jsonLotBp.maxCountForCharter(5), equals(20));
+    expect(
+      jsonConfig.charterTiers[3].unlocksSummary,
+      contains('16 Houses'),
+    );
+    expect(
+      jsonConfig.charterTiers[4].unlocksSummary,
+      contains('20 Houses'),
+    );
+
+    final SimulationEngine engine = SimulationEngine.createDefaultV04();
+    final BuildingBlueprintConfig lotBp = engine.config.buildableCatalog
+        .firstWhere((BuildingBlueprintConfig b) => b.id == 'hero_residential_lot');
+    final TownViewModel vm = TownViewModel(engine);
+
+    void padHeroes(int count, int level) {
+      while (engine.heroes.length < count) {
+        final HeroEntity h = HeroEntity.createSquire(
+          id: 'test_hero_${engine.heroes.length + 1}',
+          name: 'Builder ${engine.heroes.length + 1}',
+          position: engine.config.world.townCenter.clone(),
+        )..level = level;
+        engine.heroes.add(h);
+      }
+      for (final HeroEntity h in engine.heroes) {
+        if (h.level < level) {
+          h.level = level;
+        }
+      }
+    }
+
+    int buildAvailableLots(int targetTotal) {
+      int built = engine.buildings.values
+          .where((BuildingState b) => b.kind == BuildingKind.residentialLot)
+          .length;
+      while (built < targetTotal) {
+        final List<TownPlot> plots =
+            engine.availablePlotsForBlueprint('hero_residential_lot');
+        if (plots.isEmpty) {
+          break;
+        }
+        final BuildingState? created = engine.constructBuildingOnPlot(
+          'hero_residential_lot',
+          plots.first.id,
+        );
+        expect(created, isNotNull, reason: 'Failed to build lot #${built + 1}');
+        created!.housingTier = HousingTier.cottage;
+        built += 1;
+      }
+      return built;
+    }
+
+    // 1★ -> 2★ Charter promotion.
+    padHeroes(3, 5);
+    engine.treasuryGold = 500000;
+    engine.bossShards = 100;
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.charterStarRank, equals(2));
+    expect(engine.maxCountForBlueprint(lotBp), equals(12));
+    expect(
+      vm.buildableBlueprints
+          .firstWhere((BuildableBlueprintSnapshot b) => b.id == 'hero_residential_lot')
+          .maxCount,
+      equals(12),
+    );
+    expect(buildAvailableLots(12), equals(12));
+    // No 13th lot allowed at 2★.
+    expect(
+      engine.availablePlotsForBlueprint('hero_residential_lot'),
+      isEmpty,
+    );
+
+    // 2★ -> 3★ Charter promotion: cap stays 12 even though 2 extra 3★ plots exist.
+    padHeroes(6, 10);
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.charterStarRank, equals(3));
+    expect(engine.maxCountForBlueprint(lotBp), equals(12));
+    final List<TownPlot> plotsAt3Star =
+        engine.availablePlotsForBlueprint('hero_residential_lot');
+    expect(plotsAt3Star, isNotEmpty);
+    expect(
+      engine.constructBuildingOnPlot(
+        'hero_residential_lot',
+        plotsAt3Star.first.id,
+      ),
+      isNull,
+    );
+
+    // 3★ -> 4★ Charter promotion: cap rises to 16.
+    padHeroes(8, 15);
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.charterStarRank, equals(4));
+    expect(engine.maxCountForBlueprint(lotBp), equals(16));
+    expect(
+      vm.buildableBlueprints
+          .firstWhere((BuildableBlueprintSnapshot b) => b.id == 'hero_residential_lot')
+          .maxCount,
+      equals(16),
+    );
+    expect(buildAvailableLots(16), equals(16));
+    final List<TownPlot> overflow4Star =
+        engine.availablePlotsForBlueprint('hero_residential_lot');
+    expect(overflow4Star, isNotEmpty);
+    expect(
+      engine.constructBuildingOnPlot(
+        'hero_residential_lot',
+        overflow4Star.first.id,
+      ),
+      isNull,
+    );
+
+    // 4★ -> 5★ Charter promotion: cap rises to 20 and uses the 2 new 5★ plots.
+    padHeroes(12, 18);
+    expect(engine.promoteCharter(), isTrue);
+    expect(engine.charterStarRank, equals(5));
+    expect(engine.maxCountForBlueprint(lotBp), equals(20));
+    expect(
+      vm.buildableBlueprints
+          .firstWhere((BuildableBlueprintSnapshot b) => b.id == 'hero_residential_lot')
+          .maxCount,
+      equals(20),
+    );
+    expect(buildAvailableLots(20), equals(20));
+    expect(engine.isPlotOccupied('plot_5_cot_w1'), isTrue);
+    expect(engine.isPlotOccupied('plot_5_cot_e1'), isTrue);
+    expect(
+      engine.availablePlotsForBlueprint('hero_residential_lot'),
+      isEmpty,
+    );
+    // Attempting a 21st lot fails even if an extra plot ID is passed.
+    expect(
+      engine.constructBuildingOnPlot('hero_residential_lot', 'plot_5_cot_w1'),
+      isNull,
+    );
+
+    // Save snapshot round-trip preserves all 20 residential lots.
+    final SaveSnapshot snap = engine.exportSnapshot(
+      saveRevision: 1,
+      savedAtUtc: DateTime.utc(2026, 12, 25),
+      deviceId: 'test-device',
+    );
+    final SimulationEngine restored =
+        SimulationEngine.fromSnapshot(jsonConfig, snap);
+    final int restoredLots = restored.buildings.values
+        .where((BuildingState b) => b.kind == BuildingKind.residentialLot)
+        .length;
+    expect(restoredLots, equals(20));
   });
 }
